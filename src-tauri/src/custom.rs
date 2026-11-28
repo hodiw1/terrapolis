@@ -50,6 +50,14 @@ pub struct CustomSpec {
 
 pub const VISIBILITIES: [&str; 3] = ["private", "public", "on_request"];
 
+/// Мод для показу скінів без ліцензійного акаунта Mojang (slug на Modrinth).
+pub const SKIN_MOD_PROJECT: &str = "customskinloader";
+
+/// CustomSkinLoader — це мод, тож потрібен завантажувач (Fabric, Forge, NeoForge або Quilt).
+pub fn supports_skin_mod(loader: &str) -> bool {
+    matches!(loader, "fabric" | "forge" | "neoforge" | "quilt")
+}
+
 fn default_visibility() -> String {
     "private".to_string()
 }
@@ -479,6 +487,16 @@ mod tests {
         bytes.extend_from_slice(&h.to_be_bytes());
         bytes.extend_from_slice(&[8, 6, 0, 0, 0]);
         bytes
+    }
+
+    #[test]
+    fn skin_mod_needs_a_loader() {
+        for loader in ["fabric", "forge", "neoforge", "quilt"] {
+            assert!(supports_skin_mod(loader), "{loader}");
+        }
+        assert!(!supports_skin_mod("vanilla"));
+        assert!(!supports_skin_mod(""));
+        assert!(crate::mods::check_api_id(SKIN_MOD_PROJECT).is_ok());
     }
 
     #[test]

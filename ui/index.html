@@ -60,10 +60,17 @@
           <span class="tp-bar"><i></i></span>
         </div>
         <div class="form-error" id="obError1" role="alert" hidden></div>
-        <button class="btn btn-primary btn-lg" id="obNext" type="submit">
-          <span class="btn-spin" aria-hidden="true"></span>
-          <span class="btn-text" data-i18n="ob.next">Далі</span>
-        </button>
+        <div class="ob-next-row">
+          <!-- Перенесення акаунта на інший ПК / після перевстановлення ОС -->
+          <button class="btn btn-ghost btn-lg ob-recover" id="obRecoverBtn" type="button" data-i18n-title="ob.recoverTitle" title="Встав код відновлення з вкладки «Акаунт» — акаунт повернеться разом із друзями">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.8-9.8M17 6l3 3M14.5 8.5l2 2"/></svg>
+            <span id="obRecoverText" data-i18n="ob.haveCode">Маю код відновлення</span>
+          </button>
+          <button class="btn btn-primary btn-lg" id="obNext" type="submit">
+            <span class="btn-spin" aria-hidden="true"></span>
+            <span class="btn-text" data-i18n="ob.next">Далі</span>
+          </button>
+        </div>
       </form>
 
       <!-- Крок 2: проєкти (можна пропустити) -->
@@ -91,7 +98,7 @@
 
       <!-- Оновлення до v0.4.1 (або зайняте ім'я): лише вибір @username — усе інше вже є -->
       <form class="ob-step" id="obMigrate" novalidate autocomplete="off" hidden>
-        <span class="mig-badge" id="migBadge" data-i18n="mig.badge">Оновлення Terrapolis v0.4.1</span>
+        <span class="mig-badge" id="migBadge" data-i18n="mig.badge">Оновлення Terrapolis v0.4.2</span>
         <h1 id="migTitle" data-i18n="mig.title">Обери свій унікальний @username</h1>
         <p class="ob-sub" id="migSub" data-i18n="mig.sub">Тепер у Terrapolis один акаунт із кількома ігровими ніками, друзі та спільні збірки. За @username тебе знайдуть друзі.</p>
         <div class="field">
@@ -285,6 +292,15 @@
           <div class="ac-info">
             <b id="acUser">@—</b>
             <small id="acState"><i class="cloud-dot"></i><span></span></small>
+          </div>
+          <!-- Код відновлення: замаскований, «Показати» / «Скопіювати» -->
+          <div class="ac-recovery" id="acRecovery" data-i18n-title="account.recoveryTip" title="З цим кодом акаунт можна відновити на іншому ПК або після перевстановлення Windows. Нікому його не показуй.">
+            <label class="ac-rec-label" for="acCode" data-i18n="account.recovery">Код відновлення акаунта</label>
+            <div class="ac-rec-row">
+              <input id="acCode" class="ac-code is-masked" type="text" readonly spellcheck="false" autocomplete="off" value="">
+              <button class="btn btn-ghost btn-sm" id="acCodeShow" type="button" data-i18n="account.recoveryShow">Показати</button>
+              <button class="btn btn-ghost btn-sm" id="acCodeCopy" type="button" data-i18n="account.recoveryCopy">Скопіювати</button>
+            </div>
           </div>
           <button class="btn btn-danger btn-sm" id="logoutBtn" type="button">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>

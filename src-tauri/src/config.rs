@@ -1,4 +1,5 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -233,9 +234,13 @@ impl Config {
         }
     }
 
-    /// «Вийти з акаунта»: токен, id і ніки переносяться в `remembered` (повторний вхід з тим
-    /// самим @username на цьому ПК поверне все), поточний акаунт очищається, і лаунчер
-    /// повертається до майстра першого запуску. Збірки, проєкт і налаштування не чіпаємо.
+    /// «Вийти з акаунта»: очищається лише активна сесія (`account_id`, `username`,
+    /// `account_token`, `onboarded = false`) — лаунчер повертається до майстра першого запуску.
+    /// Локальні ігрові ніки та скіни, збірки, проєкт і налаштування лишаються на місці.
+    ///
+    /// Токен і id додатково запам'ятовуються в `remembered`: акаунти, створені до v0.4.2
+    /// з випадковим токеном, теж повертаються повторним входом з тим самим @username.
+    /// Нові акаунти й так отримують той самий токен — [`derive_device_account_token`].
     pub fn sign_out(&mut self) {
         if !self.username.is_empty() && is_token(&self.account_token) {
             let username = self.username.clone();
@@ -249,8 +254,8 @@ impl Config {
                     String::new()
                 },
                 account_token: self.account_token.clone(),
-                characters: std::mem::take(&mut self.profiles),
-                active_character: std::mem::take(&mut self.active_profile),
+                characters: self.profiles.clone(),
+                active_character: self.active_profile.clone(),
             });
             let excess = self.remembered.len().saturating_sub(MAX_REMEMBERED);
             self.remembered.drain(..excess);
@@ -260,8 +265,6 @@ impl Config {
         self.account_token.clear();
         self.account_synced = false;
         self.account_conflict = false;
-        self.profiles.clear();
-        self.active_profile.clear();
         self.onboarded = false;
     }
 
@@ -344,8 +347,163 @@ pub fn new_account_token() -> Result<String> {
 
 /// SHA-256 токена (hex) — саме його отримує сервер під час реєстрації.
 pub fn token_hash(token: &str) -> String {
+    sha256_hex(token.as_bytes())
+}
+
+pub fn sha256_hex(bytes: &[u8]) -> String {
     use sha2::{Digest, Sha256};
-    hex::encode(Sha256::digest(token.as_bytes()))
+    hex::encode(Sha256::digest(bytes))
+}
+
+// ───────────────────────────── ключ пристрою ─────────────────────────────
+
+/// Локальний ключ пристрою: `%LOCALAPPDATA%\Terrapolis\.device_key`. Створюється один раз
+/// і не видаляється ні виходом з акаунта, ні технічним скиданням (Danger Zone чистить лише
+/// папки `com.custom.mclauncher`).
+const DEVICE_KEY_DIR: &str = "Terrapolis";
+const DEVICE_KEY_FILE: &str = ".device_key";
+
+/// Детермінований токен акаунта для цього ПК:
+/// `sha256_hex(секрет пристрою ‖ username.trim().to_lowercase())`.
+///
+/// Секрет пристрою — Windows `MachineGuid` (`HKLM\SOFTWARE\Microsoft\Cryptography`) разом
+/// із локальним `.device_key`. Тож повторний вхід під тим самим `@username` на цьому ж ПК
+/// (навіть після виходу з акаунта) дає ідентичний токен, і `register_account` повертає
+/// існуючий акаунт разом із друзями. На іншому ПК потрібен код відновлення.
+pub fn derive_device_account_token(username: &str) -> String {
+    derive_token_with_secret(device_secret(), username)
+}
+
+/// Чиста частина [`derive_device_account_token`] (секрет передається явно — для тестів).
+pub(crate) fn derive_token_with_secret(secret: &str, username: &str) -> String {
+    let material = format!(
+        "terrapolis-account-v1\n{secret}\n{}",
+        username.trim().trim_start_matches('@').to_lowercase()
+    );
+    sha256_hex(material.as_bytes())
+}
+
+/// Секрет пристрою (обчислюється один раз за запуск). Якщо ні `MachineGuid`, ні `.device_key`
+/// недоступні, використовується випадковий секрет сеансу — токен тоді не детермінований,
+/// але й не передбачуваний (лише з @username його не обчислити).
+fn device_secret() -> &'static str {
+    static SECRET: OnceLock<String> = OnceLock::new();
+    SECRET.get_or_init(|| {
+        let guid = machine_guid().unwrap_or_default();
+        let key = device_key_path()
+            .and_then(|path| load_or_create_device_key(&path))
+            .unwrap_or_default();
+        if guid.is_empty() && key.is_empty() {
+            return new_account_token().unwrap_or_else(|_| new_id());
+        }
+        format!("{}|{key}", guid.to_lowercase())
+    })
+}
+
+fn device_key_path() -> Option<PathBuf> {
+    let base = std::env::var_os("LOCALAPPDATA")
+        .or_else(|| std::env::var_os("XDG_DATA_HOME"))
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local").join("share")))?;
+    Some(base.join(DEVICE_KEY_DIR).join(DEVICE_KEY_FILE))
+}
+
+/// Читає `.device_key` (64 hex-символи) або створює його один раз (32 випадкові байти).
+fn load_or_create_device_key(path: &Path) -> Option<String> {
+    use std::io::Write;
+    let read = |path: &Path| {
+        std::fs::read_to_string(path)
+            .ok()
+            .map(|text| text.trim().to_ascii_lowercase())
+            .filter(|key| is_token(key))
+    };
+    if let Some(key) = read(path) {
+        return Some(key);
+    }
+    let key = new_account_token().ok()?;
+    std::fs::create_dir_all(path.parent()?).ok()?;
+    // create_new: якщо файл паралельно створив інший процес — беремо його ключ.
+    match std::fs::OpenOptions::new().write(true).create_new(true).open(path) {
+        Ok(mut file) => {
+            file.write_all(key.as_bytes()).ok()?;
+            file.sync_all().ok()?;
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+            if let Some(existing) = read(path) {
+                return Some(existing);
+            }
+            // Пошкоджений файл (не 64 hex) — перезаписуємо валідним ключем.
+            std::fs::write(path, key.as_bytes()).ok()?;
+        }
+        Err(_) => return None,
+    }
+    read(path)
+}
+
+/// `MachineGuid` з `HKLM\SOFTWARE\Microsoft\Cryptography` (64-бітне представлення реєстру).
+#[cfg(windows)]
+fn machine_guid() -> Option<String> {
+    use windows::core::w;
+    use windows::Win32::System::Registry::{
+        RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RRF_SUBKEY_WOW6464KEY,
+    };
+    let mut buffer = [0u16; 128];
+    let mut size = (buffer.len() * std::mem::size_of::<u16>()) as u32;
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            w!("SOFTWARE\\Microsoft\\Cryptography"),
+            w!("MachineGuid"),
+            RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY,
+            None,
+            Some(buffer.as_mut_ptr().cast()),
+            Some(&mut size),
+        )
+    };
+    if status.is_err() {
+        return None;
+    }
+    let chars = (size as usize / 2).min(buffer.len());
+    let text = String::from_utf16_lossy(&buffer[..chars]);
+    let guid = text.trim_end_matches('\0').trim().to_string();
+    (!guid.is_empty()).then_some(guid)
+}
+
+#[cfg(not(windows))]
+fn machine_guid() -> Option<String> {
+    std::fs::read_to_string("/etc/machine-id")
+        .ok()
+        .map(|id| id.trim().to_string())
+        .filter(|id| !id.is_empty())
+}
+
+// ───────────────────────────── код відновлення ─────────────────────────────
+
+const RECOVERY_PREFIX: &str = "TP1";
+
+/// Код відновлення акаунта: `TP1-<username>-<токен>` — переносить акаунт на інший ПК
+/// або після перевстановлення ОС (сервер знає лише SHA-256 токена).
+pub fn recovery_code(username: &str, token: &str) -> Option<String> {
+    if validate_username(username).is_err() || !is_token(token) {
+        return None;
+    }
+    Some(format!("{RECOVERY_PREFIX}-{username}-{token}"))
+}
+
+/// Розбирає код відновлення: `(username, token)`. Пробіли й переноси рядків ігноруються.
+pub fn parse_recovery_code(code: &str) -> Option<(String, String)> {
+    let compact: String = code.chars().filter(|c| !c.is_whitespace()).collect();
+    let mut parts = compact.splitn(3, '-');
+    let prefix = parts.next()?;
+    if !prefix.eq_ignore_ascii_case(RECOVERY_PREFIX) {
+        return None;
+    }
+    let username = parts.next()?.trim_start_matches('@').to_string();
+    let token = parts.next()?.to_ascii_lowercase();
+    if validate_username(&username).is_err() || !is_token(&token) {
+        return None;
+    }
+    Some((username, token))
 }
 
 /// `@username`: 3–20 символів — латиниця, цифри та `_` (унікальний без урахування регістру).
@@ -550,8 +708,12 @@ mod tests {
         assert!(config.username.is_empty());
         assert!(config.account_id.is_empty());
         assert!(config.account_token.is_empty());
+        assert!(!config.account_synced);
         assert!(!config.onboarded);
-        assert!(config.profiles.is_empty());
+        // Локальні ігрові ніки та скіни лишаються на місці.
+        assert_eq!(config.profiles.len(), 2);
+        assert!(config.profiles[0].has_skin);
+        assert_eq!(config.active_profile, "p17a2c");
         // Збірки, проєкт і налаштування лишаються.
         assert!(config.project.is_some());
         assert_eq!(config.active_instance, "my-18f00aa");
@@ -607,6 +769,82 @@ mod tests {
             token_hash("abc"),
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         );
+    }
+
+    #[test]
+    fn device_token_is_stable_for_the_same_username() {
+        let secret = "4c4c4544-0042-3510-8051-b4c04f4e3332|".to_string() + &"cd".repeat(32);
+        let token = derive_token_with_secret(&secret, "SteveUA");
+        assert!(is_token(&token));
+        // Регістр, пробіли й «@» не змінюють токен.
+        assert_eq!(derive_token_with_secret(&secret, "  steveua "), token);
+        assert_eq!(derive_token_with_secret(&secret, "@STEVEUA"), token);
+        // Інше ім'я або інший пристрій — інший токен.
+        assert_ne!(derive_token_with_secret(&secret, "AlexUA"), token);
+        assert_ne!(derive_token_with_secret("other-device|", "SteveUA"), token);
+        // Без секрету пристрою токен не збігається з «голим» хешем імені.
+        assert_ne!(token, sha256_hex(b"steveua"));
+    }
+
+    #[test]
+    fn derive_device_account_token_survives_sign_out_and_relogin() {
+        // Перший вхід на цьому ПК.
+        let mut config = account();
+        config.account_token = derive_device_account_token("SteveUA");
+        assert!(is_token(&config.account_token));
+        let first = config.account_token.clone();
+        let first_hash = token_hash(&first);
+
+        // «Вийти з акаунта» очищає сесію, але не ключ пристрою.
+        config.sign_out();
+        let reloaded = parse(&serde_json::to_string(&config).unwrap());
+        assert!(reloaded.account_token.is_empty());
+
+        // Повторний вхід під тим самим @username (будь-який регістр) — той самий токен,
+        // отже сервер отримає той самий SHA-256 і поверне існуючий акаунт.
+        let again = derive_device_account_token(" steveua ");
+        assert_eq!(again, first);
+        assert_eq!(token_hash(&again), first_hash);
+        assert_eq!(derive_device_account_token("SteveUA"), first);
+        assert_ne!(derive_device_account_token("SomeoneElse"), first);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn machine_guid_is_read_from_the_registry() {
+        let guid = machine_guid().expect("MachineGuid");
+        assert_eq!(guid.len(), 36, "{guid}");
+    }
+
+    #[test]
+    fn device_key_file_is_created_once() {
+        let dir = std::env::temp_dir().join(format!("terrapolis-device-key-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join(DEVICE_KEY_FILE);
+        let first = load_or_create_device_key(&path).unwrap();
+        assert!(is_token(&first));
+        assert_eq!(load_or_create_device_key(&path).unwrap(), first);
+        // Пошкоджений ключ замінюється валідним.
+        std::fs::write(&path, "garbage").unwrap();
+        let fixed = load_or_create_device_key(&path).unwrap();
+        assert!(is_token(&fixed));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn recovery_codes_round_trip() {
+        let token = "ab".repeat(32);
+        let code = recovery_code("Steve_UA", &token).unwrap();
+        assert_eq!(code, format!("TP1-Steve_UA-{token}"));
+        assert_eq!(parse_recovery_code(&code), Some(("Steve_UA".into(), token.clone())));
+        // Пробіли, перенос рядка й регістр — не проблема.
+        let messy = format!("  tp1-Steve_UA-{}\n{}  ", &token[..32].to_uppercase(), &token[32..]);
+        assert_eq!(parse_recovery_code(&messy), Some(("Steve_UA".into(), token.clone())));
+        for bad in ["", "TP1", "TP1-Steve_UA", "TP2-Steve_UA-x", "TP1-bad name-abc", "TP1-ab-cdef"] {
+            assert!(parse_recovery_code(bad).is_none(), "{bad}");
+        }
+        assert!(recovery_code("Steve_UA", "short").is_none());
+        assert!(recovery_code("", &token).is_none());
     }
 
     #[test]

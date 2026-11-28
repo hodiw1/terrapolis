@@ -562,7 +562,24 @@ const DICT = {
     "ob.userBad": "@username: 3–20 символів — латиниця, цифри та _",
     "ob.offlineCreated": "Акаунт @{user} створено офлайн — його буде зареєстровано, щойно з'явиться інтернет",
     "ob.restored": "З поверненням, @{user}! Ніки та скіни акаунта відновлено",
-    "mig.badge": "Оновлення Terrapolis v0.4.1",
+    "ob.haveCode": "Маю код відновлення",
+    "ob.codeRemove": "Без коду відновлення",
+    "ob.recoverTitle": "Встав код відновлення з вкладки «Акаунт» — акаунт повернеться разом із друзями",
+    "ob.codeTitle": "Відновлення акаунта",
+    "ob.codeText": "Встав код відновлення з вкладки «Акаунт» на старому ПК (або збережений раніше) — акаунт @username повернеться разом із друзями та спільними збірками.",
+    "ob.codeLabel": "Код відновлення",
+    "ob.codeHint": "Вигляд: TP1-username-… (64 символи після імені)",
+    "ob.codeBad": "Код не схожий на код відновлення — скопіюй його ще раз повністю",
+    "ob.codeUse": "Відновити",
+    "ob.codeAdded": "Код відновлення для @{user} додано — обери нік і натисни «Далі»",
+    "account.recovery": "Код відновлення акаунта",
+    "account.recoveryShow": "Показати",
+    "account.recoveryHide": "Сховати",
+    "account.recoveryCopy": "Скопіювати",
+    "account.recoveryCopied": "Код відновлення скопійовано — збережи його в надійному місці",
+    "account.recoveryTip": "З цим кодом акаунт можна відновити на іншому ПК або після перевстановлення Windows. Нікому його не показуй.",
+    "account.recoveryNone": "З'явиться після створення акаунта",
+    "mig.badge": "Оновлення Terrapolis v0.4.2",
     "mig.title": "Обери свій унікальний @username",
     "mig.sub": "Тепер у Terrapolis один акаунт із кількома ігровими ніками, друзі та спільні збірки. За @username тебе знайдуть друзі.",
     "mig.hint": "3–20 символів: латиниця, цифри, _. Підставили твій основний нік — можна змінити.",
@@ -680,6 +697,10 @@ const DICT = {
     "menu.visibility": "Видимість для друзів…",
     "menu.icon": "Іконка збірки…",
     "create.loaderVanilla": "Не потрібна для Vanilla",
+    "create.skinMod": "Мод на скіни (CustomSkinLoader)",
+    "create.skinModHint": "Додає CustomSkinLoader у папку mods/, щоб у грі відображалися скіни гравців навіть без ліцензійного акаунта Mojang",
+    "create.skinModVanilla": "Для показу скінів потрібен Fabric, Forge, NeoForge або Quilt",
+    "create.skinModMissing": "Збірку «{name}» створено, але CustomSkinLoader для цієї версії Minecraft і завантажувача зараз недоступний — його можна додати пізніше в «Контент»",
     "icon.step": "5. Іконка збірки (опціонально)",
     "icon.label": "Іконка збірки",
     "icon.hint": "PNG · JPG · WebP",
@@ -1219,7 +1240,24 @@ const DICT = {
     "ob.userBad": "@username: 3–20 characters — Latin letters, digits and _",
     "ob.offlineCreated": "Account @{user} was created offline — it will be registered once you're online",
     "ob.restored": "Welcome back, @{user}! Your account's nicknames and skins are restored",
-    "mig.badge": "Terrapolis v0.4.1 update",
+    "ob.haveCode": "I have a recovery code",
+    "ob.codeRemove": "Don't use the recovery code",
+    "ob.recoverTitle": "Paste the recovery code from the Account tab — your account comes back with your friends",
+    "ob.codeTitle": "Restore your account",
+    "ob.codeText": "Paste the recovery code from the Account tab on your old PC (or the one you saved) — your @username comes back with your friends and shared modpacks.",
+    "ob.codeLabel": "Recovery code",
+    "ob.codeHint": "Looks like: TP1-username-… (64 characters after the name)",
+    "ob.codeBad": "This doesn't look like a recovery code — copy it again in full",
+    "ob.codeUse": "Restore",
+    "ob.codeAdded": "Recovery code for @{user} added — pick a nickname and press Next",
+    "account.recovery": "Account recovery code",
+    "account.recoveryShow": "Show",
+    "account.recoveryHide": "Hide",
+    "account.recoveryCopy": "Copy",
+    "account.recoveryCopied": "Recovery code copied — keep it somewhere safe",
+    "account.recoveryTip": "With this code you can restore the account on another PC or after reinstalling Windows. Never show it to anyone.",
+    "account.recoveryNone": "Appears once the account is created",
+    "mig.badge": "Terrapolis v0.4.2 update",
     "mig.title": "Choose your unique @username",
     "mig.sub": "Terrapolis now has one account with several game nicknames, friends and shared modpacks. Friends will find you by your @username.",
     "mig.hint": "3–20 chars: Latin letters, digits, _. We filled in your main nickname — feel free to change it.",
@@ -1337,6 +1375,10 @@ const DICT = {
     "menu.visibility": "Visibility to friends…",
     "menu.icon": "Modpack icon…",
     "create.loaderVanilla": "Not required for Vanilla",
+    "create.skinMod": "Skin display mod (CustomSkinLoader)",
+    "create.skinModHint": "Adds CustomSkinLoader to the mods/ folder so player skins show up in game even without a licensed Mojang account",
+    "create.skinModVanilla": "Showing skins requires Fabric, Forge, NeoForge or Quilt",
+    "create.skinModMissing": "Modpack \"{name}\" was created, but CustomSkinLoader isn't available for this Minecraft version and loader right now — you can add it later in \"Content\"",
     "icon.step": "5. Pack icon (optional)",
     "icon.label": "Pack icon",
     "icon.hint": "PNG · JPG · WebP",
@@ -1554,6 +1596,12 @@ const el = {
   acUser: $("acUser"),
   acState: $("acState"),
   logoutBtn: $("logoutBtn"),
+  acRecovery: $("acRecovery"),
+  acCode: $("acCode"),
+  acCodeShow: $("acCodeShow"),
+  acCodeCopy: $("acCodeCopy"),
+  obRecoverBtn: $("obRecoverBtn"),
+  obRecoverText: $("obRecoverText"),
   friendsBadge: $("friendsBadge"),
   cloudChip: $("cloudChip"),
   friendForm: $("friendForm"),
@@ -1577,6 +1625,7 @@ const ICONS = {
   trash: '<svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>',
   wrench: '<svg viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/></svg>',
   alert: '<svg viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/></svg>',
+  key: '<svg viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.8-9.8M17 6l3 3M14.5 8.5l2 2"/></svg>',
   folder: '<svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
   logout: '<svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>',
   palette: '<svg viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r="1"/><circle cx="17.5" cy="10.5" r="1"/><circle cx="8.5" cy="7.5" r="1"/><circle cx="6.5" cy="12.5" r="1"/><path d="M12 2a10 10 0 0 0 0 20c.9 0 1.7-.8 1.7-1.7 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.8-1.7 1.7-1.7H17a5 5 0 0 0 5-5C22 6 17.5 2 12 2z"/></svg>',
@@ -4338,7 +4387,8 @@ function loaderItems() {
 async function openCreateDialog() {
   if (!S.view || S.busy) return;
   // Vanilla за замовчуванням: найпростіший старт, завантажувач — лише якщо гравець його обрав.
-  const form = { loader: "vanilla", snapshots: false, visibility: "private", icon: null };
+  // skinMod — вибір гравця для CustomSkinLoader (за замовчуванням увімкнено для будь-якого завантажувача).
+  const form = { loader: "vanilla", snapshots: false, visibility: "private", icon: null, skinMod: true };
   let created = null;
   let loaderSeq = 0;
   let mcSeq = 0;
@@ -4377,6 +4427,15 @@ async function openCreateDialog() {
             <div class="swap-hints"><span class="hint" data-when="on">${esc(t("create.loaderHint"))}</span><span class="hint" data-when="off">${esc(t("create.loaderVanilla"))}</span></div>
           </div>
         </section>
+        <section class="create-step cs-skin is-off" id="cSkin">
+          <label class="skin-toggle" for="cSkinMod">
+            <span class="skin-text">
+              <span class="skin-title">${esc(t("create.skinMod"))}</span>
+              <span class="swap-hints"><span class="hint" data-when="on">${esc(t("create.skinModHint"))}</span><span class="hint" data-when="off">${esc(t("create.skinModVanilla"))}</span></span>
+            </span>
+            <span class="switch"><input type="checkbox" id="cSkinMod" disabled><span></span></span>
+          </label>
+        </section>
         </div>
       </div>
       <p class="form-error" id="cError" hidden></p>
@@ -4408,10 +4467,24 @@ async function openCreateDialog() {
       lvDd.setItems([], "");
     } else lvDd.opts.empty = t("create.noLoader");
   };
+  /** «Мод на скіни»: для Vanilla — приглушений і вимкнений; для завантажувача — активний.
+   *  Блок завжди в потоці (дві підказки в одній клітинці) — висота модалки не змінюється. */
+  const setSkinModActive = (on) => {
+    const box = $("cSkin");
+    const input = $("cSkinMod");
+    if (!box || !input) return;
+    const wasOff = box.classList.contains("is-off");
+    box.classList.toggle("is-off", !on);
+    input.disabled = !on;
+    // Повернення з Vanilla на завантажувач — знову увімкнено.
+    if (on && wasOff) form.skinMod = true;
+    input.checked = on && form.skinMod;
+  };
   const loadLoaderVersions = async () => {
     if (!$("cLvField")) return;
     const vanilla = form.loader === "vanilla";
     setLoaderVersionActive(!vanilla);
+    setSkinModActive(!vanilla);
     updateNamePlaceholder();
     const mc = mcDd.value;
     const my = ++loaderSeq;
@@ -4480,7 +4553,8 @@ async function openCreateDialog() {
           try {
             created = await invoke("create_custom_instance", {
               spec: { name, minecraft_version: mc, loader: form.loader, loader_version: loaderVersion, visibility: form.visibility },
-              icon: form.icon ? Array.from(form.icon.bytes) : null
+              icon: form.icon ? Array.from(form.icon.bytes) : null,
+              includeSkinMod: form.loader !== "vanilla" && form.skinMod
             });
           } catch (error) {
             showError(errHuman(error));
@@ -4504,6 +4578,9 @@ async function openCreateDialog() {
     onError: showError
   });
   $("cName")?.addEventListener("input", updateNamePlaceholder);
+  $("cSkinMod")?.addEventListener("change", (event) => {
+    form.skinMod = event.target.checked;
+  });
   $("cSnap")?.addEventListener("change", (event) => {
     form.snapshots = event.target.checked;
     loadMc();
@@ -4513,6 +4590,8 @@ async function openCreateDialog() {
   if ((await choice) !== "ok" || !created || !S.view) return;
   addCustomInstance(created);
   setIsland("ok", t("create.done", { name: created.name }));
+  // CustomSkinLoader не знайшовся (немає версії на Modrinth або інтернету) — збірка все одно створена.
+  if (created.skin_mod === "unavailable") toast({ icon: "alert", tone: "warn", title: t("create.skinModMissing", { name: created.name }), timeout: 9000 });
   selectInstance(created.id, { save: false });
   // Публічна / за проханням: одразу публікуємо легку копію для друзів (у фоні, гра не блокується).
   if (form.visibility !== "private") applyVisibility(created.id, form.visibility);
@@ -4573,6 +4652,15 @@ function contentPlaceholder(kind, source) {
 }
 
 /**
+ * Покоління запитів каталогу (пошук, «Показати ще», категорія, платформа, тип контенту).
+ * Кожен новий запит (і кожна нова літера в полі пошуку) збільшує лічильник — відповідь
+ * застосовується лише тоді, коли її покоління досі актуальне. Запізнілі відповіді від
+ * попередніх літер (зокрема після повного очищення поля) повністю ігноруються.
+ */
+let catalogSearchGen = 0;
+const CATALOG_DEBOUNCE_MS = 280;
+
+/**
  * Каталог контенту. `id` — власна збірка (моди, ресурс-паки, шейдери й готові збірки);
  * збірка проєкту — лише перегляд складу модів; порожній `id` — лише каталог готових збірок.
  */
@@ -4596,7 +4684,6 @@ async function openContentDialog(id = S.activeId, startKind = "") {
     hits: [],
     installed: [],
     busy: new Set(),
-    seq: 0,
     listSeq: 0,
     versions: new Map(),
     picked: new Map(),
@@ -4650,8 +4737,11 @@ async function openContentDialog(id = S.activeId, startKind = "") {
           </div>
           <div class="mods-filter" id="mFilter"><span class="mods-filter-label">${esc(t("mods.autoFilter"))}</span><span class="chips" id="mChips"></span></div>
           <div class="cf-note" id="mCfNote" hidden>${ICONS.alert}<span>${esc(t("mods.cfNeedKey"))}</span><button class="btn btn-ghost btn-sm" type="button" id="mCfSettings">${esc(t("mods.cfOpenSettings"))}</button></div>
-          <span class="hint" id="mHint"></span>
-          <div class="mod-list" id="mResults"></div>
+          <span class="hint mods-hint" id="mHint"></span>
+          <div class="mod-results">
+            <div class="mod-list" id="mResults" aria-busy="false"></div>
+            <span class="mod-progress" aria-hidden="true"></span>
+          </div>
           <button class="btn btn-ghost btn-sm mods-more" type="button" id="mMore" hidden><span class="btn-spin" aria-hidden="true"></span><span>${esc(t("mods.more"))}</span></button>
         </div>
         <div id="mInstalled" class="mods-pane"${managed ? "" : " hidden"}><div class="mod-list" id="mList">${skeletons}</div></div>
@@ -4919,35 +5009,59 @@ async function openContentDialog(id = S.activeId, startKind = "") {
     refreshInstallButtons();
   };
 
+  /** Стан «йде новий пошук»: поточні картки лишаються на місці (приглушені) — без стрибків. */
+  const setResultsLoading = (on) => {
+    const box = $("mResults");
+    if (!box) return;
+    box.classList.toggle("is-loading", on);
+    box.setAttribute("aria-busy", String(on));
+  };
+
   const search = async (append = false) => {
     if (managed || cfLocked() || blocked() || !$("mResults")) return;
-    const my = ++M.seq;
+    const gen = ++catalogSearchGen;
     const kind = M.kind;
+    const query = M.query;
     const hint = $("mHint");
     const more = $("mMore");
+    const box = $("mResults");
     if (!append) {
-      M.offset = 0;
       closePickers();
-      $("mResults").innerHTML = skeletons;
-      more.hidden = true;
+      // Скелетон — лише коли карток ще немає (перше відкриття, порожній стан чи помилка).
+      // Інакше старі картки лишаються на місці приглушеними, доки не прийде нова сторінка.
+      if (box.querySelector(".mod-row")) setResultsLoading(true);
+      else {
+        M.pickers = [];
+        box.innerHTML = skeletons;
+      }
+      more.disabled = true;
     } else setLoading(more, true);
     try {
-      const args = { source: M.source, query: M.query, category: M.category || null, offset: M.offset };
+      const args = { source: M.source, query, category: M.category || null, offset: append ? M.offset : 0 };
       const page = kind === "modpack" ? await invoke("search_modpacks", args) : await invoke("search_mods", { ...args, instanceId: id, kind });
-      if (my !== M.seq || !$("mResults")) return;
+      if (gen !== catalogSearchGen || !$("mResults")) return;
       M.total = page.total_hits;
       const from = append ? M.hits.length : 0;
       M.hits = append ? M.hits.concat(page.hits) : page.hits;
       M.offset = M.hits.length;
-      if (hint) hint.textContent = M.query || M.category ? "" : t(kind === "modpack" ? "content.popularPacks" : kind === "mod" ? "mods.popular" : "content.popular");
+      if (hint) hint.textContent = query || M.category ? "" : t(kind === "modpack" ? "content.popularPacks" : kind === "mod" ? "mods.popular" : "content.popular");
       renderResults(from);
       if (!M.hits.length) $("mResults").innerHTML = `<div class="empty small">${esc(t("mods.nothing"))}</div>`;
     } catch (error) {
-      if (my !== M.seq || !$("mResults")) return;
-      if (!append) $("mResults").innerHTML = `<div class="empty small">${esc(errHuman(error))}</div>`;
-      else setIsland("error", errHuman(error));
+      if (gen !== catalogSearchGen || !$("mResults")) return;
+      if (!append) {
+        closePickers();
+        M.pickers = [];
+        M.hits = [];
+        $("mResults").innerHTML = `<div class="empty small">${esc(errHuman(error))}</div>`;
+        $("mMore").hidden = true;
+      } else setIsland("error", errHuman(error));
     } finally {
-      if ($("mMore")) setLoading($("mMore"), false);
+      // Застарілий запит нічого не чіпає: стан завантаження належить новішому.
+      if (gen === catalogSearchGen && $("mResults")) {
+        setResultsLoading(false);
+        setLoading($("mMore"), false);
+      }
     }
   };
 
@@ -5034,7 +5148,7 @@ async function openContentDialog(id = S.activeId, startKind = "") {
     M.hits = [];
     M.offset = 0;
     M.total = 0;
-    M.seq++;
+    catalogSearchGen++;
     M.listSeq++;
     M.installed = [];
     if ($("mQuery")) $("mQuery").value = "";
@@ -5094,7 +5208,8 @@ async function openContentDialog(id = S.activeId, startKind = "") {
       M.source = button.dataset.src;
       M.category = "";
       M.hits = [];
-      M.seq++;
+      M.offset = 0;
+      catalogSearchGen++;
       renderSource();
       loadCategories();
       search(false);
@@ -5108,9 +5223,14 @@ async function openContentDialog(id = S.activeId, startKind = "") {
     });
     let searchTimer = 0;
     $("mQuery").addEventListener("input", (event) => {
-      M.query = event.target.value.trim();
+      const query = event.target.value.trim();
+      // Пробіл у кінці не змінює запиту — запланований пошук лишається як є.
+      if (query === M.query) return;
       clearTimeout(searchTimer);
-      searchTimer = setTimeout(() => search(false), 350);
+      M.query = query;
+      // Відповідь, що вже летить для попередньої літери, застаріла одразу — ще до debounce.
+      catalogSearchGen++;
+      searchTimer = setTimeout(() => search(false), CATALOG_DEBOUNCE_MS);
     });
     $("mQuery").addEventListener("keydown", (event) => {
       if (event.key === "Enter") {
@@ -5119,7 +5239,9 @@ async function openContentDialog(id = S.activeId, startKind = "") {
         search(false);
       }
     });
-    $("mMore").addEventListener("click", () => search(true));
+    $("mMore").addEventListener("click", (event) => {
+      if (!event.currentTarget.disabled) search(true);
+    });
     $("mResults").addEventListener("click", (event) => {
       const button = event.target.closest("[data-install]");
       if (button && !button.disabled) install(button.dataset.install, button.closest(".mod-row"));
@@ -5857,7 +5979,88 @@ async function onChangeDir() {
 /* ═══════════════════════════ ПЕРШИЙ ЗАПУСК ═══════════════════════════ */
 
 /** Майстер першого запуску: крок 1 — нік і палітра, крок 2 — проєкт (можна пропустити). */
-const OB = { step: 1, theme: "emerald", busy: false, nickTouched: false };
+// recovery — код відновлення, введений через «Маю код відновлення» (порожньо — звичайний вхід).
+const OB = { step: 1, theme: "emerald", busy: false, nickTouched: false, recovery: "" };
+
+/** `TP1-<username>-<64 hex>` → { username, code } (пробіли й переноси рядків ігноруються). */
+function parseRecoveryCode(raw) {
+  const code = String(raw || "").replace(/\s+/g, "");
+  const match = /^TP1-([A-Za-z0-9_]{3,20})-([0-9a-fA-F]{64})$/i.exec(code);
+  return match ? { username: match[1], code } : null;
+}
+
+/** Кнопка «Маю код відновлення» ↔ «Без коду відновлення» і заблоковане поле @username. */
+function paintRecoveryChoice() {
+  const on = Boolean(OB.recovery);
+  el.obRecoverText.dataset.i18n = on ? "ob.codeRemove" : "ob.haveCode";
+  el.obRecoverText.textContent = t(el.obRecoverText.dataset.i18n);
+  el.obRecoverBtn.classList.toggle("on", on);
+  el.obUser.readOnly = on;
+  if (on) {
+    el.obUserHint.classList.remove("error");
+    el.obUserHint.textContent = t("ob.codeAdded", { user: parseRecoveryCode(OB.recovery)?.username || "" });
+  } else userState(el.obUser, el.obUserHint, "ob.userHint");
+}
+
+/** «Маю код відновлення»: вікно для коду → @username підставляється з коду, далі звичайний крок 1. */
+async function onRecoverClick() {
+  if (OB.busy) return;
+  if (OB.recovery) {
+    OB.recovery = "";
+    paintRecoveryChoice();
+    el.obUser.focus();
+    return;
+  }
+  let picked = null;
+  const choice = openModal({
+    icon: "key",
+    title: t("ob.codeTitle"),
+    html: `<p>${esc(t("ob.codeText"))}</p>
+      <div class="field rc-field">
+        <label for="rcCode">${esc(t("ob.codeLabel"))}</label>
+        <textarea id="rcCode" class="rc-code" rows="3" spellcheck="false" autocomplete="off" placeholder="TP1-username-…"></textarea>
+        <span class="hint" id="rcHint">${esc(t("ob.codeHint"))}</span>
+      </div>`,
+    buttons: [
+      { id: "cancel", label: t("common.cancel"), kind: "ghost" },
+      {
+        id: "ok",
+        label: t("ob.codeUse"),
+        kind: "primary",
+        onClick: () => {
+          picked = parseRecoveryCode($("rcCode")?.value);
+          if (picked) return true;
+          $("rcCode")?.classList.add("invalid");
+          const hint = $("rcHint");
+          if (hint) {
+            hint.classList.add("error");
+            hint.textContent = t("ob.codeBad");
+          }
+          $("rcCode")?.focus();
+          return false;
+        }
+      }
+    ]
+  });
+  $("rcCode")?.addEventListener("input", (event) => {
+    event.target.classList.remove("invalid");
+    const hint = $("rcHint");
+    hint.classList.remove("error");
+    hint.textContent = t("ob.codeHint");
+  });
+  requestAnimationFrame(() => $("rcCode")?.focus());
+  if ((await choice) !== "ok" || !picked) return;
+  OB.recovery = picked.code;
+  el.obError1.hidden = true;
+  el.obUser.value = picked.username;
+  el.obUser.classList.remove("invalid");
+  if (!OB.nickTouched) {
+    el.obNick.value = picked.username.slice(0, 16);
+    nickState(el.obNick, el.obNickHint, "ob.nickHint");
+  }
+  paintRecoveryChoice();
+  el.obNick.focus();
+}
 
 /** Списки проєктів: у майстрі та у вкладці «Проєкт», коли проєкт не підключено. */
 function projectPickers() {
@@ -5983,7 +6186,8 @@ function showOnboarding() {
   el.obError1.hidden = true;
   el.obError.hidden = true;
   el.obCode.value = "";
-  userState(el.obUser, el.obUserHint, "ob.userHint");
+  OB.recovery = "";
+  paintRecoveryChoice();
   nickState(el.obNick, el.obNickHint, "ob.nickHint");
   setObStep(1, false);
 }
@@ -6012,7 +6216,7 @@ function paintMigration() {
 function setObBusy(on, button) {
   OB.busy = on;
   if (button) setLoading(button, on);
-  for (const node of [el.obBack, el.obSkip, el.obNext, el.obSubmit, el.migSubmit]) if (node !== button) node.disabled = on;
+  for (const node of [el.obBack, el.obSkip, el.obNext, el.obSubmit, el.migSubmit, el.obRecoverBtn]) if (node !== button) node.disabled = on;
 }
 
 /** Підсвічування поля @username (3–20 символів). */
@@ -6054,7 +6258,9 @@ async function onObStep1(event) {
   if (!NICK_RE.test(nickname)) return rejectField(el.obNick, el.obNickHint, "profiles.nickBad");
   setObBusy(true, el.obNext);
   try {
-    applyClaim(await invoke("onboarding_account", { username, nickname, theme: OB.theme }));
+    applyClaim(await invoke("onboarding_account", { username, nickname, theme: OB.theme, recoveryCode: OB.recovery || null }));
+    OB.recovery = "";
+    paintRecoveryChoice();
     el.obNick.value = nickname;
     setObStep(2);
   } catch (error) {
@@ -6179,6 +6385,37 @@ function renderAccountCard() {
   el.acUser.textContent = "@" + (S.account?.username || "—");
   paintCloud(el.acState);
   el.logoutBtn.disabled = Boolean(S.running);
+  loadRecoveryCode();
+}
+
+/* код відновлення акаунта (вкладка «Акаунт»): замаскований, «Показати» / «Скопіювати» */
+
+const RC = { code: "", shown: false, seq: 0 };
+
+function paintRecoveryCode() {
+  const has = Boolean(RC.code);
+  const masked = has ? RC.code.replace(/^(TP1-[^-]+-).*$/i, "$1") + "•".repeat(24) : "";
+  el.acCode.value = has ? (RC.shown ? RC.code : masked) : "";
+  el.acCode.placeholder = has ? "" : t("account.recoveryNone");
+  el.acCode.classList.toggle("is-masked", !RC.shown);
+  el.acCodeShow.dataset.i18n = RC.shown ? "account.recoveryHide" : "account.recoveryShow";
+  el.acCodeShow.textContent = t(el.acCodeShow.dataset.i18n);
+  el.acCodeShow.disabled = !has;
+  el.acCodeCopy.disabled = !has;
+}
+
+async function loadRecoveryCode() {
+  const my = ++RC.seq;
+  let code = "";
+  try {
+    code = (await invoke("account_recovery_code")) || "";
+  } catch {
+    code = "";
+  }
+  if (my !== RC.seq) return;
+  if (code !== RC.code) RC.shown = false;
+  RC.code = code;
+  paintRecoveryCode();
 }
 
 function renderPresenceDot() {
@@ -6305,9 +6542,10 @@ async function onLogout() {
     loggingOut = false;
   }
   S.account = { account_id: "", username: "", synced: false, conflict: false, needs_username: false, suggested: "" };
-  S.profiles = [];
-  S.activeProfile = "";
-  S.skins.clear();
+  // Локальні ігрові ніки та скіни лишаються (вихід очищає лише сесію акаунта) —
+  // майстер підставить активний нік, тож повторний вхід не додасть зайвого ніка.
+  RC.code = "";
+  RC.shown = false;
   S.social = null;
   S.cloudOnline = null;
   renderFriendsBadge();
@@ -7244,6 +7482,7 @@ function setLang(next) {
     renderProjectList();
     renderThemeGrid(el.obThemes, OB.theme);
     if (OB.step === 3) paintMigration();
+    else if (OB.step === 1 && OB.recovery) paintRecoveryChoice();
   }
   renderAll();
   invoke("save_settings", { patch: { ui_lang: next } }).catch(() => {});
@@ -7495,6 +7734,23 @@ function bindEvents() {
   });
   el.accountPop.addEventListener("click", onAccountPopClick);
   el.logoutBtn.addEventListener("click", onLogout);
+  // Довгий статус на головній кнопці обрізається трикрапкою (панель дій — в один рядок):
+  // повний текст показуємо в підказці, лише коли його справді обрізано.
+  el.play.addEventListener("pointerover", () => {
+    const cut = [el.playLabel, el.playSub].some((node) => node.textContent && node.scrollWidth > node.clientWidth + 1);
+    const text = [el.playLabel.textContent, el.playSub.textContent].filter(Boolean).join(" · ");
+    if (cut) el.play.dataset.tip = text;
+    else delete el.play.dataset.tip;
+  });
+  el.obRecoverBtn.addEventListener("click", onRecoverClick);
+  el.acCodeShow.addEventListener("click", () => {
+    RC.shown = !RC.shown;
+    paintRecoveryCode();
+  });
+  el.acCodeCopy.addEventListener("click", async () => {
+    if (!RC.code) return;
+    if (await copyText(RC.code)) toast({ icon: "key", title: t("account.recoveryCopied"), timeout: 5000 });
+  });
   el.friendForm.addEventListener("submit", (event) => {
     event.preventDefault();
     sendFriend(cleanQuery(el.friendQuery.value));

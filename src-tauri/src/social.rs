@@ -21,8 +21,8 @@ use tokio::sync::Notify;
 
 use crate::commands::{load_ctx, running_error, update_config, ProfilesView, MAX_PROFILES};
 use crate::config::{
-    self, new_account_token, new_id, suggested_username, token_hash, validate_nickname,
-    validate_username, Config, Profile, THEMES,
+    self, derive_device_account_token, new_id, parse_recovery_code, recovery_code, suggested_username,
+    token_hash, validate_nickname, validate_username, Config, Profile, THEMES,
 };
 use crate::constants::{PRESENCE_HEARTBEAT_SECS, SHARED_PACKS_BUCKET, SUPABASE_ANON_KEY, SUPABASE_URL};
 use crate::custom::{is_uuid, CustomSpec};
@@ -120,6 +120,18 @@ fn human_code(code: &str) -> String {
         "unauthorized" => tr(
             "Хмара відхилила ключ лаунчера",
             "The cloud rejected the launcher key",
+        ),
+        "recovery_mismatch" => tr(
+            "Код відновлення не підходить до цього акаунта — скопіюй його ще раз повністю",
+            "This recovery code doesn't match the account — copy it again in full",
+        ),
+        "recovery_invalid" => tr(
+            "Код відновлення має вигляд TP1-<username>-<64 символи> — скопіюй його ще раз повністю",
+            "A recovery code looks like TP1-<username>-<64 characters> — copy it again in full",
+        ),
+        "recovery_other_user" => tr(
+            "Цей код відновлення належить іншому @username",
+            "This recovery code belongs to a different @username",
         ),
         _ => return t!("Помилка хмари: {}", "Cloud error: {}", code),
     };
@@ -650,6 +662,45 @@ pub async fn account_info(app: AppHandle) -> Result<AccountView> {
     Ok(account_view(&config))
 }
 
+/// Код відновлення поточного акаунта (`None` — акаунта немає або ім'я ще в конфлікті).
+/// Переносить акаунт на інший ПК чи після перевстановлення ОС: «Маю код відновлення».
+#[tauri::command]
+pub async fn account_recovery_code(app: AppHandle) -> Result<Option<String>> {
+    let (config, _) = load_ctx(&app).await?;
+    if config.account_conflict {
+        return Ok(None);
+    }
+    Ok(recovery_code(&config.username, &config.account_token))
+}
+
+/// Токени, з якими пробуємо увійти під `@username`, у порядку пріоритету (без повторів):
+/// код відновлення (лише він, якщо введений) → запам'ятований на цьому ПК (акаунти до v0.4.2)
+/// → поточний офлайн-створений → детермінований токен пристрою.
+fn token_candidates(
+    config: &Config,
+    username: &str,
+    remembered: Option<&config::RememberedAccount>,
+    recovered: Option<String>,
+) -> Vec<String> {
+    if let Some(token) = recovered {
+        return vec![token];
+    }
+    let mut out: Vec<String> = Vec::new();
+    let mut push = |token: String| {
+        if !token.is_empty() && !out.contains(&token) {
+            out.push(token);
+        }
+    };
+    if let Some(r) = remembered {
+        push(r.account_token.clone());
+    }
+    if config.username.eq_ignore_ascii_case(username) {
+        push(config.account_token.clone());
+    }
+    push(derive_device_account_token(username));
+    out
+}
+
 /// Спільне для онбордингу та вікна оновлення: реєстрація `@username` у Supabase
 /// (з відкладеною синхронізацією без інтернету) і збереження акаунта в config.json.
 async fn claim(
@@ -657,10 +708,24 @@ async fn claim(
     state: &AppState,
     username: String,
     extra: Option<(String, String)>,
+    recovery: Option<String>,
 ) -> Result<ClaimOutcome> {
     let (config, _) = load_ctx(app).await?;
     let username = username.trim().trim_start_matches('@').to_string();
     validate_username(&username)?;
+    let recovered = match recovery.as_deref().map(str::trim).filter(|code| !code.is_empty()) {
+        Some(code) => {
+            let Some((owner, token)) = parse_recovery_code(code) else {
+                return fail(human_code("recovery_invalid"));
+            };
+            if !owner.eq_ignore_ascii_case(&username) {
+                return fail(human_code("recovery_other_user"));
+            }
+            Some(token)
+        }
+        None => None,
+    };
+    let with_code = recovered.is_some();
     if let Some((nickname, theme)) = &extra {
         validate_nickname(nickname)?;
         if !THEMES.contains(&theme.as_str()) {
@@ -679,19 +744,31 @@ async fn claim(
         .iter()
         .find(|r| r.username.eq_ignore_ascii_case(&username))
         .cloned();
-    let token = match &remembered {
-        Some(r) => r.account_token.clone(),
-        None if !config.account_token.is_empty() => config.account_token.clone(),
-        None => new_account_token()?,
-    };
+    let candidates = token_candidates(&config, &username, remembered.as_ref(), recovered);
 
-    let result = rpc(
-        &state.client,
-        "register_account",
-        json!({ "p_username": username, "p_token_hash": token_hash(&token) }),
-    )
-    .await;
-    let (account_id, name, synced, offline) = match result {
+    // Перший токен, який сервер визнав (новий акаунт або той самий хеш) — наш. «Зайнято»
+    // для одного кандидата означає лише, що цей токен не від цього акаунта: пробуємо далі.
+    let mut chosen: Option<(String, CloudResult<Value>)> = None;
+    for token in candidates {
+        let result = rpc(
+            &state.client,
+            "register_account",
+            json!({ "p_username": username, "p_token_hash": token_hash(&token) }),
+        )
+        .await;
+        let taken = matches!(&result, Err(CloudError::Api(code)) if code == "username_taken");
+        let first = chosen.is_none();
+        if !taken || first {
+            chosen = Some((token, result));
+        }
+        if !taken {
+            break;
+        }
+    }
+    let Some((token, result)) = chosen else {
+        return fail(human_code("bad_response"));
+    };
+    let (account_id, name, synced, offline, existing) = match result {
         Ok(value) => {
             let id = value.get("id").and_then(Value::as_str).unwrap_or("").to_string();
             if !is_uuid(&id) {
@@ -703,22 +780,30 @@ async fn claim(
                 .filter(|n| validate_username(n).is_ok())
                 .unwrap_or(&username)
                 .to_string();
+            // `created: false` — повернуто існуючий акаунт (повторний вхід або код відновлення).
+            let existing = value.get("created").and_then(Value::as_bool) == Some(false);
             set_cloud(app, true);
-            (id, name, true, false)
+            (id, name, true, false, existing)
         }
         Err(error) if error.is_network() => {
             set_cloud(app, false);
             // Повторний вхід офлайн: id акаунта вже підтверджував сервер.
-            match remembered.as_ref().filter(|r| is_uuid(&r.account_id)) {
-                Some(r) => (r.account_id.clone(), r.username.clone(), true, true),
-                None => (String::new(), username.clone(), false, true),
+            match remembered
+                .as_ref()
+                .filter(|r| is_uuid(&r.account_id) && r.account_token == token)
+            {
+                Some(r) => (r.account_id.clone(), r.username.clone(), true, true, false),
+                None => (String::new(), username.clone(), false, true, false),
             }
+        }
+        Err(CloudError::Api(code)) if code == "username_taken" && with_code => {
+            return fail(human_code("recovery_mismatch"));
         }
         Err(error) => return Err(AppError(error.to_string())),
     };
 
     let (profiles, restored, theme) = update_config(app, state, move |config| {
-        let restored = match config.take_remembered(&name) {
+        let took_remembered = match config.take_remembered(&name) {
             Some(back) => {
                 if config.profiles.is_empty() {
                     config.profiles = back.characters;
@@ -728,6 +813,8 @@ async fn claim(
             }
             None => false,
         };
+        // Повернуто існуючий акаунт сервера або запам’ятований на цьому ПК.
+        let restored = existing || took_remembered;
         config.username = name;
         config.account_token = token;
         config.account_id = account_id;
@@ -780,9 +867,10 @@ pub async fn onboarding_account(
     username: String,
     nickname: String,
     theme: String,
+    recovery_code: Option<String>,
 ) -> Result<ClaimOutcome> {
     let nickname = nickname.trim().to_string();
-    claim(&app, &state, username, Some((nickname, theme))).await
+    claim(&app, &state, username, Some((nickname, theme)), recovery_code).await
 }
 
 /// Вікно оновлення до v0.4.1 (або конфлікт імені): лише `@username`, усе інше вже є.
@@ -792,7 +880,7 @@ pub async fn claim_username(
     state: State<'_, AppState>,
     username: String,
 ) -> Result<ClaimOutcome> {
-    let outcome = claim(&app, &state, username, None).await?;
+    let outcome = claim(&app, &state, username, None, None).await?;
     // Гравець уже був у лаунчері — майстер не потрібен.
     update_config(&app, &state, |config| {
         if !config.profiles.is_empty() {
@@ -1012,6 +1100,38 @@ mod tests {
         ] {
             assert!(!is_object_path(&bad), "{bad}");
         }
+    }
+
+    #[test]
+    fn relogin_prefers_remembered_then_device_token() {
+        let mut config = Config::default();
+        let device = derive_device_account_token("SteveUA");
+        // Свіжий ПК без історії: лише токен пристрою.
+        assert_eq!(token_candidates(&config, "SteveUA", None, None), vec![device.clone()]);
+
+        // Акаунт до v0.4.2 (випадковий токен) після виходу: спершу запам'ятований, потім пристрій.
+        config.username = "Other".into();
+        config.account_token = "ef".repeat(32);
+        let remembered = config::RememberedAccount {
+            username: "steveua".into(),
+            account_token: "ab".repeat(32),
+            ..Default::default()
+        };
+        assert_eq!(
+            token_candidates(&config, "SteveUA", Some(&remembered), None),
+            vec!["ab".repeat(32), device.clone()]
+        );
+        // Токен чужого поточного імені не пробуємо; власний офлайн-створений — так.
+        config.username = "steveUA".into();
+        assert_eq!(
+            token_candidates(&config, "SteveUA", None, None),
+            vec!["ef".repeat(32), device.clone()]
+        );
+        // Код відновлення — лише він.
+        assert_eq!(
+            token_candidates(&config, "SteveUA", Some(&remembered), Some("cd".repeat(32))),
+            vec!["cd".repeat(32)]
+        );
     }
 
     #[test]

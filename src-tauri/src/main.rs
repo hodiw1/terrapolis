@@ -58,6 +58,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             commands::get_init_info,
             social::account_info,
+            social::account_recovery_code,
             social::onboarding_account,
             social::claim_username,
             social::logout_account,

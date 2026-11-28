@@ -2353,13 +2353,45 @@ pub async fn uninstall_launcher(app: AppHandle, state: State<'_, AppState>) -> R
     Ok(())
 }
 
+/// Нова власна збірка + стан моду на скіни (`installed` | `unavailable` | `null` — не просили).
+#[derive(Serialize)]
+pub struct CreatedCustom {
+    #[serde(flatten)]
+    pub instance: InstanceView,
+    pub skin_mod: Option<&'static str>,
+}
+
+/// Скільки чекати Modrinth під час створення збірки (далі — м'яке «недоступно»).
+const SKIN_MOD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// Ставить CustomSkinLoader у `instances/<id>/mods/` (найсвіжіший реліз для цієї версії
+/// Minecraft і завантажувача з Modrinth, SHA-512 перевіряється під час завантаження).
+/// Помилка тут ніколи не скасовує створення збірки — лише повертає `false`.
+async fn install_skin_mod(state: &AppState, paths: &Paths, id: &str, spec: &CustomSpec) -> bool {
+    let Ok(target) = Target::new(&spec.minecraft_version, &spec.loader) else {
+        return false;
+    };
+    let api = Api {
+        client: &state.client,
+        source: Source::Modrinth,
+        key: None,
+    };
+    let _lock = state.mods_lock.lock().await;
+    let job = mods::install(&api, paths, id, &target, custom::SKIN_MOD_PROJECT, None);
+    match tokio::time::timeout(SKIN_MOD_TIMEOUT, job).await {
+        Ok(Ok(report)) => !report.installed.is_empty(),
+        _ => false,
+    }
+}
+
 #[tauri::command]
 pub async fn create_custom_instance(
     app: AppHandle,
     state: State<'_, AppState>,
     spec: CustomSpec,
     icon: Option<Vec<u8>>,
-) -> Result<InstanceView> {
+    include_skin_mod: bool,
+) -> Result<CreatedCustom> {
     let (_, paths) = load_ctx(&app).await?;
     // Іконку перевіряємо до створення: погана картинка не лишає напівстворену збірку.
     if let Some(bytes) = &icon {
@@ -2377,7 +2409,20 @@ pub async fn create_custom_instance(
     })
     .await?;
     let spec = custom::load(&paths, &id).await.ctx("custom.json")?;
-    Ok(custom_view(&paths, &id, &spec).await)
+    // Мод на скіни — лише для завантажувачів; для Vanilla прапорець ігнорується.
+    let skin_mod = if include_skin_mod && custom::supports_skin_mod(&spec.loader) {
+        Some(if install_skin_mod(&state, &paths, &id, &spec).await {
+            "installed"
+        } else {
+            "unavailable"
+        })
+    } else {
+        None
+    };
+    Ok(CreatedCustom {
+        instance: custom_view(&paths, &id, &spec).await,
+        skin_mod,
+    })
 }
 
 /// «Іконка збірки → Обрати файл…»: нативний діалог (.png / .jpg / .webp) і сирі байти файлу
