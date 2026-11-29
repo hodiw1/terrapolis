@@ -11,7 +11,8 @@
 --      пару (user_id, account_token): у базі зберігається лише SHA-256 токена,
 --      і жодна функція не повертає token_hash;
 --    • запис у Storage дозволений лише за короткоживучим «квитком»
---      (upload_tickets), який видає publish_pack / unpublish_pack.
+--      (upload_tickets), який видає publish_pack / unpublish_pack. Квиток на старий
+--      архів (його шлях могли бачити друзі) дає лише видалення, не запис.
 --  Архіви збірок лежать у публічному бакеті `shared-packs` за шляхом
 --  `<user_id>/<object_key>.zip`, де object_key — секретний випадковий UUID
 --  (не дорівнює публічному id збірки й змінюється з кожною публікацією).
@@ -89,7 +90,7 @@ begin
     select p.proname, pg_get_function_identity_arguments(p.oid) as args
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public'
-      and p.proname in ('tp_auth', 'tp_are_friends', 'tp_clean', 'can_upload_pack',
+      and p.proname in ('tp_auth', 'tp_are_friends', 'tp_clean', 'can_upload_pack', 'can_manage_pack',
                         'register_account', 'sign_out', 'rotate_token', 'update_presence', 'social_snapshot',
                         'search_users', 'send_friend_request', 'respond_friend_request',
                         'remove_friend', 'publish_pack', 'finish_pack_upload', 'unpublish_pack',
@@ -195,6 +196,8 @@ create table if not exists public.upload_tickets (
   owner       uuid not null references public.users (id) on delete cascade,
   expires_at  timestamptz not null
 );
+-- false — квиток лише на видалення архіву (старий або знятий з публікації шлях).
+alter table public.upload_tickets add column if not exists can_write boolean not null default true;
 
 alter table public.users          enable row level security;
 alter table public.presence       enable row level security;
@@ -253,8 +256,22 @@ as $$
   select regexp_replace(coalesce(p_text, ''), '[[:cntrl:]‎‏‪-‮⁦-⁩]', '', 'g');
 $$;
 
--- Перевірка для політик Storage: на цей шлях виданий чинний квиток.
+-- Перевірки для політик Storage. Запис / перезапис — лише за квитком на запис.
 create or replace function public.can_upload_pack(p_path text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.upload_tickets
+    where path = p_path and expires_at > now() and can_write
+  );
+$$;
+
+-- Читання через API та видалення — за будь-яким чинним квитком.
+create or replace function public.can_manage_pack(p_path text)
 returns boolean
 language sql
 stable
@@ -271,6 +288,7 @@ revoke execute on function public.tp_auth(uuid, text) from public, anon, authent
 revoke execute on function public.tp_are_friends(uuid, uuid) from public, anon, authenticated;
 revoke execute on function public.tp_clean(text) from public, anon, authenticated;
 grant execute on function public.can_upload_pack(text) to anon, authenticated;
+grant execute on function public.can_manage_pack(text) to anon, authenticated;
 
 -- ───────────────────────────── акаунт ─────────────────────────────
 
@@ -385,7 +403,8 @@ declare
   v_started timestamptz;
 begin
   perform public.tp_auth(p_user, p_token);
-  if p_status not in ('online', 'playing', 'offline') then
+  -- `null not in (...)` дає null, а не true — тож null перевіряємо окремо.
+  if p_status is null or p_status not in ('online', 'playing', 'offline') then
     raise exception 'invalid_status';
   end if;
   -- «Був у мережі» — лише для видимих статусів: режим невидимки шле 'offline' і не світиться.
@@ -407,7 +426,8 @@ begin
     raise exception 'invalid_pack_type';
   end if;
   -- Код проєкту потрапляє в connect_project друзів — лише безпечні символи.
-  if v_type = 'project' and coalesce(p_project_code, '') !~ '^[A-Za-z0-9_./-]{1,120}$' then
+  if v_type = 'project' and (coalesce(p_project_code, '') !~ '^[A-Za-z0-9_./-]{1,120}$'
+                             or position('..' in p_project_code) > 0) then
     raise exception 'invalid_project_code';
   end if;
   if coalesce(p_instance_id, '') !~ '^[A-Za-z0-9_.-]{0,64}$' then
@@ -704,7 +724,7 @@ declare
   v_old_path text;
 begin
   perform public.tp_auth(p_user, p_token);
-  if p_visibility not in ('public', 'on_request') then
+  if p_visibility is null or p_visibility not in ('public', 'on_request') then
     raise exception 'invalid_visibility';
   end if;
   if p_local_id is null or p_local_id !~ '^[A-Za-z0-9_.-]{1,64}$' then
@@ -742,14 +762,15 @@ begin
   v_path := p_user::text || '/' || v_key::text || '.zip';
   insert into public.upload_tickets (path, owner, expires_at)
   values (v_path, p_user, now() + interval '15 minutes')
-  on conflict (path) do update set expires_at = excluded.expires_at;
+  on conflict (path) do update set expires_at = excluded.expires_at, can_write = true;
 
   if v_old_key is not null then
-    -- Старий шлях могли бачити друзі: квиток лише на 2 хвилини (щоб лаунчер встиг видалити архів).
+    -- Старий шлях могли бачити друзі: квиток лише на видалення й лише на 2 хвилини — інакше
+    -- будь-хто, хто знає шлях, міг би залити туди власний файл.
     v_old_path := p_user::text || '/' || v_old_key::text || '.zip';
-    insert into public.upload_tickets (path, owner, expires_at)
-    values (v_old_path, p_user, now() + interval '2 minutes')
-    on conflict (path) do update set expires_at = excluded.expires_at;
+    insert into public.upload_tickets (path, owner, expires_at, can_write)
+    values (v_old_path, p_user, now() + interval '2 minutes', false)
+    on conflict (path) do update set expires_at = excluded.expires_at, can_write = false;
   end if;
 
   return json_build_object('id', v_id, 'path', v_path, 'old_path', v_old_path);
@@ -796,9 +817,9 @@ begin
     return json_build_object('path', null);
   end if;
   v_path := p_user::text || '/' || v_key::text || '.zip';
-  insert into public.upload_tickets (path, owner, expires_at)
-  values (v_path, p_user, now() + interval '2 minutes')
-  on conflict (path) do update set expires_at = excluded.expires_at;
+  insert into public.upload_tickets (path, owner, expires_at, can_write)
+  values (v_path, p_user, now() + interval '2 minutes', false)
+  on conflict (path) do update set expires_at = excluded.expires_at, can_write = false;
   return json_build_object('path', v_path);
 end;
 $$;
@@ -949,7 +970,8 @@ on conflict (id) do update
 
 -- Публічне читання (`/object/public/...`) працює без політик (потрібен секретний шлях).
 -- Політики нижче керують записом, перезаписом (x-upsert), видаленням і переліком через API:
--- усе — лише для шляху з чинним квитком, тож перелічити чи перезаписати чужі архіви не можна.
+-- усе — лише для шляху з чинним квитком (запис — лише з can_write), тож перелічити чи
+-- перезаписати чужі архіви не можна.
 drop policy if exists "tp_shared_packs_insert" on storage.objects;
 drop policy if exists "tp_shared_packs_update" on storage.objects;
 drop policy if exists "tp_shared_packs_delete" on storage.objects;
@@ -966,8 +988,8 @@ create policy "tp_shared_packs_update" on storage.objects
 
 create policy "tp_shared_packs_delete" on storage.objects
   for delete to anon, authenticated
-  using (bucket_id = 'shared-packs' and public.can_upload_pack(name));
+  using (bucket_id = 'shared-packs' and public.can_manage_pack(name));
 
 create policy "tp_shared_packs_select" on storage.objects
   for select to anon, authenticated
-  using (bucket_id = 'shared-packs' and public.can_upload_pack(name));
+  using (bucket_id = 'shared-packs' and public.can_manage_pack(name));

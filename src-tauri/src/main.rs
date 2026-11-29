@@ -60,6 +60,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_init_info,
+            commands::open_sponsor,
             social::account_info,
             social::account_recovery_code,
             social::regenerate_recovery_code,
@@ -87,6 +88,7 @@ fn main() {
             commands::load_changelog,
             commands::open_github,
             commands::load_project,
+            commands::load_project_cached,
             commands::instance_details,
             commands::server_status,
             commands::save_settings,

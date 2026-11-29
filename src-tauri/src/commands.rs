@@ -36,7 +36,8 @@ use crate::social::{self, AccountView, PlaySession};
 use crate::t;
 use crate::updater::{self, ReleaseInfo, UpdateOutcome};
 
-pub(crate) const MAX_PROFILES: usize = 20;
+/// Слоти ігрових ніків (і скінів) в одному акаунті. Ті, що вже є понад ліміт, лишаються.
+pub(crate) const MAX_PROFILES: usize = 5;
 const MAX_SKIN_BYTES: usize = 1024 * 1024;
 
 // ───────────────────────────── допоміжне ─────────────────────────────
@@ -107,6 +108,24 @@ fn check_id(id: &str) -> Result<()> {
     }
 }
 
+/// id профілю стає ім'ям файлу `skins/<id>.png` — жодних роздільників чи `..`.
+fn check_profile_id(id: &str) -> Result<()> {
+    if !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_')) {
+        Ok(())
+    } else {
+        fail(tr("Профіль не знайдено", "Profile not found"))
+    }
+}
+
+/// Репозиторій спонсора лаунчера (Налаштування).
+const SPONSOR_URL: &str = "https://github.com/WickedAtt";
+
+/// «Спонсор лаунчера»: адреса зашита тут, інтерфейс її не передає.
+#[tauri::command]
+pub async fn open_sponsor() -> Result<()> {
+    system::open_url(SPONSOR_URL)
+}
+
 fn require_project(config: &Config) -> Result<ProjectBinding> {
     config.project.clone().ctx(tr(
         "Проєкт не підключено — введи код проєкту",
@@ -155,6 +174,7 @@ pub struct SettingsView {
     pub curseforge_key_env: bool,
     /// Акцентна палітра інтерфейсу.
     pub theme: String,
+    pub notification_sounds: bool,
 }
 
 fn mask_key(key: &str) -> String {
@@ -185,6 +205,7 @@ fn settings_view(config: &Config, paths: &Paths, max: u32) -> SettingsView {
         },
         curseforge_key_env: saved.is_empty() && config.curseforge_key().is_some(),
         theme: config.theme.clone(),
+        notification_sounds: config.notification_sounds,
     }
 }
 
@@ -319,6 +340,8 @@ pub struct SettingsPatch {
     pub curseforge_api_key: Option<String>,
     #[serde(default)]
     pub theme: Option<String>,
+    #[serde(default)]
+    pub notification_sounds: Option<bool>,
 }
 
 async fn build_view(
@@ -438,12 +461,12 @@ pub(crate) async fn custom_view(paths: &Paths, id: &str, spec: &CustomSpec) -> I
 }
 
 /// Список без проєкту: лише власні збірки гравця (лаунчер працює й без прив'язки до проєкту).
-async fn local_view(app: &AppHandle, state: &AppState, config: &Config, paths: &Paths) -> Result<ProjectView> {
+async fn local_view(app: &AppHandle, state: &AppState, config: &Config, paths: &Paths, persist: bool) -> Result<ProjectView> {
     let customs = custom::list(paths).await;
     let mut active = config.active_instance.clone();
     if !customs.iter().any(|(id, _)| *id == active) {
         active = customs.first().map(|(id, _)| id.clone()).unwrap_or_default();
-        if active != config.active_instance {
+        if persist && active != config.active_instance {
             let chosen = active.clone();
             update_config(app, state, move |config| {
                 config.active_instance = chosen;
@@ -662,6 +685,8 @@ struct ResolvedIndex {
     offline: bool,
     /// Навіть кешу немає — лише збірки, встановлені на цьому комп'ютері.
     local_only: bool,
+    /// Чи можна виправляти config.json за цим списком (кеш першого кадру — ні).
+    persist: bool,
 }
 
 /// Мережа → дзеркала → кеш індексу → лише встановлені збірки. Запуск уже
@@ -677,6 +702,7 @@ async fn resolve_index(
             index,
             offline,
             local_only: false,
+            persist: true,
         }),
         Err(error) => {
             let local = project::local_index(paths, binding).await;
@@ -687,6 +713,7 @@ async fn resolve_index(
                 index: local,
                 offline: true,
                 local_only: true,
+                persist: true,
             })
         }
     }
@@ -696,11 +723,39 @@ async fn resolve_index(
 pub async fn load_project(app: AppHandle, state: State<'_, AppState>) -> Result<ProjectView> {
     let (config, paths) = load_ctx(&app).await?;
     let Some(binding) = config.project.clone() else {
-        return local_view(&app, &state, &config, &paths).await;
+        return local_view(&app, &state, &config, &paths, true).await;
     };
     let customs = custom::list(&paths).await;
     let resolved = resolve_index(&state, &paths, &binding, &customs).await?;
     assemble_view(&app, &state, &config, &paths, &binding, resolved, &customs).await
+}
+
+/// Перший кадр лаунчера: список збірок лише з диска (кеш індексу проєкту, встановлені й власні
+/// збірки) — без мережі й без записів у config.json. Свіжий список потім дає `load_project`.
+/// `None` — на диску ще нічого показати.
+#[tauri::command]
+pub async fn load_project_cached(app: AppHandle, state: State<'_, AppState>) -> Result<Option<ProjectView>> {
+    let (config, paths) = load_ctx(&app).await?;
+    let Some(binding) = config.project.clone() else {
+        return local_view(&app, &state, &config, &paths, false).await.map(Some);
+    };
+    let customs = custom::list(&paths).await;
+    let index = match project::load_cache(&paths, &binding).await {
+        Some(index) => index,
+        None => project::local_index(&paths, &binding).await,
+    };
+    if index.instances.is_empty() && customs.is_empty() {
+        return Ok(None);
+    }
+    let resolved = ResolvedIndex {
+        index,
+        offline: false,
+        local_only: false,
+        persist: false,
+    };
+    assemble_view(&app, &state, &config, &paths, &binding, resolved, &customs)
+        .await
+        .map(Some)
 }
 
 /// Збирає [`ProjectView`]: вибрана збірка, стан кожної збірки (встановлена / є оновлення)
@@ -718,6 +773,7 @@ async fn assemble_view(
         index,
         offline,
         local_only,
+        persist,
     } = resolved;
 
     let mut active = config.active_instance.clone();
@@ -729,7 +785,7 @@ async fn assemble_view(
             .or_else(|| customs.first().map(|(id, _)| id.clone()))
             .unwrap_or_default();
         // Офлайн (лише встановлені збірки) — вибір гравця в конфігу не перезаписуємо.
-        if !local_only {
+        if !local_only && persist {
             let chosen = active.clone();
             update_config(app, state, move |config| {
                 config.active_instance = chosen;
@@ -747,7 +803,7 @@ async fn assemble_view(
         instances.push(custom_view(paths, id, spec).await);
     }
     let name = project::display_name(binding, &index);
-    if name != binding.name && !local_only {
+    if name != binding.name && !local_only && persist {
         // Виправляємо збережену назву («Myteam» → «MyTeam»), щоб вона була правильна й до завантаження.
         let fixed = name.clone();
         let _ = update_config(app, state, move |config| {
@@ -880,7 +936,7 @@ pub async fn sync_all(app: AppHandle, state: State<'_, AppState>) -> Result<Sync
         match &config.project {
             Some(binding) => Some(sync_project(&app, state, &config, &paths, binding).await),
             // Без проєкту синхронізуємо лише список власних збірок.
-            None => Some(local_view(&app, state, &config, &paths).await.map(|view| ProjectSync {
+            None => Some(local_view(&app, state, &config, &paths, true).await.map(|view| ProjectSync {
                 view,
                 new_instances: Vec::new(),
                 manifest_errors: 0,
@@ -1003,6 +1059,9 @@ pub async fn save_settings(
         }
         if let Some(auto) = patch.auto_update_launcher {
             config.auto_update_launcher = auto;
+        }
+        if let Some(sounds) = patch.notification_sounds {
+            config.notification_sounds = sounds;
         }
         if let Some(key) = &patch.curseforge_api_key {
             config.curseforge_api_key = key.trim().to_string();
@@ -1176,9 +1235,10 @@ pub async fn add_profile(
             ));
         }
         if config.profiles.len() >= MAX_PROFILES {
-            return fail(tr(
-                "Забагато профілів (максимум 20)",
-                "Too many profiles (max 20)",
+            return fail(t!(
+                "Усі слоти профілів зайняті (максимум {})",
+                "All profile slots are taken (max {})",
+                MAX_PROFILES
             ));
         }
         let profile = Profile {
@@ -1199,6 +1259,7 @@ pub async fn remove_profile(
     state: State<'_, AppState>,
     profile_id: String,
 ) -> Result<ProfilesView> {
+    check_profile_id(&profile_id)?;
     let (_, paths) = load_ctx(&app).await?;
     let view = update_config(&app, &state, |config| {
         if config.profiles.len() <= 1 {
@@ -1331,6 +1392,7 @@ pub async fn clear_skin(
     state: State<'_, AppState>,
     profile_id: String,
 ) -> Result<ProfilesView> {
+    check_profile_id(&profile_id)?;
     let (_, paths) = load_ctx(&app).await?;
     let _ = tokio::fs::remove_file(paths.skin_file(&profile_id)).await;
     update_config(&app, &state, |config| {
@@ -1344,6 +1406,7 @@ pub async fn clear_skin(
 
 #[tauri::command]
 pub async fn get_skin(app: AppHandle, profile_id: String) -> Result<Option<Vec<u8>>> {
+    check_profile_id(&profile_id)?;
     let (_, paths) = load_ctx(&app).await?;
     Ok(tokio::fs::read(paths.skin_file(&profile_id)).await.ok())
 }

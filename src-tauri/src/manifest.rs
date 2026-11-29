@@ -59,7 +59,27 @@ pub fn is_safe_token(value: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '+'))
 }
 
+/// Шлях, який Windows прочитала б не так, як написано: зворотна коса (інакше saves\world обходив
+/// би захист світів, що порівнює префікс saves/), ADS через двокрапку, кінцеві крапки чи пробіли
+/// (файлова система їх відкидає) та імена пристроїв.
+fn is_ambiguous_path(path: &str) -> bool {
+    if path.chars().any(|c| c.is_control() || matches!(c, '\\' | ':' | '<' | '>' | '"' | '|' | '?' | '*')) {
+        return true;
+    }
+    path.split('/').any(|part| {
+        if part.ends_with(['.', ' ']) {
+            return true;
+        }
+        let stem = part.split('.').next().unwrap_or("").trim_end().to_ascii_uppercase();
+        matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+            || ((stem.starts_with("COM") || stem.starts_with("LPT")) && stem.len() == 4 && stem.ends_with(|c: char| c.is_ascii_digit()))
+    })
+}
+
 pub fn safe_relative(path: &str) -> Result<PathBuf> {
+    if is_ambiguous_path(path) {
+        return fail(format!("небезпечний шлях у маніфесті: {path}"));
+    }
     let mut out = PathBuf::new();
     for component in Path::new(path).components() {
         match component {
@@ -186,6 +206,13 @@ mod tests {
             "C:/saves/w/level.dat",
             "options.txt",
             "screenshots/a.png",
+            "saves\\world\\level.dat",
+            "config\\a.toml",
+            "mods/a.jar:stream",
+            "saves/.. /x.dat",
+            "mods/nul.jar",
+            "config/com1",
+            "mods/a.jar.",
         ] {
             assert!(safe_relative(path).is_err(), "{path}");
         }

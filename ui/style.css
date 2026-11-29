@@ -157,12 +157,19 @@ svg {
   gap: 1rem;
   color: var(--muted);
   background: var(--bg);
-  transition: opacity var(--slow) var(--ease);
+  transition: opacity var(--fast) var(--ease);
 }
 
+/* Схований екран завантаження не малюється зовсім: інакше його спінер крутився б вічно. */
 .boot.gone {
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
+  transition: opacity var(--fast) var(--ease), visibility 0s var(--fast);
+}
+
+.boot.gone .spinner {
+  animation: none;
 }
 
 .spinner,
@@ -194,7 +201,7 @@ svg {
   border-radius: var(--r);
   font-weight: 600;
   white-space: nowrap;
-  transition: transform var(--fast) var(--ease), opacity var(--fast) var(--ease), background-color var(--fast) linear;
+  transition: transform var(--fast) var(--ease), opacity var(--fast) var(--ease);
 }
 
 .btn:active:not(:disabled) {
@@ -293,7 +300,7 @@ select {
   font: inherit;
   font-size: 1rem;
   outline: none;
-  transition: border-color var(--fast) linear;
+  transition: none;
 }
 
 input[type="text"]::placeholder,
@@ -417,7 +424,7 @@ input.invalid {
   color: var(--muted);
   font-weight: 600;
   font-size: 0.9rem;
-  transition: transform var(--fast) var(--ease), background-color var(--fast) linear, color var(--fast) linear;
+  transition: transform var(--fast) var(--ease);
 }
 
 .seg button:hover {
@@ -499,7 +506,7 @@ input.invalid {
   background: var(--surface-2);
   border: 1px solid var(--line);
   border-radius: var(--r);
-  transition: transform var(--fast) var(--ease), background-color var(--fast) linear, border-color var(--fast) linear;
+  transition: transform var(--fast) var(--ease);
 }
 
 .pl-item .pl-text {
@@ -706,7 +713,7 @@ button.brand:active {
   font-weight: 600;
   line-height: 1.15;
   text-align: center;
-  transition: transform var(--fast) var(--ease), color var(--fast) linear;
+  transition: transform var(--fast) var(--ease);
 }
 
 .nav-item svg {
@@ -736,11 +743,14 @@ button.brand:active {
   grid-template-rows: 4.25rem minmax(0, 1fr);
 }
 
+/* Три колонки: бічні рівні (1fr), тож середня стоїть по центру незалежно від того, що ширше —
+   чип проєкту зліва чи кнопки справа. Сама панель починається після сайдбара, тому капсула ще
+   зсунута на половину його ширини — і лягає по центру ВІКНА (див. .island-wrap). */
 .topbar {
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  gap: 1rem;
+  column-gap: 0.75rem;
   padding: 0 1.5rem;
 }
 
@@ -749,13 +759,15 @@ button.brand:active {
   display: inline-flex;
   align-items: center;
   gap: 0.6rem;
-  max-width: 100%;
+  min-width: 0;
+  /* ліва колонка мінус зсув капсули: довга назва проєкту під неї не заїжджає */
+  max-width: calc(100% - var(--side) / 2);
   padding: 0.35rem 0.85rem 0.35rem 0.35rem;
   border-radius: var(--r);
   font-weight: 600;
   background: var(--surface);
   border: 1px solid var(--line);
-  transition: transform var(--fast) var(--ease), background-color var(--fast) linear;
+  transition: transform var(--fast) var(--ease);
 }
 
 .top-project .avatar {
@@ -801,7 +813,7 @@ button.brand:active {
   text-align: left;
   background: var(--surface);
   border: 1px solid var(--line);
-  transition: transform var(--fast) var(--ease), background-color var(--fast) linear;
+  transition: transform var(--fast) var(--ease);
 }
 
 .top-profile:hover {
@@ -844,8 +856,7 @@ button.brand:active {
   color: var(--muted);
   background: var(--surface);
   border: 1px solid var(--line);
-  transition: transform var(--fast) var(--ease), background-color var(--fast) linear, color var(--fast) linear,
-    border-color var(--fast) linear;
+  transition: transform var(--fast) var(--ease);
 }
 
 .top-sync:hover {
@@ -1271,7 +1282,7 @@ button.brand:active {
   font-weight: 600;
   color: var(--text);
   background: rgba(233, 168, 59, 0.18);
-  transition: background-color var(--fast) linear;
+  transition: none;
 }
 
 .ram-note button:hover {
@@ -1300,7 +1311,7 @@ button.brand:active {
   text-align: left;
   color: var(--accent-ink);
   background: var(--accent);
-  transition: transform var(--fast) var(--ease), opacity var(--mid) var(--ease), background-color var(--mid) var(--ease), color var(--mid) var(--ease);
+  transition: transform var(--fast) var(--ease), opacity var(--mid) var(--ease);
 }
 
 .play-ico {
@@ -1451,7 +1462,7 @@ button.brand:active {
   place-items: center;
   flex: none;
   border-radius: var(--r);
-  transition: transform var(--fast) var(--ease), color var(--fast) linear, background-color var(--fast) linear, border-color var(--fast) linear;
+  transition: transform var(--fast) var(--ease);
 }
 
 .play-sq svg {
@@ -1477,7 +1488,7 @@ button.brand:active {
   opacity: 0;
   transform: translate3d(-0.9rem, 0, 0) scale(0.82);
   pointer-events: none;
-  transition: opacity var(--mid) var(--ease), transform var(--slow) var(--ease), color var(--fast) linear, background-color var(--fast) linear, border-color var(--fast) linear;
+  transition: opacity var(--mid) var(--ease), transform var(--slow) var(--ease);
 }
 
 .play-stop svg {
@@ -1560,7 +1571,7 @@ button.brand:active {
   height: calc(var(--play-h) - 0.9rem);
   opacity: 0;
   transform: scale(0.7);
-  transition: opacity var(--mid) var(--ease), transform var(--slow) var(--ease), color var(--fast) linear, background-color var(--fast) linear, border-color var(--fast) linear;
+  transition: opacity var(--mid) var(--ease), transform var(--slow) var(--ease);
 }
 
 .play-wrap.confirm .play-confirm .play-sq {
@@ -1625,7 +1636,7 @@ button.brand:active {
   color: var(--muted);
   background: rgba(20, 23, 28, 0.86);
   border: 1px solid var(--line-2);
-  transition: transform var(--fast) var(--ease), color var(--fast) linear, background-color var(--fast) linear, opacity var(--fast) linear;
+  transition: transform var(--fast) var(--ease), opacity var(--fast) linear;
 }
 
 .icon-btn:hover:not(:disabled) {
@@ -2000,7 +2011,7 @@ button.brand:active {
   border-radius: calc(var(--r) - 3px);
   color: var(--muted);
   border: 1px solid var(--line);
-  transition: color var(--fast) linear, border-color var(--fast) linear, transform var(--fast) var(--ease);
+  transition: transform var(--fast) var(--ease);
 }
 
 .inst-add:hover {
@@ -2090,7 +2101,7 @@ button.brand:active {
   color: var(--text);
   background: var(--surface);
   border: 1px dashed var(--accent-line);
-  transition: background-color var(--fast) linear, border-color var(--fast) linear, transform var(--fast) var(--ease);
+  transition: transform var(--fast) var(--ease);
 }
 
 .inst-cta:hover {
@@ -2204,7 +2215,7 @@ button.brand:active {
   border-radius: var(--r);
   background: var(--surface);
   border: 1px solid var(--line);
-  transition: opacity var(--mid) var(--ease), background-color var(--fast) linear;
+  transition: opacity var(--mid) var(--ease);
 }
 
 .mod-row:hover {
@@ -2347,7 +2358,7 @@ button.brand:active {
   height: calc(1.35rem - 6px);
   border-radius: 50%;
   background: var(--text);
-  transition: transform var(--mid) var(--ease), background-color var(--mid) linear;
+  transition: transform var(--mid) var(--ease);
 }
 
 .switch input:checked + span::before {
@@ -2438,7 +2449,7 @@ button.brand:active {
   cursor: pointer;
   background: var(--surface);
   border: 1px solid var(--line);
-  transition: transform var(--fast) var(--ease), background-color var(--fast) linear;
+  transition: transform var(--fast) var(--ease);
 }
 
 /* Рамка вибраної збірки — з’являється через opacity */
@@ -2599,7 +2610,7 @@ button.brand:active {
   place-items: center;
   border-radius: var(--r-sm);
   color: var(--muted);
-  transition: background-color var(--fast) linear, color var(--fast) linear;
+  transition: none;
 }
 
 .more:hover {
@@ -2692,7 +2703,7 @@ button.brand:active {
   text-align: left;
   font-size: 0.92rem;
   font-weight: 500;
-  transition: background-color var(--fast) linear;
+  transition: none;
 }
 
 .menu button svg {
@@ -2829,7 +2840,7 @@ form.add-row.glass {
   cursor: pointer;
   background: var(--surface);
   border: 1px solid var(--line);
-  transition: background-color var(--fast) linear, transform var(--fast) var(--ease);
+  transition: transform var(--fast) var(--ease);
 }
 
 .profile-row:hover {
@@ -2903,7 +2914,7 @@ form.add-row.glass {
   place-items: center;
   border-radius: var(--r-sm);
   color: var(--muted);
-  transition: background-color var(--fast) linear, color var(--fast) linear, transform var(--fast) var(--ease);
+  transition: transform var(--fast) var(--ease);
 }
 
 .icon-sm:hover:not(:disabled) {
@@ -3326,7 +3337,7 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
   border: 1px solid var(--line);
   border-radius: var(--r);
   cursor: pointer;
-  transition: background-color var(--fast) linear;
+  transition: none;
 }
 
 .cl-item:hover {
@@ -3388,7 +3399,7 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
   height: 1.8rem;
   border-radius: var(--r-sm);
   color: var(--faint);
-  transition: background-color var(--fast) linear, color var(--fast) linear;
+  transition: none;
 }
 
 .cl-btn svg {
@@ -3486,7 +3497,7 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
   color: var(--text);
   background: var(--bg);
   border: 1px solid var(--line-2);
-  transition: border-color var(--fast) linear, background-color var(--fast) linear, transform var(--fast) var(--ease);
+  transition: transform var(--fast) var(--ease);
 }
 
 .dd-trigger:hover:not(:disabled) {
@@ -3619,7 +3630,7 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
   border-radius: var(--r-sm);
   background: var(--bg);
   border: 1px solid var(--line);
-  transition: border-color var(--fast) linear;
+  transition: none;
 }
 
 .dd-search:focus-within {
@@ -3836,7 +3847,7 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
   letter-spacing: 0;
   text-transform: none;
   color: var(--text);
-  transition: border-color var(--fast) linear;
+  transition: none;
 }
 
 .toggle-row:hover {
@@ -3888,7 +3899,7 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
   height: 0.5rem;
   border-radius: 50%;
   background: var(--faint);
-  transition: background-color var(--mid) linear;
+  transition: none;
 }
 
 .src-dot.ok {
@@ -4202,7 +4213,7 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
   place-items: center;
   border-radius: var(--r-sm);
   color: var(--faint);
-  transition: background-color var(--fast) linear, color var(--fast) linear;
+  transition: none;
 }
 
 .toast-x:hover {
@@ -4453,7 +4464,7 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
   text-transform: none;
   color: var(--text);
   cursor: text;
-  transition: border-color var(--fast) linear;
+  transition: none;
 }
 
 .mods-search:focus-within {
@@ -4721,7 +4732,7 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
   font-size: 0.9rem;
   font-weight: 600;
   color: var(--muted);
-  transition: color var(--fast) linear, transform var(--fast) var(--ease);
+  transition: transform var(--fast) var(--ease);
 }
 
 /* активна вкладка — окремий шар: проявляється через opacity/transform */
@@ -4826,7 +4837,7 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
   color: var(--text);
   background: var(--surface-2);
   border: 1px solid var(--line);
-  transition: border-color var(--fast) linear, transform var(--fast) var(--ease);
+  transition: transform var(--fast) var(--ease);
 }
 
 .theme-swatch i {
@@ -5308,25 +5319,36 @@ body.calm .tp-bar i {
 
 /* ───────── бейдж заявок і присутність ───────── */
 
-.nav-badge {
+.red-dot {
+  flex: none;
+  display: inline-block;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--danger);
+}
+
+.red-dot[hidden] {
+  display: none;
+}
+
+.nav-dot {
   position: absolute;
-  top: 0.35rem;
-  right: 0.55rem;
-  min-width: 1.15rem;
-  height: 1.15rem;
-  padding: 0 0.3rem;
-  display: grid;
-  place-items: center;
-  border-radius: 999px;
-  font-size: 0.68rem;
-  font-weight: 800;
-  line-height: 1;
-  color: var(--accent-ink);
-  background: var(--accent);
+  top: 0.55rem;
+  right: 1.15rem;
   box-shadow: 0 0 0 2px #0a0c0f;
 }
 
-.nav-badge.bump {
+.fr-block h4 .red-dot {
+  margin-right: auto;
+  margin-left: 0.45rem;
+}
+
+.account-pop > button .red-dot {
+  margin-left: auto;
+}
+
+.nav-dot.bump {
   animation: badge-bump 420ms var(--ease);
 }
 
@@ -5349,7 +5371,7 @@ body.calm .tp-bar i {
   border-radius: 50%;
   background: var(--faint);
   box-shadow: 0 0 0 2px var(--surface);
-  transition: background-color var(--mid) linear;
+  transition: none;
 }
 
 .top-presence[data-state="online"],
@@ -5580,7 +5602,7 @@ body.calm .tp-bar i {
   padding: 0.45rem 0.6rem;
   border-radius: var(--r-sm);
   text-align: left;
-  transition: background-color var(--fast) linear;
+  transition: none;
 }
 
 .fs-item:hover:not(:disabled),
@@ -5725,7 +5747,7 @@ body.calm .tp-bar i {
   border-radius: var(--r);
   background: var(--surface);
   border: 1px solid var(--line);
-  transition: background-color var(--fast) linear;
+  transition: none;
 }
 
 .friend-row:hover {
@@ -6021,7 +6043,7 @@ body.calm .top-presence {
   line-height: 1.15;
   text-align: center;
   color: var(--muted);
-  transition: background-color 180ms linear, color 180ms linear, transform 180ms var(--seg-ease);
+  transition: transform 180ms var(--seg-ease);
 }
 
 .vis-seg button span {
@@ -6233,11 +6255,7 @@ body.calm .top-presence {
   opacity: 0;
   transform: scale(0.6);
   pointer-events: none;
-  transition:
-    opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
-    color 120ms linear,
-    border-color 120ms linear;
+  transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .pi-clear svg {
@@ -6615,7 +6633,7 @@ input[type="text"].ac-code.is-masked {
   word-break: break-all;
   outline: none;
   user-select: text;
-  transition: border-color var(--fast) linear;
+  transition: none;
 }
 
 .rc-code:focus {
@@ -6894,7 +6912,7 @@ input[type="text"].ac-code.is-masked {
 }
 
 .mod-row.is-clickable .mod-info b {
-  transition: color var(--fast) linear;
+  transition: none;
 }
 
 .mod-row.is-clickable:hover .mod-info b {
@@ -7123,7 +7141,7 @@ input[type="text"].ac-code.is-masked {
   border-radius: var(--r);
   background: var(--bg);
   border: 1px dashed var(--line-2);
-  transition: border-color var(--fast) linear;
+  transition: none;
 }
 
 .create-zip:hover {
@@ -7241,4 +7259,476 @@ input[type="text"].ac-code.is-masked {
 .ba-ico.neutral svg {
   width: 0.7rem;
   height: 0.7rem;
+}
+
+/* ═══════════════ v0.4.4 — мова без стрибків ═══════════════ */
+
+/* Місце під скролбар зарезервоване завжди: довший чи коротший переклад не зсуває макет. */
+.view,
+.inst-list,
+.ob-card,
+.modal-card,
+.project-list {
+  scrollbar-gutter: stable;
+}
+
+/* Підказки в картках налаштувань тримають два рядки в обох мовах. */
+.view-settings .card > .hint,
+.view-settings .toggle-text small {
+  min-height: 2.9em;
+}
+
+/* порожні підказки (немає тексту) не резервують місце */
+.view-settings .card > .hint:empty,
+.view-settings .card > .hint[hidden] {
+  min-height: 0;
+}
+
+/* ═══════════════ v0.4.4 — Dynamic Island ═══════════════ */
+
+.island-wrap {
+  justify-self: center;
+  position: relative;
+  /* центр вікна, а не робочої області; щоб центрувати по області праворуч від сайдбара — 0 */
+  left: calc(var(--side) / -2);
+  z-index: 20;
+  display: flex;
+}
+
+.island {
+  max-width: clamp(11rem, calc(100vw - 46rem), 30rem);
+  cursor: pointer;
+}
+
+.island:hover,
+.island-wrap.open .island {
+  background: var(--surface-2);
+  border-color: var(--line-2);
+}
+
+.island:focus-visible {
+  outline: 2px solid var(--accent-line);
+  outline-offset: 2px;
+}
+
+.island-panel {
+  position: absolute;
+  top: calc(100% + 0.45rem);
+  /* рівно під серединою капсули: позиція — через left, анімація — лише transform і opacity */
+  left: calc(50% - 10.5rem);
+  width: 21rem;
+  padding: 0.7rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  border: 1px solid var(--line-2);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.45);
+  opacity: 0;
+  visibility: hidden;
+  transform: translate3d(0, -8px, 0) scaleY(0.86);
+  transform-origin: top center;
+  /* власний шар: тінь і вміст растеризуються один раз і далі лише масштабуються */
+  will-change: transform, opacity;
+  transition: opacity 160ms var(--ease), transform 240ms var(--ease), visibility 0s 240ms;
+}
+
+.island-wrap.open .island-panel {
+  opacity: 1;
+  visibility: visible;
+  transform: translate3d(0, 0, 0) scaleY(1);
+  transition: opacity 160ms var(--ease), transform 240ms var(--ease), visibility 0s;
+}
+
+.island-panel-title {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.island-panel ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.island-panel li {
+  display: grid;
+  grid-template-columns: 0.5rem minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0.55rem;
+  font-size: 0.82rem;
+}
+
+.island-panel li i {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.island-panel li.is-ok i {
+  background: var(--accent);
+}
+
+.island-panel li.is-warn i {
+  background: var(--warn);
+}
+
+.island-panel li.is-error i {
+  background: var(--danger);
+}
+
+.island-panel li span {
+  overflow-wrap: anywhere;
+}
+
+.island-panel li time {
+  font-size: 0.72rem;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.island-panel li.island-empty {
+  display: block;
+  color: var(--muted);
+}
+
+/* ═══════════════ v0.4.4 — 3D-скін і слоти профілів ═══════════════ */
+
+/* Ліва картка скіна — у свою природну висоту; права колонка тягнеться до її нижнього краю. */
+.profiles-grid {
+  align-items: stretch;
+}
+
+.skin-col {
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.skin-col .skin-stage {
+  gap: 0.6rem;
+  padding: 1rem 1.1rem;
+  /* Не нижча за праву колонку з п'ятьма ніками й компактною карткою слотів — тоді нижні краї
+     збігаються за будь-якої ширини вікна. Зайву висоту забирає персонаж. */
+  min-height: 34.75rem;
+}
+
+#skinBody {
+  width: 100%;
+  max-width: 13rem;
+  flex: 1 0 13rem;
+  min-height: 0;
+  height: 13rem;
+  image-rendering: auto;
+  animation: none;
+  cursor: grab;
+  touch-action: none;
+  opacity: 0;
+  transition: opacity var(--mid) var(--ease);
+}
+
+/* перший кадр намальовано — персонаж м'яко проявляється */
+#skinBody.ready {
+  opacity: 1;
+}
+
+#skinBody.dragging {
+  cursor: grabbing;
+}
+
+/* Забирає все вільне місце під списком ніків (flex-basis 0), тож із кожним новим ніком нижчає.
+   container-type: size — вміст сам прибирає зайве, коли картка стає компактною. */
+.slots-card {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 3.6rem;
+  margin-top: 0.15rem;
+  container-type: size;
+}
+
+/* фон окремим шаром: зміна висоти анімується масштабом (profiles.js), текст не спотворюється */
+.slots-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  transform-origin: top;
+}
+
+.slots-body {
+  position: relative;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  padding: 0.4rem 1.1rem;
+  text-align: center;
+  font-size: 0.9rem;
+}
+
+.slots-body small {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.slots-pips {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 0.35rem;
+  width: min(100%, 24rem);
+}
+
+@container (max-height: 6.5rem) {
+  .slots-body {
+    gap: 0.4rem;
+  }
+
+  .slots-body small {
+    display: none;
+  }
+}
+
+@container (max-height: 4.2rem) {
+  .slots-body {
+    gap: 0.3rem;
+    font-size: 0.82rem;
+  }
+}
+
+.slots-pips i {
+  height: 0.4rem;
+  border-radius: 999px;
+  background: var(--surface-3);
+  border: 1px solid var(--line);
+}
+
+.slots-pips i.on {
+  background: var(--accent);
+  border-color: var(--accent-line);
+}
+
+/* Код відновлення не стискається до порожнечі: за браком місця займає власний рядок. */
+.account-card {
+  flex-wrap: wrap;
+}
+
+.account-card .ac-recovery {
+  order: 5;
+  flex: 1 0 100%;
+}
+
+.account-card .ac-code {
+  flex: 1;
+  min-width: 12rem;
+}
+
+/* ═══════════════ v0.4.4 — «Доступні від друзів» ═══════════════ */
+
+.inst-avail {
+  flex: none;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.55rem 0.6rem;
+  padding: 0.6rem;
+  border-radius: var(--r);
+  background: var(--surface);
+  border: 1px dashed var(--accent-line);
+}
+
+.inst-avail .inst-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.inst-avail b,
+.inst-avail small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.inst-available {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.inst-available:empty {
+  display: none;
+}
+
+.inst-avail .btn {
+  grid-column: 1 / -1;
+}
+
+.inst-avail small {
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+/* ═══════════════ v0.4.4 — архів у правій колонці вікна створення ═══════════════ */
+
+.create-col > .create-zip {
+  flex: 1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: center;
+  gap: 0.55rem 0.7rem;
+}
+
+.create-col > .create-zip .btn {
+  grid-column: 1 / -1;
+}
+
+/* ═══════════════ v0.4.4 — звук і спонсор ═══════════════ */
+
+.ob-sound {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--r);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+
+.ob-sound > label {
+  flex: 1;
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--text);
+}
+
+.ob-sound .btn svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.sponsor-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+
+.sponsor-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+  transition: transform var(--fast) var(--ease);
+}
+
+.sponsor-link:active {
+  transform: scale(0.97);
+}
+
+.sponsor-link svg {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
+/* ═══════════════ v0.4.4 — низькі вікна (мінімальна висота 620px) ═══════════════ */
+
+@media (max-height: 700px) {
+  .ob-card {
+    max-height: calc(100vh - 1rem);
+    padding: 0.9rem 1.6rem;
+    gap: 0.5rem;
+  }
+
+  .onboarding {
+    padding: 0.5rem;
+  }
+
+  .ob-card .ob-step {
+    gap: 0.5rem;
+  }
+
+  .ob-card .ob-top {
+    margin-bottom: 0;
+  }
+
+  .ob-card .ob-brand {
+    width: 2.6rem;
+    height: 2.6rem;
+  }
+
+  .ob-card h1 {
+    font-size: 1.35rem;
+  }
+
+  .ob-card .ob-sub,
+  .ob-card .hint {
+    font-size: 0.76rem;
+    line-height: 1.3;
+  }
+
+  .ob-card .theme-swatch {
+    padding-block: 0.3rem;
+  }
+
+  .ob-card .tp-caption {
+    display: none;
+  }
+
+  .ob-card .theme-preview {
+    padding-block: 0.35rem;
+  }
+
+  .ob-card .ob-sound {
+    padding-block: 0.3rem;
+  }
+
+  .ob-card .ob-legal {
+    font-size: 0.6rem;
+  }
+}
+
+@media (max-height: 660px) {
+  .modal[data-kind="create"] .modal-card {
+    padding-block: 0.85rem;
+    gap: 0.45rem;
+  }
+
+  .modal[data-kind="create"] .create-form {
+    margin-top: 0.35rem;
+    gap: 0.45rem;
+  }
+
+  .modal[data-kind="create"] .create-grid,
+  .modal[data-kind="create"] .create-col {
+    gap: 0.45rem;
+  }
+
+  .modal[data-kind="create"] .create-step {
+    padding-block: 0.5rem;
+    gap: 0.35rem;
+  }
 }

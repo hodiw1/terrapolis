@@ -19,6 +19,7 @@ use crate::t;
 
 const MAX_ENTRY_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 const MAX_TOTAL_BYTES: u64 = 24 * 1024 * 1024 * 1024;
+const MAX_ENTRIES: usize = 200_000;
 
 #[derive(Serialize, Clone, Debug, Default)]
 pub struct ImportReport {
@@ -147,6 +148,10 @@ pub fn extract(
 ) -> Result<Vec<(String, String)>> {
     let mut archive = open(zip_path)?;
     let mut written: Vec<(String, String)> = Vec::new();
+    if archive.len() > MAX_ENTRIES {
+        return fail(tr("Архів завеликий", "The archive is too large"));
+    }
+    // Рахуємо ФАКТИЧНО розпаковані байти: розмір у заголовку zip може брехати.
     let mut total: u64 = 0;
     for index in 0..archive.len() {
         let mut entry = archive.by_index(index)?;
@@ -170,8 +175,7 @@ pub fn extract(
         if entry.size() > MAX_ENTRY_BYTES {
             return fail(t!("Файл в архіві завеликий: {}", "File in the archive is too large: {}", relative));
         }
-        total += entry.size();
-        if total > MAX_TOTAL_BYTES {
+        if total.saturating_add(entry.size()) > MAX_TOTAL_BYTES {
             return fail(tr("Архів завеликий", "The archive is too large"));
         }
 
@@ -195,7 +199,8 @@ pub fn extract(
                 break;
             }
             copied += read as u64;
-            if copied > MAX_ENTRY_BYTES {
+            total += read as u64;
+            if copied > MAX_ENTRY_BYTES || total > MAX_TOTAL_BYTES {
                 drop(out);
                 let _ = std::fs::remove_file(&temp);
                 return fail(tr("Архів пошкоджений або завеликий", "The archive is damaged or too large"));

@@ -9,7 +9,7 @@ use crate::error::{fail, AppError, Result};
 use crate::i18n::tr;
 
 pub const PRESETS: [&str; 4] = ["low", "medium", "high", "ultra"];
-/// Кольорові палітри (акцент інтерфейсу). Самі кольори — у `ui/app.js` (THEMES).
+/// Кольорові палітри (акцент інтерфейсу). Самі кольори — у `ui/js/theme.js` (THEMES).
 pub const THEMES: [&str; 6] = ["emerald", "cobalt", "amber", "ruby", "amethyst", "graphite"];
 pub const DEFAULT_THEME: &str = "emerald";
 pub const UI_LANGS: [&str; 2] = ["uk", "en"];
@@ -42,6 +42,10 @@ fn default_theme() -> String {
     DEFAULT_THEME.to_string()
 }
 
+fn default_true() -> bool {
+    true
+}
+
 /// Ігровий нік усередині акаунта Terrapolis (з власним скіном) — під ним гравець заходить
 /// у Minecraft. До v0.4.1 це були окремі «профілі»; формат запису той самий, тож старі ніки
 /// та скіни (`skins/<id>.png`) переносяться без змін.
@@ -61,6 +65,9 @@ pub struct RememberedAccount {
     #[serde(default)]
     pub account_id: String,
     pub account_token: String,
+    /// Незавершена заміна токена (див. [`Config::pending_token`]).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub pending_token: String,
     #[serde(default)]
     pub characters: Vec<Profile>,
     #[serde(default)]
@@ -94,6 +101,11 @@ pub struct Config {
     /// Випадковий 32-байтний секрет (hex). Сервер зберігає лише його SHA-256.
     #[serde(default)]
     pub account_token: String,
+    /// Новий токен, надісланий у `rotate_token`, відповідь на який ще не отримано. Зберігається
+    /// ДО запиту: якщо відповідь загубиться, сервер уже може знати лише новий хеш — без цієї
+    /// копії акаунт було б втрачено. Heartbeat доводить заміну до кінця.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub pending_token: String,
     /// `@username` підтверджено сервером (`register_account`).
     #[serde(default)]
     pub account_synced: bool,
@@ -138,6 +150,9 @@ pub struct Config {
     /// Режим невидимки: друзі бачать гравця офлайн (heartbeat завжди надсилає `offline`).
     #[serde(default)]
     pub invisible: bool,
+    /// Звук сповіщень (`ui/notif.mp3`) разом зі спливаючими повідомленнями.
+    #[serde(default = "default_true")]
+    pub notification_sounds: bool,
 }
 
 impl Default for Config {
@@ -148,6 +163,7 @@ impl Default for Config {
             account_id: String::new(),
             username: String::new(),
             account_token: String::new(),
+            pending_token: String::new(),
             account_synced: false,
             account_conflict: false,
             remembered: Vec::new(),
@@ -165,6 +181,7 @@ impl Default for Config {
             theme: default_theme(),
             onboarded: false,
             invisible: false,
+            notification_sounds: true,
         }
     }
 }
@@ -225,6 +242,9 @@ impl Config {
         if !self.account_synced {
             self.account_id.clear();
         }
+        if !is_token(&self.pending_token) {
+            self.pending_token.clear();
+        }
         self.remembered
             .retain(|r| validate_username(&r.username).is_ok() && is_token(&r.account_token));
     }
@@ -264,6 +284,7 @@ impl Config {
                     String::new()
                 },
                 account_token: self.account_token.clone(),
+                pending_token: self.pending_token.clone(),
                 characters: self.profiles.clone(),
                 active_character: self.active_profile.clone(),
             });
@@ -273,6 +294,7 @@ impl Config {
         self.account_id.clear();
         self.username.clear();
         self.account_token.clear();
+        self.pending_token.clear();
         self.account_synced = false;
         self.account_conflict = false;
         self.onboarded = false;
@@ -294,6 +316,7 @@ impl Config {
             account_id: self.account_id.clone(),
             username: self.username.clone(),
             account_token: self.account_token.clone(),
+            pending_token: self.pending_token.clone(),
             account_synced: self.account_synced,
             account_conflict: self.account_conflict,
             remembered: self.remembered.clone(),
@@ -304,6 +327,7 @@ impl Config {
             theme: self.theme.clone(),
             onboarded: self.onboarded,
             invisible: self.invisible,
+            notification_sounds: self.notification_sounds,
             ..Config::default()
         }
     }
@@ -894,6 +918,26 @@ mod tests {
         let reloaded = parse(&serde_json::to_string(&config).unwrap());
         assert!(reloaded.invisible);
         assert!(reloaded.reset_technical().invisible);
+    }
+
+    #[test]
+    fn notification_sounds_default_on_and_survive_reset() {
+        assert!(parse("{}").notification_sounds);
+        let mut config = account();
+        config.notification_sounds = false;
+        let reloaded = parse(&serde_json::to_string(&config).unwrap());
+        assert!(!reloaded.notification_sounds);
+        assert!(!reloaded.reset_technical().notification_sounds);
+    }
+
+    #[test]
+    fn pending_rotation_survives_sign_out() {
+        let mut config = account();
+        config.pending_token = "cd".repeat(32);
+        config.sign_out();
+        assert!(config.pending_token.is_empty());
+        let back = config.take_remembered("steveua").unwrap();
+        assert_eq!(back.pending_token, "cd".repeat(32));
     }
 
     #[test]

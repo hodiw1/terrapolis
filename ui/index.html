@@ -5,6 +5,42 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Terrapolis</title>
 <link rel="stylesheet" href="style.css">
+<!-- Усі модулі завантажуються паралельно, а не хвилями в міру розбору import -->
+<link rel="modulepreload" href="js/account.js">
+<link rel="modulepreload" href="js/actions.js">
+<link rel="modulepreload" href="js/api.js">
+<link rel="modulepreload" href="js/assets.js">
+<link rel="modulepreload" href="js/audio.js">
+<link rel="modulepreload" href="js/catalog.js">
+<link rel="modulepreload" href="js/create.js">
+<link rel="modulepreload" href="js/dom.js">
+<link rel="modulepreload" href="js/dropdown.js">
+<link rel="modulepreload" href="js/hero.js">
+<link rel="modulepreload" href="js/i18n.js">
+<link rel="modulepreload" href="js/icons.js">
+<link rel="modulepreload" href="js/instances.js">
+<link rel="modulepreload" href="js/island.js">
+<link rel="modulepreload" href="js/main.js">
+<link rel="modulepreload" href="js/markdown.js">
+<link rel="modulepreload" href="js/motion.js">
+<link rel="modulepreload" href="js/onboarding.js">
+<link rel="modulepreload" href="js/play.js">
+<link rel="modulepreload" href="js/profiles.js">
+<link rel="modulepreload" href="js/progress.js">
+<link rel="modulepreload" href="js/project.js">
+<link rel="modulepreload" href="js/render.js">
+<link rel="modulepreload" href="js/settings.js">
+<link rel="modulepreload" href="js/skin3d.js">
+<link rel="modulepreload" href="js/skins.js">
+<link rel="modulepreload" href="js/social.js">
+<link rel="modulepreload" href="js/state.js">
+<link rel="modulepreload" href="js/theme.js">
+<link rel="modulepreload" href="js/toast.js">
+<link rel="modulepreload" href="js/tooltip.js">
+<link rel="modulepreload" href="js/ui.js">
+<link rel="modulepreload" href="js/updates.js">
+<link rel="modulepreload" href="js/util.js">
+<link rel="modulepreload" href="js/visibility.js">
 </head>
 <body>
 <div class="bg" aria-hidden="true"></div>
@@ -61,6 +97,15 @@
             <span class="tp-switch"><i></i></span>
             <span class="tp-bar"><i></i></span>
           </div>
+        </div>
+        <!-- Звук сповіщень: перевірити гучність і одразу вимкнути, якщо заважає -->
+        <div class="ob-sound">
+          <label for="obSound" data-i18n="sound.title">Звук сповіщень</label>
+          <button class="btn btn-ghost btn-sm" id="obSoundTest" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+            <span data-i18n="sound.test">Програти звук</span>
+          </button>
+          <span class="switch"><input type="checkbox" id="obSound" checked><span></span></span>
         </div>
         <div class="form-error" id="obError1" role="alert" hidden></div>
         <div class="ob-next-row">
@@ -144,7 +189,7 @@
       <button class="nav-item" type="button" data-tab="friends">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M15.5 4.6a3.5 3.5 0 0 1 0 6.8M18 14.4c2.1.8 3.5 2.8 3.5 5.6"/></svg>
         <span data-i18n="nav.friends">Друзі</span>
-        <span class="nav-badge" id="friendsBadge" hidden>0</span>
+        <span class="nav-dot red-dot bump" id="friendsBadge" role="img" data-i18n-aria="friends.dot" hidden></span>
       </button>
       <button class="nav-item" type="button" data-tab="project">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>
@@ -169,9 +214,16 @@
         <span class="top-project-name" id="topProject">—</span>
         <span class="live-dot" id="topDot"></span>
       </button>
-      <div class="island is-busy" id="island" role="status" aria-live="polite">
-        <span class="island-dot"></span>
-        <span class="island-text" id="statusText">…</span>
+      <!-- Dynamic Island: по кліку розгортається в журнал того, що він показував -->
+      <div class="island-wrap" id="islandWrap">
+        <button class="island is-busy" id="island" type="button" aria-expanded="false" aria-controls="islandPanel">
+          <span class="island-dot" aria-hidden="true"></span>
+          <span class="island-text" id="statusText" role="status" aria-live="polite">…</span>
+        </button>
+        <div class="island-panel" id="islandPanel" role="region" data-i18n-aria="island.history" inert>
+          <span class="island-panel-title" data-i18n="island.history">Останні дії</span>
+          <ol id="islandLog"></ol>
+        </div>
       </div>
       <div class="top-right">
         <!-- Стан мережі лаунчера: Онлайн / Офлайн (офлайн збірки проєкту недоступні) -->
@@ -323,24 +375,34 @@
           </button>
         </div>
         <div class="profiles-grid">
-          <div class="skin-stage glass">
-            <canvas id="skinBody" width="128" height="256" aria-hidden="true"></canvas>
-            <b class="stage-nick" id="stageNick">—</b>
-            <div class="stage-actions">
-              <button class="btn btn-primary" id="skinUpload" type="button" data-i18n="profiles.upload">Завантажити скін</button>
-              <button class="btn btn-ghost" id="skinReset" type="button" data-i18n="profiles.reset">Стандартний</button>
+          <div class="skin-col">
+            <div class="skin-stage glass">
+              <canvas id="skinBody" data-i18n-title="profiles.rotate" title="Потягни мишкою, щоб обернути. Двічі клацни — повернути як було." data-i18n-aria="profiles.preview" role="img" aria-label="3D-перегляд скіна"></canvas>
+              <b class="stage-nick" id="stageNick">—</b>
+              <div class="stage-actions">
+                <button class="btn btn-primary" id="skinUpload" type="button" data-i18n="profiles.upload">Завантажити скін</button>
+                <button class="btn btn-ghost" id="skinReset" type="button" data-i18n="profiles.reset">Стандартний</button>
+              </div>
+              <p class="hint center" data-i18n="profiles.skinFormat">Файл .png 64×64 — такий, як на сайтах зі скінами.</p>
+              <p class="note" data-i18n-html="profiles.skinNote">Скін бачиш <b>лише ти</b> (якщо в збірці є мод CustomSkinLoader). Щоб його бачили інші гравці, сервер має підтримувати скіни — уточни в адміністратора.</p>
             </div>
-            <p class="hint center" data-i18n="profiles.skinFormat">Файл .png 64×64 — такий, як на сайтах зі скінами.</p>
-            <p class="note" data-i18n-html="profiles.skinNote">Скін бачиш <b>лише ти</b> (якщо в збірці є мод CustomSkinLoader). Щоб його бачили інші гравці, сервер має підтримувати скіни — уточни в адміністратора.</p>
           </div>
 
           <div class="profile-col">
             <form class="add-row glass" id="addProfileForm" novalidate autocomplete="off">
               <input id="newNick" type="text" maxlength="16" spellcheck="false" data-i18n-ph="profiles.newPh" placeholder="Новий нікнейм">
-              <button class="btn btn-primary" type="submit" data-i18n="profiles.add">Додати</button>
+              <button class="btn btn-primary" id="addProfileBtn" type="submit" data-i18n="profiles.add">Додати</button>
             </form>
             <span class="hint" id="newNickHint" data-i18n="profiles.nickRule">3–16 символів: латиниця, цифри, _</span>
             <div class="profile-list" id="profileList"></div>
+            <!-- Заповнює вільне місце під списком до нижнього краю картки скіна -->
+            <div class="slots-card" id="slotsCard">
+              <div class="slots-body" id="slotsBody">
+                <b id="slotsText"></b>
+                <div class="slots-pips" id="slotsPips" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+                <small data-i18n="slots.hint">Кожен слот — окремий ігровий нік зі своїм скіном.</small>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -366,11 +428,11 @@
             <div class="friend-search" id="friendSearch" hidden></div>
             <span class="hint" id="friendHint" data-i18n="friends.addHint">Введи @username друга — йому прийде заявка в друзі.</span>
             <div class="fr-block" id="incomingBlock" hidden>
-              <h4><span data-i18n="friends.incoming">Заявки в друзі</span><span class="count" id="incomingCount">0</span></h4>
+              <h4><span data-i18n="friends.incoming">Заявки в друзі</span><i class="red-dot" id="incomingDot" hidden></i><span class="count" id="incomingCount">0</span></h4>
               <div class="fr-rows" id="incomingList"></div>
             </div>
             <div class="fr-block" id="accessBlock" hidden>
-              <h4><span data-i18n="friends.access">Запити на доступ до збірок</span><span class="count" id="accessCount">0</span></h4>
+              <h4><span data-i18n="friends.access">Запити на доступ до збірок</span><i class="red-dot" id="accessDot" hidden></i><span class="count" id="accessCount">0</span></h4>
               <div class="fr-rows" id="accessList"></div>
             </div>
             <div class="fr-block" id="outgoingBlock" hidden>
@@ -492,6 +554,18 @@
           </div>
 
           <div class="card glass">
+            <h3 data-i18n="settings.notifications">Сповіщення</h3>
+            <label class="toggle-row" for="soundToggle">
+              <span class="toggle-text">
+                <b data-i18n="settings.sounds">Звуки сповіщень</b>
+                <small data-i18n="settings.soundsHint">Короткий сигнал разом зі спливаючими повідомленнями.</small>
+              </span>
+              <span class="switch"><input type="checkbox" id="soundToggle"><span></span></span>
+            </label>
+            <button class="btn btn-ghost btn-sm" id="soundTest" type="button" data-i18n="sound.test">Програти звук</button>
+          </div>
+
+          <div class="card glass">
             <div class="row-between">
               <h3 data-i18n="settings.updates">Оновлення лаунчера</h3>
               <span class="muted mono" id="versionText"></span>
@@ -512,7 +586,7 @@
           <div class="card glass">
             <h3 data-i18n="settings.modSources">Джерела модів</h3>
             <p class="src-row"><span class="src-dot ok"></span><span data-i18n="settings.modrinthOk">Modrinth — працює без ключа</span></p>
-            <!-- CurseForge приховано прапорцем ENABLE_CURSEFORGE (ui/app.js) — розмітку збережено -->
+            <!-- CurseForge приховано прапорцем ENABLE_CURSEFORGE (ui/js/state.js) — розмітку збережено -->
             <div class="cf-settings" id="cfBlock" hidden>
             <div class="field">
               <label for="cfKey" data-i18n="settings.cfKey">Ключ CurseForge API</label>
@@ -560,6 +634,13 @@
           <div class="card glass about-card">
             <h3 data-i18n="settings.aboutTitle">Про лаунчер</h3>
             <p class="muted" id="aboutText"></p>
+            <p class="sponsor-row">
+              <span data-i18n="sponsor.label">Спонсор лаунчера:</span>
+              <button class="sponsor-link" id="sponsorLink" type="button" data-i18n-title="sponsor.open" title="Відкрити у браузері">
+                github.com/WickedAtt
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>
+              </button>
+            </p>
             <p class="legal" data-i18n="legal.notice">NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.</p>
           </div>
 
@@ -616,7 +697,7 @@
   <div class="ap-nicks" id="apNicks"></div>
   <hr>
   <button type="button" role="menuitem" data-act="account"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg><span data-i18n="ap.manage">Керувати акаунтом</span></button>
-  <button type="button" role="menuitem" data-act="friends"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M15.5 4.6a3.5 3.5 0 0 1 0 6.8M18 14.4c2.1.8 3.5 2.8 3.5 5.6"/></svg><span data-i18n="nav.friends">Друзі</span></button>
+  <button type="button" role="menuitem" data-act="friends"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M15.5 4.6a3.5 3.5 0 0 1 0 6.8M18 14.4c2.1.8 3.5 2.8 3.5 5.6"/></svg><span data-i18n="nav.friends">Друзі</span><i class="red-dot" id="popFriendsDot" hidden></i></button>
   <button type="button" role="menuitemcheckbox" aria-checked="false" data-act="invisible" class="ap-invisible" data-i18n-title="inv.hint" title="Друзі бачитимуть тебе офлайн — без гри, збірки й часу. Налаштування зберігається на цьому ПК."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7c2 0 3.7.7 5.1 1.6M22 12s-3.6 7-10 7c-2 0-3.7-.7-5.1-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18"/></svg><span data-i18n="inv.title">Режим невидимки</span><span class="switch switch-static" aria-hidden="true"><span></span></span></button>
   <hr>
   <button type="button" role="menuitem" data-act="logout" class="danger"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg><span data-i18n="account.logout">Вийти з акаунта</span></button>
@@ -638,6 +719,6 @@
 <!-- Підказка, що замінює системний title -->
 <div class="tip" id="tip" role="tooltip" hidden></div>
 
-<script src="app.js"></script>
+<script type="module" src="js/main.js"></script>
 </body>
 </html>

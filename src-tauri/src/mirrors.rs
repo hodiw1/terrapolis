@@ -361,6 +361,12 @@ pub async fn fetch_list<T>(
     let mut last_error: Option<String> = None;
 
     for url in urls {
+        // Адреси з індексів і маніфестів не мають вести на localhost чи в локальну мережу.
+        if !crate::util::is_public_url(url) {
+            network_only = false;
+            last_error = Some(format!("blocked address: {url}"));
+            continue;
+        }
         let target = if request.bust { bust(url) } else { url.clone() };
         let mut builder = client.get(&target).timeout(request.timeout);
         if let Some(accept) = request.accept {

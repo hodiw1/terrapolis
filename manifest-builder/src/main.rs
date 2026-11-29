@@ -76,6 +76,40 @@ struct Meta {
 const AUTHOR_ICON: &str = "autor.png";
 const AUTHOR_ICON_LIMIT: usize = 512 * 1024;
 
+/// Тіло «Застосувати та опублікувати»: метадані + необов'язковий опис змін для коміту.
+#[derive(Deserialize)]
+struct PublishBody {
+    #[serde(flatten)]
+    meta: Meta,
+    #[serde(default)]
+    description: String,
+}
+
+const COMMIT_TEXT_LIMIT: usize = 300;
+
+/// Рядок для коміту: без керівних символів і переносів, обрізаний. У git він іде окремим
+/// значенням після `-m` (без оболонки), тож навіть `--amend` лишається просто текстом.
+fn commit_line(text: &str) -> String {
+    let cleaned: String = text
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
+    cleaned
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(COMMIT_TEXT_LIMIT)
+        .collect()
+}
+
+/// `<Назва збірки> | v<версія>`; без назви — id інстанції (або репозиторію).
+fn commit_subject(name: &str, fallback: &str, version: &str) -> String {
+    let name = commit_line(name);
+    let name = if name.is_empty() { commit_line(fallback) } else { name };
+    format!("{name} | v{version}")
+}
+
 #[derive(Serialize)]
 struct LoaderOut {
     #[serde(rename = "type")]
@@ -616,9 +650,7 @@ fn is_allowed_path(relative: &str) -> bool {
         return true;
     }
     let parts: Vec<&str> = relative.split('/').collect();
-    let clean = parts.iter().all(|part| {
-        !part.is_empty() && *part != "." && *part != ".." && !part.contains('\\') && !part.contains(':')
-    });
+    let clean = parts.iter().all(|part| is_clean_part(part));
     clean && parts.len() >= 2 && MANAGED_DIRS.contains(&parts[0])
 }
 
@@ -654,15 +686,18 @@ fn walk(base: &FsPath) -> Result<Vec<(String, u64)>, String> {
     Ok(out)
 }
 
+/// Компонент шляху, який файлова система прочитає саме так, як написано. Кінцеві крапки й
+/// пробіли Windows відкидає (тож «.. » стає «..»), «:» — альтернативний потік.
+fn is_clean_part(part: &str) -> bool {
+    !part.is_empty()
+        && !part.ends_with(['.', ' '])
+        && !part.chars().any(|c| c.is_control() || matches!(c, '\\' | ':'))
+}
+
 fn safe_join(base: &FsPath, relative: &str) -> Result<PathBuf, Failure> {
     let mut out = base.to_path_buf();
     for part in relative.split('/') {
-        if part.is_empty()
-            || part == "."
-            || part == ".."
-            || part.contains('\\')
-            || part.contains(':')
-        {
+        if !is_clean_part(part) {
             return Err(fail("небезпечний шлях"));
         }
         out.push(part);
@@ -1027,7 +1062,7 @@ async fn upload_files(
             .unwrap_or("")
             .trim()
             .to_string();
-        if name.is_empty() || is_ignored(&name) || name.contains(':') {
+        if !is_clean_part(&name) || is_ignored(&name) {
             return Err(fail(format!("недопустиме ім'я файлу: {file_name}")));
         }
         let target = dir.join(&name);
@@ -1167,7 +1202,8 @@ async fn delete_server(
     Ok(Json(json!({ "ok": true })))
 }
 
-async fn publish(State(state): State<Shared>, Json(meta): Json<Meta>) -> ApiResult {
+async fn publish(State(state): State<Shared>, Json(body): Json<PublishBody>) -> ApiResult {
+    let PublishBody { meta, description } = body;
     let _guard = state.lock.lock().await;
     validate_meta(&meta).map_err(|e| fail(e))?;
     ensure_gitattributes(&state.root)
@@ -1242,13 +1278,22 @@ async fn publish(State(state): State<Shared>, Json(meta): Json<Meta>) -> ApiResu
         .map_err(|e| fail(format!("git add: {e}")))?;
     log.push(format!("git add {}: ok", paths.join(" ")));
 
-    let mut commit_args = vec!["commit", "-m", "Update pack", "--"];
+    let fallback = state.instance.as_deref().unwrap_or(&state.remote.repo);
+    let subject = commit_subject(&meta.name, fallback, &version);
+    let description = commit_line(&description);
+    let mut commit_args = vec!["commit", "-m", subject.as_str()];
+    if !description.is_empty() {
+        commit_args.extend(["-m", description.as_str()]);
+    }
+    commit_args.push("--");
     commit_args.extend(&pathspec);
+    let mut committed = true;
     match git(&state.root, &commit_args).await {
-        Ok(_) => log.push("git commit -m \"Update pack\": ok".to_string()),
+        Ok(_) => log.push(format!("git commit «{subject}»: ok")),
         Err(error)
             if error.contains("nothing to commit") || error.contains("no changes added") =>
         {
+            committed = false;
             log.push("git commit: немає змін для коміту".to_string())
         }
         Err(error) => return Err(fail(format!("git commit: {error}"))),
@@ -1259,7 +1304,7 @@ async fn publish(State(state): State<Shared>, Json(meta): Json<Meta>) -> ApiResu
         .map_err(|e| fail(format!("git push: {e}")))?;
     log.push(format!("git push origin {}: ok", state.remote.branch));
 
-    Ok(Json(json!({ "version": version, "files": count, "log": log })))
+    Ok(Json(json!({ "version": version, "files": count, "committed": committed, "log": log })))
 }
 
 struct Args {
@@ -1533,6 +1578,19 @@ mod tests {
             "logs/latest.log",
         ] {
             assert!(!is_allowed_path(path), "{path}");
+        }
+    }
+
+    #[test]
+    fn commit_messages_are_informative_and_sanitised() {
+        assert_eq!(commit_subject("DebtHunt", "inst", "1.0.4"), "DebtHunt | v1.0.4");
+        assert_eq!(commit_subject("  ", "debthunt", "1.0.0"), "debthunt | v1.0.0");
+        assert_eq!(commit_subject("A\nB\u{0}", "i", "1.0.1"), "A B | v1.0.1");
+        assert_eq!(commit_line("  Author icon added\r\n"), "Author icon added");
+        assert_eq!(commit_line("--amend"), "--amend");
+        assert_eq!(commit_line(&"x".repeat(1000)).len(), COMMIT_TEXT_LIMIT);
+        for bad in ["..", ".. ", "a.", "a ", "a:b", ""] {
+            assert!(!is_clean_part(bad), "{bad:?}");
         }
     }
 

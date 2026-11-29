@@ -129,6 +129,10 @@ fn human_code(code: &str) -> String {
             "Код відновлення має вигляд TP1-<username>-<64 символи> — скопіюй його ще раз повністю",
             "A recovery code looks like TP1-<username>-<64 characters> — copy it again in full",
         ),
+        "invalid_token" => tr(
+            "Хмара відхилила секрет акаунта — спробуй ще раз",
+            "The cloud rejected the account secret — please try again",
+        ),
         "recovery_other_user" => tr(
             "Цей код відновлення належить іншому @username",
             "This recovery code belongs to a different @username",
@@ -555,6 +559,14 @@ async fn heartbeat(app: &AppHandle) {
             None => return,
         }
     }
+    // Незавершена заміна токена (обірвана відповідь або вхід за кодом без мережі).
+    if !config.pending_token.is_empty() && config.online_account().is_some() {
+        let done = rotate_locked(app, &state).await.is_ok();
+        config = config::load(&root).await;
+        if done {
+            let _ = app.emit("recovery-rotated", account_view(&config));
+        }
+    }
     let Some(auth) = config.online_account() else {
         return;
     };
@@ -681,6 +693,8 @@ pub struct ClaimOutcome {
     pub theme: String,
     /// Вхід за кодом відновлення: код одразу замінено новим (старий більше не працює).
     pub rotated: bool,
+    /// Вхід за кодом відновлення, але заміну ще не завершено (немає мережі) — зробить heartbeat.
+    pub rotation_pending: bool,
 }
 
 /// Новий секрет акаунта: `rotate_token` у Supabase, потім config.json. Старий код відновлення
@@ -689,26 +703,66 @@ pub struct ClaimOutcome {
 async fn rotate_token(app: &AppHandle, state: &AppState) -> Result<String> {
     // Heartbeat зі старим токеном не має перетнутися із заміною.
     let _tick = state.social.tick.lock().await;
+    rotate_locked(app, state).await
+}
+
+/// Тіло [`rotate_token`] — викликати лише під `state.social.tick`.
+/// Новий токен спершу пишеться в `pending_token`: якщо відповідь сервера загубиться, наступна
+/// спроба повторить ту саму заміну (`rotate_token` у базі ідемпотентний).
+async fn rotate_locked(app: &AppHandle, state: &AppState) -> Result<String> {
     let (config, _) = load_ctx(app).await?;
     let auth = require_auth(&config)?;
-    let token = config::new_account_token()?;
-    rpc_as(&state.client, &auth, "rotate_token", json!({ "p_new_hash": token_hash(&token) }))
-        .await
-        .map_err(|error| AppError(error.to_string()))?;
+    let token = if config.pending_token.is_empty() {
+        config::new_account_token()?
+    } else {
+        config.pending_token.clone()
+    };
+    let (old, pending) = (auth.1.clone(), token.clone());
+    update_config(app, state, move |c| {
+        if c.account_token != old {
+            return fail(account_changed_text());
+        }
+        c.pending_token = pending;
+        Ok(())
+    })
+    .await?;
+    if let Err(error) = rpc_as(&state.client, &auth, "rotate_token", json!({ "p_new_hash": token_hash(&token) })).await {
+        if !rotation_may_have_applied(&error) {
+            let discard = token.clone();
+            update_config(app, state, move |c| {
+                if c.pending_token == discard {
+                    c.pending_token.clear();
+                }
+                Ok(())
+            })
+            .await?;
+        }
+        return Err(AppError(error.to_string()));
+    }
     let old = auth.1.clone();
     update_config(app, state, move |c| apply_rotation(c, &old, token)).await
+}
+
+/// Чи міг сервер уже замінити токен попри помилку (обірвана чи незрозуміла відповідь).
+fn rotation_may_have_applied(error: &CloudError) -> bool {
+    !matches!(error.code(), "auth_failed" | "invalid_token" | "schema_missing" | "unauthorized")
+}
+
+fn account_changed_text() -> &'static str {
+    tr(
+        "Акаунт змінився під час оновлення коду — спробуй ще раз",
+        "The account changed while updating the code — try again",
+    )
 }
 
 /// Локальна частина ротації: новий токен у конфіг (лише якщо акаунт той самий), сесія не змінюється.
 fn apply_rotation(config: &mut Config, old: &str, token: String) -> Result<String> {
     if config.account_token != old {
-        return fail(tr(
-            "Акаунт змінився під час оновлення коду — спробуй ще раз",
-            "The account changed while updating the code — try again",
-        ));
+        return fail(account_changed_text());
     }
     let code = recovery_code(&config.username, &token).ok_or_else(|| AppError("invalid recovery code".into()))?;
     config.account_token = token;
+    config.pending_token.clear();
     Ok(code)
 }
 
@@ -737,7 +791,8 @@ pub async fn account_recovery_code(app: AppHandle) -> Result<Option<String>> {
 
 /// Токени, з якими пробуємо увійти під `@username`, у порядку пріоритету (без повторів):
 /// код відновлення (лише він, якщо введений) → запам'ятований на цьому ПК (акаунти до v0.4.2)
-/// → поточний офлайн-створений → детермінований токен пристрою.
+/// → поточний офлайн-створений → детермінований токен пристрою. Токени незавершених замін
+/// (`pending_token`) пробуються одразу після відповідного основного.
 fn token_candidates(
     config: &Config,
     username: &str,
@@ -755,9 +810,11 @@ fn token_candidates(
     };
     if let Some(r) = remembered {
         push(r.account_token.clone());
+        push(r.pending_token.clone());
     }
     if config.username.eq_ignore_ascii_case(username) {
         push(config.account_token.clone());
+        push(config.pending_token.clone());
     }
     push(derive_device_account_token(username));
     out
@@ -864,9 +921,25 @@ async fn claim(
         Err(error) => return Err(AppError(error.to_string())),
     };
 
+    // Вхід за кодом відновлення без підтвердження сервера: заміну коду доробить heartbeat.
+    let queued = if with_code && !(synced && !offline) {
+        config::new_account_token()?
+    } else {
+        String::new()
+    };
+
     let (profiles, restored, theme) = update_config(app, state, move |config| {
+        // Незавершена заміна токена цього ж акаунта переживає повторний вхід.
+        let mut pending = if config.username.eq_ignore_ascii_case(&name) {
+            std::mem::take(&mut config.pending_token)
+        } else {
+            String::new()
+        };
         let took_remembered = match config.take_remembered(&name) {
             Some(back) => {
+                if !back.pending_token.is_empty() {
+                    pending = back.pending_token.clone();
+                }
                 if config.profiles.is_empty() {
                     config.profiles = back.characters;
                     config.active_profile = back.active_character;
@@ -878,6 +951,13 @@ async fn claim(
         // Повернуто існуючий акаунт сервера або запам’ятований на цьому ПК.
         let restored = existing || took_remembered;
         config.username = name;
+        config.pending_token = if !queued.is_empty() {
+            queued
+        } else if with_code || pending == token {
+            String::new()
+        } else {
+            pending
+        };
         config.account_token = token;
         config.account_id = account_id;
         config.account_synced = synced;
@@ -892,7 +972,13 @@ async fn claim(
                 config.active_profile = existing.id.clone();
             } else {
                 if config.profiles.len() >= MAX_PROFILES {
-                    return fail(tr("Забагато ніків (максимум 20)", "Too many nicknames (max 20)"));
+                    let names: Vec<&str> = config.profiles.iter().map(|p| p.nickname.as_str()).collect();
+                    return fail(t!(
+                        "На цьому ПК вже максимум ніків ({}). Впиши один із них: {}",
+                        "This PC already has the maximum number of nicknames ({}). Enter one of them: {}",
+                        MAX_PROFILES,
+                        names.join(", ")
+                    ));
                 }
                 let profile = Profile {
                     id: new_id(),
@@ -914,6 +1000,7 @@ async fn claim(
     // щоб цей самий код (якщо його хтось бачив) більше не відкривав акаунт.
     let rotated = with_code && synced && !offline && rotate_token(app, state).await.is_ok();
     let (config, _) = load_ctx(app).await?;
+    let rotation_pending = with_code && !rotated && !config.pending_token.is_empty();
     state.social.wake();
     Ok(ClaimOutcome {
         account: account_view(&config),
@@ -922,6 +1009,7 @@ async fn claim(
         restored,
         theme,
         rotated,
+        rotation_pending,
     })
 }
 
@@ -966,7 +1054,12 @@ pub async fn logout_account(app: AppHandle, state: State<'_, AppState>) -> Resul
     }
     // Чекаємо heartbeat, що вже летить, і не даємо почати новий до кінця виходу.
     let _tick = state.social.tick.lock().await;
-    let (config, _) = load_ctx(&app).await?;
+    let (mut config, _) = load_ctx(&app).await?;
+    // Незавершену заміну коду краще закрити до виходу (невдача не заважає вийти).
+    if !config.pending_token.is_empty() && config.online_account().is_some() {
+        let _ = rotate_locked(&app, &state).await;
+        config = load_ctx(&app).await?.0;
+    }
     if let Some(auth) = config.online_account() {
         // Без інтернету вихід усе одно відбувається — сервер сам погасить статус за 150 с.
         let _ = rpc_as(&state.client, &auth, "sign_out", json!({})).await;

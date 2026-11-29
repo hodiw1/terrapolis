@@ -76,7 +76,7 @@ pub struct InstanceEntry {
 }
 
 /// Одиночні фони збірки в порядку пріоритету — після нумерованої серії `1.png..N.png`.
-/// Той самий список використовує інтерфейс (`instanceBackgrounds` в `ui/app.js`).
+/// Той самий список використовує інтерфейс (`instanceBackgrounds` в `ui/js/assets.js`).
 pub const FALLBACK_BACKGROUNDS: [&str; 7] = [
     "bg.png",
     "bg.jpg",

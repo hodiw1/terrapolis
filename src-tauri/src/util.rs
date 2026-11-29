@@ -1,3 +1,4 @@
+use std::net::{IpAddr, Ipv4Addr};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -69,6 +70,44 @@ impl Hasher {
 
 pub fn noop(_: u64) {}
 
+/// Чи можна ходити за адресою, що прийшла ззовні (manifest.json, індекс проєкту, переадресація):
+/// лише http(s) без логіна в URL і не на цей комп'ютер чи в локальну мережу.
+pub fn is_public_url(url: &str) -> bool {
+    let Ok(url) = reqwest::Url::parse(url) else {
+        return false;
+    };
+    if !matches!(url.scheme(), "http" | "https") || !url.username().is_empty() || url.password().is_some() {
+        return false;
+    }
+    let Some(host) = url.host_str() else {
+        return false;
+    };
+    // Url уже нормалізує «127.1», «0x7f000001» тощо до крапкового запису.
+    let host = host.trim_start_matches('[').trim_end_matches(']').trim_end_matches('.').to_ascii_lowercase();
+    match host.parse::<IpAddr>() {
+        Ok(IpAddr::V4(ip)) => is_public_v4(ip),
+        Ok(IpAddr::V6(ip)) => match ip.to_ipv4_mapped() {
+            Some(v4) => is_public_v4(v4),
+            None => {
+                let head = ip.segments()[0];
+                !(ip.is_loopback() || ip.is_unspecified() || ip.is_multicast() || head & 0xfe00 == 0xfc00 || head & 0xffc0 == 0xfe80)
+            }
+        },
+        Err(_) => host.contains('.') && ![".localhost", ".local", ".internal", ".lan", ".home.arpa"].iter().any(|s| host.ends_with(s)),
+    }
+}
+
+fn is_public_v4(ip: Ipv4Addr) -> bool {
+    let [a, b, ..] = ip.octets();
+    !(ip.is_private()
+        || ip.is_loopback()
+        || ip.is_link_local()
+        || ip.is_broadcast()
+        || ip.is_multicast()
+        || a == 0
+        || (a == 100 && (64..128).contains(&b)))
+}
+
 pub fn http_client() -> Result<Client> {
     let client = Client::builder()
         .user_agent(format!("{}/{}", LAUNCHER_NAME, env!("CARGO_PKG_VERSION")))
@@ -77,6 +116,16 @@ pub fn http_client() -> Result<Client> {
         .connect_timeout(Duration::from_secs(10))
         // Потік, що завис на пів дорозі, теж вважається збоєм дзеркала.
         .read_timeout(Duration::from_secs(45))
+        // Переадресація не має завести на localhost чи пристрій у локальній мережі.
+        .redirect(reqwest::redirect::Policy::custom(|attempt| {
+            if attempt.previous().len() >= 10 {
+                attempt.error("too many redirects")
+            } else if is_public_url(attempt.url().as_str()) {
+                attempt.follow()
+            } else {
+                attempt.stop()
+            }
+        }))
         .build()?;
     Ok(client)
 }
@@ -163,6 +212,9 @@ async fn try_download(
     checksum: &Checksum,
     on_bytes: &(dyn Fn(u64) + Send + Sync),
 ) -> Result<()> {
+    if !is_public_url(url) {
+        return fail(format!("blocked address: {url}"));
+    }
     if let Some(parent) = dest.parent() {
         tokio::fs::create_dir_all(parent).await?;
     }
@@ -293,4 +345,40 @@ pub fn read_zip_text(zip_path: &Path, name: &str) -> Result<Option<String>> {
     let mut text = String::new();
     std::io::Read::read_to_string(&mut entry, &mut text)?;
     Ok(Some(text))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn local_and_non_web_addresses_are_blocked() {
+        for bad in [
+            "file:///C:/Windows/win.ini",
+            "ftp://example.com/a",
+            "http://localhost/a",
+            "https://LOCALHOST./a",
+            "https://api.localhost/a",
+            "http://127.0.0.1/a",
+            "http://127.1/a",
+            "http://2130706433/a",
+            "http://0.0.0.0/a",
+            "http://10.0.0.5/a",
+            "http://192.168.1.1/a",
+            "http://169.254.169.254/latest",
+            "http://100.64.0.1/a",
+            "http://[::1]/a",
+            "http://[::ffff:127.0.0.1]/a",
+            "http://[fd00::1]/a",
+            "http://[fe80::1]/a",
+            "https://router/a",
+            "https://nas.local/a",
+            "https://user:pass@example.com/a",
+        ] {
+            assert!(!is_public_url(bad), "{bad}");
+        }
+        for good in ["https://raw.githubusercontent.com/o/r/main/a", "http://files.minecraftforge.net/x", "https://8.8.8.8/a"] {
+            assert!(is_public_url(good), "{good}");
+        }
+    }
 }

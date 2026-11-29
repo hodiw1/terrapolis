@@ -219,6 +219,12 @@ body {
   flex-wrap: wrap;
 }
 
+.actions input[type="text"].commit-desc {
+  width: 230px;
+  height: 44px;
+  font-size: 14px;
+}
+
 .badge {
   padding: 6px 14px;
   border-radius: 999px;
@@ -734,6 +740,7 @@ dialog h2 {
     <div class="actions">
       <button class="chip" id="authChip">Увійти через GitHub</button>
       <button class="btn" id="syncBtn">Синхронізувати з GitHub</button>
+      <input type="text" id="commitDesc" class="commit-desc" maxlength="300" autocomplete="off" aria-label="Опис змін (для коміту)" placeholder="Опис змін (для коміту)" title="Необов'язково. Наприклад: Author icon added">
       <button class="btn btn-primary" id="publishBtn">Застосувати та опублікувати</button>
     </div>
   </header>
@@ -1325,8 +1332,11 @@ async function onPublish() {
   setStatus("busy", "Публікація: сканування та SHA-256…");
   log("--- Застосувати та опублікувати ---");
   try {
-    const result = await api("POST", "/api/publish", readMeta());
+    const description = $("commitDesc").value.trim();
+    const result = await api("POST", "/api/publish", { ...readMeta(), description });
     result.log.forEach((line) => log(line));
+    // Опис пішов у коміт і на GitHub — поле вільне для наступних змін.
+    $("commitDesc").value = "";
     state.meta.version = result.version;
     updateVersionNote();
     setStatus("ok", "Опубліковано: v" + result.version + ", файлів: " + result.files);

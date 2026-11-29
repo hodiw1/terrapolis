@@ -540,7 +540,7 @@ pub struct PublishReport {
 async fn publish(state: &AppState, config: &Config, paths: &Paths, id: &str) -> Result<PublishReport> {
     let auth = config.online_account().ok_or_else(offline_account)?;
     let _share = state.social.share_lock.lock().await;
-    let mut spec = custom::load(paths, id).await.ctx(tr("Збірку не знайдено", "Modpack not found"))?;
+    let spec = custom::load(paths, id).await.ctx(tr("Збірку не знайдено", "Modpack not found"))?;
     if !spec.is_shared() {
         return Ok(PublishReport::default());
     }
@@ -582,9 +582,28 @@ async fn publish(state: &AppState, config: &Config, paths: &Paths, id: &str) -> 
                 social::delete_object(&state.client, old).await;
             }
         }
-        spec.shared_id = pack_id;
-        spec.shared_fingerprint = packed.fingerprint.clone();
-        custom::save(paths, id, &spec).await?;
+        // Поки летіло завантаження, гравець міг зробити збірку приватною, перейменувати чи
+        // забути її: пишемо лише поля публікації у СВІЖИЙ опис, а не в той, з яким починали.
+        match custom::load(paths, id).await {
+            Some(mut fresh) if fresh.is_shared() => {
+                fresh.shared_id = pack_id;
+                fresh.shared_fingerprint = packed.fingerprint.clone();
+                custom::save(paths, id, &fresh).await?;
+            }
+            fresh => {
+                let removed = rpc_as(&state.client, &auth, "unpublish_pack", json!({ "p_local_id": id }))
+                    .await
+                    .map_err(cloud)?;
+                if let Some(path) = removed.get("path").and_then(Value::as_str) {
+                    social::delete_object(&state.client, path).await;
+                }
+                if let Some(mut fresh) = fresh {
+                    fresh.shared_id.clear();
+                    fresh.shared_fingerprint.clear();
+                    custom::save(paths, id, &fresh).await?;
+                }
+            }
+        }
         Ok(PublishReport {
             cdn: packed.cdn,
             bundled: packed.bundled,

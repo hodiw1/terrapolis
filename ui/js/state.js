@@ -1,0 +1,70 @@
+export const NICK_RE = /^[A-Za-z0-9_]{3,16}$/;
+/** @username акаунта Terrapolis (збігається з `config::validate_username`). */
+export const USER_RE = /^[A-Za-z0-9_]{3,20}$/;
+export const MB = 1024 * 1024;
+export const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+/** CurseForge у каталозі контенту (потрібен API-ключ гравця). Має збігатися з
+ *  `ENABLE_CURSEFORGE` у src-tauri/src/constants.rs. */
+export const ENABLE_CURSEFORGE = true;
+/* ═══════════════════════════ СТАН ═══════════════════════════ */
+
+export const S = {
+  tab: "home",
+  launcherVersion: "",
+  totalRam: 8192,
+  maxRam: 6144,
+  settings: null,
+  profiles: [],
+  activeProfile: "",
+  binding: null,
+  projectList: null,
+  projectListError: "",
+  pickedProject: "",
+  view: null,
+  viewError: null,
+  activeId: "",
+  busy: null,
+  phase: null,
+  percent: 0,
+  running: null,
+  /** Стан 3 розділеної кнопки: показано «Закрити гру? ✓ ✕». */
+  stopConfirm: false,
+  /** Гра закривається через «✓» (чекаємо stop_instance / подію game-state). */
+  stopping: false,
+  updating: false,
+  disk: [],
+
+  server: new Map(),
+  menuFor: null,
+  /** Остання перевірка оновлення лаунчера (UpdateCheck з бекенда). */
+  update: null,
+  /** «Пізніше» — до наступного запуску. */
+  updateDismissed: false,
+  /** Іде перевірка кнопкою «Синхронізувати» (повторні кліки ігноруються). */
+  syncing: false,
+  /** Шаблони дзеркал контенту — для картинок збірок із GitHub. */
+  mirrors: null,
+  /** Назва готової збірки, яка зараз встановлюється (для прогресу в «острові»). */
+  modpackName: "",
+  /** Відкрито системний діалог вибору файлу/папки (повторні кліки ігноруються). */
+  picking: false,
+  /** Акаунт Terrapolis (AccountView з бекенда): @username, синхронізація, конфлікт імені. */
+  account: null,
+  /** Остання відповідь social_snapshot (друзі, заявки, запити доступу). */
+  social: null,
+  /** performance.now() у момент отримання social — для живих таймерів гри. */
+  socialAt: 0,
+  /** Хмара Terrapolis відповідає (null — ще невідомо). */
+  cloudOnline: null,
+  /** Мережа лаунчера: true — онлайн, false — офлайн (збірки проєкту недоступні), null — ще невідомо. */
+  net: null
+};
+/** Слоти ігрових ніків (і скінів) — збігається з `commands::MAX_PROFILES` у Rust. */
+export const PROFILE_LIMIT = 5;
+
+export function current() {
+  return S.view?.instances.find((i) => i.id === S.activeId) || null;
+}
+export function activeProfile() {
+  return S.profiles.find((p) => p.id === S.activeProfile) || null;
+}

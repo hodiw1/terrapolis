@@ -1,0 +1,152 @@
+import { invoke } from "./api.js";
+import { paintHeroImage, resolveAsset } from "./assets.js";
+import { el } from "./dom.js";
+import { plural, t } from "./i18n.js";
+import { mergeInstance, renderServer } from "./instances.js";
+import { setIsland } from "./island.js";
+import { renderPlay, renderRamNote } from "./play.js";
+import { motion } from "./progress.js";
+import { drawHead, loadSkin } from "./skins.js";
+import { S, activeProfile, current } from "./state.js";
+import { errHuman } from "./ui.js";
+import { esc, formatSize, loaderIcon, loaderName } from "./util.js";
+import { VISIBILITIES } from "./visibility.js";
+
+let heroShownId = null;
+/** Інша збірка — заголовок, опис і бейджі м'яко «підіймаються» з невеликою затримкою один за одним. */
+function heroSwap(inst) {
+  const id = inst?.id || "";
+  if (heroShownId === id) return;
+  const first = heroShownId === null;
+  heroShownId = id;
+  if (first) return;
+  [el.badgeMc.parentElement, el.instName, el.instDesc, el.instMeta].forEach((node, index) =>
+    motion(
+      node,
+      [
+        { opacity: 0, transform: "translate3d(0, 8px, 0)" },
+        { opacity: 1, transform: "none" }
+      ],
+      420,
+      index * 35
+    )
+  );
+}
+export function renderHero() {
+  const inst = current();
+  heroSwap(inst);
+  el.badgeOffline.hidden = !(inst && S.view?.offline && !inst.custom);
+  if (!inst) {
+    el.instName.textContent = S.viewError ? t("list.error") : S.view ? t("home.empty") : "";
+    el.instName.classList.toggle("small", Boolean(S.viewError));
+    el.instDesc.hidden = !S.viewError;
+    el.instDesc.textContent = S.viewError || "";
+    el.instMeta.textContent = "";
+    el.badgeMc.hidden = true;
+    el.badgeLoader.hidden = true;
+    renderAuthorBadge(null);
+    el.badgeServer.hidden = true;
+    el.ramNote.hidden = true;
+    el.modsBtn.hidden = true;
+    el.heroMark.hidden = true;
+    paintHeroImage(null);
+    renderPlay();
+    return;
+  }
+  el.instName.textContent = inst.name;
+  el.instName.classList.remove("small");
+  el.instDesc.textContent = inst.description || "";
+  el.instDesc.hidden = !inst.description;
+
+  el.badgeMc.hidden = !inst.minecraft_version;
+  el.badgeMc.textContent = "Minecraft " + inst.minecraft_version;
+  const loader = loaderName(inst.loader);
+  el.badgeLoader.hidden = !loader || (loader === "Vanilla" && !inst.custom);
+  el.badgeLoader.innerHTML = loaderIcon(inst.loader) + esc(loader + (inst.loader_version ? " " + inst.loader_version : ""));
+  renderAuthorBadge(inst);
+
+  const vanilla = !inst.loader || inst.loader === "vanilla";
+  if (inst.custom) {
+    // Підказка «що робити далі» замість опису з репозиторію.
+    const key = vanilla ? "home.customDescVanilla" : inst.installed ? "home.customDescMods" : "home.customDescNew";
+    el.instDesc.textContent = t(key, { mc: inst.minecraft_version, loader });
+    el.instDesc.hidden = false;
+  }
+  el.heroMark.hidden = !inst.custom;
+  el.heroMark.innerHTML = inst.custom ? loaderIcon(inst.loader) : "";
+  // «Контент» — моди, ресурс-паки й шейдери; ванільній збірці доступні ресурс-паки.
+  el.modsBtn.hidden = !inst.custom;
+  el.modsBtn.disabled = false;
+  el.modsBtn.title = t("home.modsTitle");
+
+  const meta = [];
+  if (inst.custom) {
+    meta.push(inst.origin || t("home.customMeta"), inst.installed ? t("inst.installed") : t("home.notInstalledMeta"));
+    if (!vanilla) meta.push(plural(inst.mods_count || 0, "plural.mods"));
+    if (VISIBILITIES.includes(inst.visibility)) {
+      meta.push(t("vis." + inst.visibility) + (inst.visibility !== "private" && inst.published ? " (" + t("vis.publishedTag") + ")" : ""));
+    }
+  }
+  else if (inst.update_available) meta.push(t("home.updateMeta", { from: inst.local_version || "?", to: inst.remote_version }));
+  else if (inst.installed) meta.push(t("home.installedMeta", { v: inst.local_version || "—" }));
+  else meta.push(t("home.notInstalledMeta"));
+  if (inst.size_bytes) meta.push(formatSize(inst.size_bytes));
+  if (!inst.installed) meta.push(t("play.subFirst"));
+  el.instMeta.textContent = meta.join(" · ");
+
+  paintHeroImage(inst);
+  renderRamNote();
+  renderServer();
+  renderPlay();
+}
+/* бейдж «Автор»: міні-іконка + ім'я поруч із версією Minecraft і завантажувачем */
+
+const AUTHOR_ICON = '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>';
+let authorSeq = 0;
+export function renderAuthorBadge(inst) {
+  const my = ++authorSeq;
+  const ico = el.badgeAuthorIco;
+  const neutral = () => {
+    ico.className = "ba-ico neutral";
+    ico.innerHTML = AUTHOR_ICON;
+  };
+  el.badgeAuthor.hidden = !inst;
+  if (!inst) return;
+  if (inst.custom) {
+    // Власна збірка: @username гравця з головою його скіна, або «Автор невідомий».
+    const user = S.account?.username;
+    if (inst.hide_author || !user) {
+      el.badgeAuthorName.textContent = t("author.unknown");
+      neutral();
+      return;
+    }
+    el.badgeAuthorName.textContent = "@" + user;
+    ico.className = "ba-ico";
+    ico.innerHTML = '<canvas class="head" width="16" height="16"></canvas>';
+    const canvas = ico.firstChild;
+    const profile = activeProfile();
+    loadSkin(profile).then((img) => my === authorSeq && drawHead(canvas, img, profile?.nickname, 16));
+    return;
+  }
+  // Збірка проєкту: ім'я й кандидати іконок рахує бекенд (author → autor.png → проєкт).
+  const author = inst.author || {};
+  el.badgeAuthorName.textContent = author.name || t("author.unknown");
+  neutral();
+  if (!author.icons?.length) return;
+  resolveAsset(author.icons).then((url) => {
+    if (my !== authorSeq || !url) return;
+    ico.className = "ba-ico";
+    ico.innerHTML = `<img src="${esc(url)}" alt="" draggable="false">`;
+  });
+}
+export async function toggleAuthor(id) {
+  const inst = S.view?.instances.find((i) => i.id === id);
+  if (!inst?.custom) return;
+  const hidden = !inst.hide_author;
+  try {
+    mergeInstance(await invoke("set_custom_author_hidden", { instanceId: id, hidden }));
+    setIsland("ok", t(hidden ? "author.hidden" : "author.shown", { name: inst.name }));
+  } catch (error) {
+    setIsland("error", errHuman(error));
+  }
+}
