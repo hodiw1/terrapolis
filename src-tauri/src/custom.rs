@@ -15,7 +15,7 @@ use crate::manifest::{is_safe_token, LoaderSpec, Manifest};
 use crate::paths::Paths;
 use crate::util::fetch_json;
 
-const VERSION_MANIFEST_URL: &str =
+pub(crate) const VERSION_MANIFEST_URL: &str =
     "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 const MAX_NAME: usize = 40;
 const MAX_ORIGIN: usize = 80;
@@ -46,6 +46,9 @@ pub struct CustomSpec {
     /// Збірку завантажено від друга: id його спільної копії (кнопка «Відкрити збірку»).
     #[serde(default)]
     pub shared_from: String,
+    /// Не показувати `@username` гравця в бейджі «Автор» (тоді — «Автор невідомий»).
+    #[serde(default)]
+    pub hide_author: bool,
 }
 
 pub const VISIBILITIES: [&str; 3] = ["private", "public", "on_request"];
@@ -89,6 +92,7 @@ impl CustomSpec {
             },
             java_major: None,
             recommended_ram_mb: None,
+            author: String::new(),
             files: Vec::new(),
         }
     }

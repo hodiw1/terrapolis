@@ -53,11 +53,14 @@
           <span class="label" id="obThemeLabel" data-i18n="theme.title">Кольорова палітра</span>
           <div class="theme-grid" id="obThemes" role="radiogroup" aria-labelledby="obThemeLabel"></div>
         </div>
-        <div class="theme-preview" aria-hidden="true">
-          <span class="tp-btn"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><span data-i18n="play.play">Грати</span></span>
-          <span class="tp-chip" data-i18n="theme.previewChip">Fabric 1.21.1</span>
-          <span class="tp-switch"><i></i></span>
-          <span class="tp-bar"><i></i></span>
+        <div class="tp-wrap">
+          <span class="tp-caption" data-i18n="theme.previewLabel">Прев'ю кольорової палітри</span>
+          <div class="theme-preview" aria-hidden="true">
+            <span class="tp-btn"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><span data-i18n="play.play">Грати</span></span>
+            <span class="tp-chip" data-i18n="theme.previewChip">Fabric 1.21.1</span>
+            <span class="tp-switch"><i></i></span>
+            <span class="tp-bar"><i></i></span>
+          </div>
         </div>
         <div class="form-error" id="obError1" role="alert" hidden></div>
         <div class="ob-next-row">
@@ -171,6 +174,11 @@
         <span class="island-text" id="statusText">…</span>
       </div>
       <div class="top-right">
+        <!-- Стан мережі лаунчера: Онлайн / Офлайн (офлайн збірки проєкту недоступні) -->
+        <span class="net-chip" id="netChip" data-state="unknown" role="status" aria-live="polite">
+          <i class="net-dot" aria-hidden="true"></i>
+          <span id="netText" data-i18n="net.checking">Мережа…</span>
+        </span>
         <!-- Синхронізація: оновлення лаунчера, нові збірки проєкту та оновлення збірок -->
         <button class="top-sync" id="topSync" type="button" data-i18n-title="top.sync" title="Синхронізувати: перевірити оновлення лаунчера та збірок" data-i18n-aria="top.sync" aria-label="Синхронізувати: перевірити оновлення лаунчера та збірок">
           <svg class="top-sync-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 0 1-15.5 6.2L3 15.7"/><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8.3"/><path d="M21 3v5.3h-5.3M3 21v-5.3h5.3"/></svg>
@@ -196,6 +204,7 @@
             <div class="badges">
               <span class="badge" id="badgeMc" hidden></span>
               <span class="badge badge-accent" id="badgeLoader" hidden></span>
+              <span class="badge badge-author" id="badgeAuthor" hidden data-i18n-title="author.title" title="Автор збірки"><span class="ba-ico" id="badgeAuthorIco" aria-hidden="true"></span><span id="badgeAuthorName"></span></span>
               <span class="badge badge-server" id="badgeServer" hidden><i></i><span id="serverText"></span></span>
               <span class="badge badge-offline" id="badgeOffline" hidden><i></i><span data-i18n="home.offlineBadge">Офлайн-режим</span></span>
             </div>
@@ -246,7 +255,7 @@
               </button>
               <button class="icon-btn danger" id="deleteBtn" type="button" data-i18n-title="home.deleteTitle" title="Видалити збірку з комп'ютера">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>
-                <span data-i18n="home.delete">Видалити</span>
+                <span id="deleteText" data-i18n="home.delete">Видалити</span>
               </button>
             </div>
 
@@ -300,8 +309,14 @@
               <input id="acCode" class="ac-code is-masked" type="text" readonly spellcheck="false" autocomplete="off" value="">
               <button class="btn btn-ghost btn-sm" id="acCodeShow" type="button" data-i18n="account.recoveryShow">Показати</button>
               <button class="btn btn-ghost btn-sm" id="acCodeCopy" type="button" data-i18n="account.recoveryCopy">Скопіювати</button>
+              <button class="btn btn-ghost btn-sm" id="acCodeNew" type="button" data-i18n="account.recoveryNew">Згенерувати новий</button>
             </div>
           </div>
+          <!-- Режим невидимки: друзі бачать гравця офлайн (зберігається локально) -->
+          <label class="ac-invisible" for="acInvisible" data-i18n-title="inv.hint" title="Друзі бачитимуть тебе офлайн — без гри, збірки й часу. Налаштування зберігається на цьому ПК.">
+            <span class="switch"><input type="checkbox" id="acInvisible"><span></span></span>
+            <span data-i18n="inv.title">Режим невидимки</span>
+          </label>
           <button class="btn btn-danger btn-sm" id="logoutBtn" type="button">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>
             <span data-i18n="account.logout">Вийти з акаунта</span>
@@ -584,7 +599,10 @@
   <button type="button" role="menuitem" data-act="import"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v4H3z"/><path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8"/><path d="M12 11v6M9.5 14.5 12 17l2.5-2.5"/></svg><span data-i18n="menu.import">Імпортувати з .zip…</span></button>
   <button type="button" role="menuitem" data-act="visibility"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M15.5 4.6a3.5 3.5 0 0 1 0 6.8M18 14.4c2.1.8 3.5 2.8 3.5 5.6"/></svg><span data-i18n="menu.visibility">Видимість для друзів…</span></button>
   <button type="button" role="menuitem" data-act="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-9 9"/></svg><span data-i18n="menu.icon">Іконка збірки…</span></button>
+  <button type="button" role="menuitem" data-act="author"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg><span id="menuAuthorText" data-i18n="menu.hideAuthor">Приховати мене як автора</span></button>
+  <button type="button" role="menuitem" data-act="export"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v4H3z"/><path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8"/><path d="M12 17v-6M9.5 13.5 12 11l2.5 2.5"/></svg><span data-i18n="menu.export">Експортувати в .zip…</span></button>
   <hr>
+  <button type="button" role="menuitem" data-act="forget" class="danger" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/><path d="m3 3 18 18"/></svg><span data-i18n="menu.forget">Забути збірку…</span></button>
   <button type="button" role="menuitem" data-act="delete" class="danger"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg><span data-i18n="menu.delete">Видалити збірку…</span></button>
 </div>
 
@@ -599,6 +617,7 @@
   <hr>
   <button type="button" role="menuitem" data-act="account"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg><span data-i18n="ap.manage">Керувати акаунтом</span></button>
   <button type="button" role="menuitem" data-act="friends"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M15.5 4.6a3.5 3.5 0 0 1 0 6.8M18 14.4c2.1.8 3.5 2.8 3.5 5.6"/></svg><span data-i18n="nav.friends">Друзі</span></button>
+  <button type="button" role="menuitemcheckbox" aria-checked="false" data-act="invisible" class="ap-invisible" data-i18n-title="inv.hint" title="Друзі бачитимуть тебе офлайн — без гри, збірки й часу. Налаштування зберігається на цьому ПК."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7c2 0 3.7.7 5.1 1.6M22 12s-3.6 7-10 7c-2 0-3.7-.7-5.1-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18"/></svg><span data-i18n="inv.title">Режим невидимки</span><span class="switch switch-static" aria-hidden="true"><span></span></span></button>
   <hr>
   <button type="button" role="menuitem" data-act="logout" class="danger"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg><span data-i18n="account.logout">Вийти з акаунта</span></button>
 </div>

@@ -6625,3 +6625,620 @@ input[type="text"].ac-code.is-masked {
 .rc-code.invalid {
   border-color: var(--danger);
 }
+
+/* ═══════════════ v0.4.3 — мережа «Онлайн / Офлайн» у верхній панелі ═══════════════ */
+
+.net-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0 0.75rem;
+  border-radius: var(--r);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  white-space: nowrap;
+  cursor: default;
+}
+
+.net-dot {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--faint);
+  transition: transform var(--mid) var(--ease);
+}
+
+/* колір крапки «онлайн» — окремий шар, що проявляється через opacity */
+.net-dot::before {
+  content: "";
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  opacity: 0;
+  transition: opacity var(--mid) var(--ease);
+}
+
+.net-chip[data-state="online"] .net-dot::before {
+  opacity: 1;
+}
+
+.net-chip[data-state="offline"] {
+  color: var(--warn);
+  border-color: rgba(233, 168, 59, 0.35);
+  background: var(--warn-soft);
+}
+
+.net-chip[data-state="offline"] .net-dot {
+  background: var(--warn);
+  animation: presence-pulse 1.8s ease-in-out infinite;
+}
+
+.net-chip[data-state="unknown"] .net-dot {
+  transform: scale(0.8);
+}
+
+@media (max-width: 1180px) {
+  .net-chip {
+    padding: 0 0.6rem;
+  }
+}
+
+/* ═══════════════ v0.4.3 — режим невидимки ═══════════════ */
+
+.ac-invisible {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.35rem 0.65rem;
+  border-radius: var(--r-sm);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  text-transform: none;
+  letter-spacing: 0;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.menu .ap-invisible {
+  gap: 0.6rem;
+}
+
+.menu .ap-invisible > span:not(.switch) {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Перемикач без <input> (усередині кнопки меню): стан — клас .is-on на кнопці */
+.switch-static {
+  pointer-events: none;
+}
+
+.is-on > .switch-static > span::before {
+  opacity: 1;
+}
+
+.is-on > .switch-static > span::after {
+  transform: translate3d(1.05rem, 0, 0);
+  background: var(--accent-ink);
+}
+
+.cloud-dot[data-state="invisible"] {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--muted);
+}
+
+.top-presence[data-state="invisible"] {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 2px var(--muted), 0 0 0 2px var(--surface);
+}
+
+/* ═══════════════ v0.4.3 — компактний каталог контенту: щонайменше 4–6 модів на екрані ═══════════════ */
+
+.modal[data-kind="content"] {
+  padding: 1rem;
+}
+
+.modal[data-kind="content"] .modal-card {
+  position: relative;
+  height: min(44rem, calc(100vh - 2rem));
+  gap: 0.4rem;
+  padding: 0.9rem 1.1rem;
+}
+
+.modal[data-kind="content"] .modal-card h3 {
+  font-size: 1.05rem;
+  line-height: 1.3;
+}
+
+.modal[data-kind="content"] .kind-tabs {
+  margin-top: 0;
+  padding: 0.2rem;
+  gap: 0.2rem;
+}
+
+.modal[data-kind="content"] .kind-tabs button {
+  height: 1.95rem;
+  font-size: 0.84rem;
+}
+
+.modal[data-kind="content"] .content-lead {
+  margin-top: 0.4rem;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 0.8rem;
+  line-height: 1.3;
+}
+
+.modal[data-kind="content"] .mods {
+  gap: 0.4rem;
+  margin-top: 0.4rem;
+}
+
+.modal[data-kind="content"] .mods-pane {
+  gap: 0.35rem;
+}
+
+.modal[data-kind="content"] .mods-tools {
+  gap: 0.4rem;
+}
+
+.modal[data-kind="content"] .mods-search input[type="text"] {
+  height: 2rem;
+}
+
+.modal[data-kind="content"] .cf-note {
+  padding: 0.45rem 0.7rem;
+  font-size: 0.84rem;
+}
+
+/* Автофільтр і підказка «Популярні» — в одному рядку */
+.mods-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.mods-meta .mods-filter {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.mods-meta .mods-filter[hidden] {
+  display: none;
+}
+
+.modal[data-kind="content"] .mods-meta .mods-hint {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 1.1rem;
+  margin-left: auto;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: right;
+  font-size: 0.78rem;
+  line-height: 1.1rem;
+}
+
+.modal[data-kind="content"] .mods-filter .chip {
+  padding: 0.05rem 0.45rem;
+  font-size: 0.74rem;
+}
+
+.modal[data-kind="content"] .mod-list {
+  gap: 0.3rem;
+}
+
+/* Картка мода: нижча, опис — один рядок */
+.modal[data-kind="content"] .mod-row {
+  gap: 0.65rem;
+  padding: 0.4rem 0.6rem;
+}
+
+.modal[data-kind="content"] .mod-results .mod-row {
+  min-height: 3.6rem;
+}
+
+.modal[data-kind="content"] .mod-results .skeleton {
+  height: 3.6rem;
+}
+
+.modal[data-kind="content"] .mod-icon,
+.modal[data-kind="content"] .mod-results .mod-icon {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+}
+
+.modal[data-kind="content"] .mod-info b {
+  font-size: 0.9rem;
+}
+
+.modal[data-kind="content"] .mod-info small {
+  font-size: 0.74rem;
+}
+
+.modal[data-kind="content"] .mod-results .mod-desc {
+  -webkit-line-clamp: 1;
+  min-height: 1.35em;
+  margin-top: 0.05rem;
+  font-size: 0.8rem;
+}
+
+.modal[data-kind="content"] .mod-act .btn,
+.modal[data-kind="content"] .mod-row .btn {
+  min-width: 6.6rem;
+}
+
+/* Клікабельна картка — відкриває «Про мод» */
+.mod-row.is-clickable {
+  cursor: pointer;
+}
+
+.mod-row.is-clickable:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.mod-row.is-clickable .mod-info b {
+  transition: color var(--fast) linear;
+}
+
+.mod-row.is-clickable:hover .mod-info b {
+  color: var(--accent);
+}
+
+.mod-row .mod-act,
+.mod-row .more {
+  cursor: default;
+}
+
+/* ═══════════════ v0.4.3 — вікно «Про мод» поверх каталогу ═══════════════ */
+
+.mod-sheet {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  border-radius: inherit;
+  background: rgba(5, 6, 8, 0.72);
+  animation: fade var(--mid) var(--ease) both;
+  outline: none;
+}
+
+.mod-sheet.closing {
+  animation: fade-out 180ms var(--ease) both;
+}
+
+.mod-sheet-card {
+  width: min(40rem, 100%);
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  text-align: left;
+  border-radius: var(--r-lg);
+  background: var(--surface-2);
+  border: 1px solid var(--line-2);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  animation: card-in var(--slow) var(--ease) both;
+}
+
+.mod-sheet.closing .mod-sheet-card {
+  animation: card-out 180ms var(--ease) both;
+}
+
+.md-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.9rem 1rem 0.75rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.md-head .mod-icon {
+  flex: 0 0 48px;
+  width: 48px;
+  height: 48px;
+}
+
+.md-id {
+  flex: 1;
+  min-width: 0;
+}
+
+.md-id h4 {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 1.1rem;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.md-id small {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.md-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.85rem 1rem;
+  scrollbar-gutter: stable;
+}
+
+.md-body > * {
+  animation: rise var(--mid) var(--ease) backwards;
+}
+
+.md-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  min-height: 8rem;
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+
+.md-desc {
+  font-size: 0.92rem;
+  color: var(--text);
+}
+
+.md-body .md-stats {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+}
+
+.md-stats b {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 0.95rem;
+}
+
+.md-row {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr);
+  align-items: start;
+  gap: 0.6rem;
+}
+
+.md-label {
+  padding-top: 0.15rem;
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+.chip-more {
+  color: var(--muted);
+  background: transparent;
+}
+
+.md-about {
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--line);
+}
+
+.md-about h5 {
+  margin-bottom: 0.4rem;
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+.md-about .md {
+  font-size: 0.88rem;
+}
+
+.md-foot {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.45rem;
+  padding: 0.7rem 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.md-foot .btn svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.md-foot [data-md-open] {
+  margin-right: auto;
+}
+
+@media (max-width: 760px) {
+  .md-body .md-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .md-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.3rem;
+  }
+}
+
+/* ═══════════════ v0.4.3 — вікно створення збірки ═══════════════ */
+
+/* Завантажувач більше не розтягується на всю колонку — «Мод на скіни» піднімається під нього. */
+.create-col > .cs-loader {
+  flex: none;
+}
+
+.modal[data-kind="create"] .create-step.cs-loader {
+  gap: 0.35rem;
+  padding-block: 0.6rem;
+}
+
+.modal[data-kind="create"] .cs-loader .lv-field {
+  gap: 0.35rem;
+  padding-top: 0.45rem;
+}
+
+.modal[data-kind="create"] .cs-loader .swap-hints {
+  min-height: 0;
+}
+
+.modal[data-kind="create"] .cs-loader .dd-rich .dd-trigger {
+  height: 2.85rem;
+}
+
+/* Готовий .zip замість створення з нуля — внизу вікна, на всю ширину */
+.create-zip {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 0.85rem;
+  border-radius: var(--r);
+  background: var(--bg);
+  border: 1px dashed var(--line-2);
+  transition: border-color var(--fast) linear;
+}
+
+.create-zip:hover {
+  border-color: var(--accent-line);
+}
+
+.create-zip-ico {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.1rem;
+  height: 2.1rem;
+  border-radius: var(--r-sm);
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+}
+
+.create-zip-ico svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.create-zip-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+}
+
+.create-zip-text b {
+  font-size: 0.88rem;
+  color: var(--text);
+}
+
+.create-zip-text small {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.create-zip .btn {
+  flex: none;
+}
+
+/* Шлях до експортованого архіву у вікні результату */
+.modal-text .path {
+  margin-top: 0.3rem;
+  padding: 0.5rem 0.65rem;
+  border-radius: var(--r-sm);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+/* ═══════════════ v0.4.3 — підпис прев'ю палітри ═══════════════ */
+
+.tp-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.tp-caption {
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+/* ═══════════════ v0.4.3 — бейдж «Автор» ═══════════════ */
+
+.badge-author {
+  max-width: 16rem;
+  padding-left: 0.4rem;
+}
+
+.badge-author > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ba-ico {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1rem;
+  height: 1rem;
+  overflow: hidden;
+  border-radius: 4px;
+}
+
+.ba-ico img,
+.ba-ico canvas {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  image-rendering: pixelated;
+  animation: fade var(--mid) var(--ease) both;
+}
+
+.ba-ico img {
+  image-rendering: auto;
+}
+
+.ba-ico.neutral {
+  color: var(--muted);
+  background: var(--surface-3);
+  border: 1px solid var(--line-2);
+}
+
+.ba-ico.neutral svg {
+  width: 0.7rem;
+  height: 0.7rem;
+}

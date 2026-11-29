@@ -136,8 +136,9 @@ mod native_dialog {
     };
     use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
     use windows::Win32::UI::Shell::{
-        FileOpenDialog, IFileOpenDialog, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_NOCHANGEDIR,
-        FOS_PATHMUSTEXIST, FOS_PICKFOLDERS, SIGDN_FILESYSPATH,
+        FileOpenDialog, FileSaveDialog, IFileDialog, IFileOpenDialog, IFileSaveDialog, FOS_FILEMUSTEXIST,
+        FOS_FORCEFILESYSTEM, FOS_NOCHANGEDIR, FOS_OVERWRITEPROMPT, FOS_PATHMUSTEXIST, FOS_PICKFOLDERS,
+        FOS_STRICTFILETYPES, SIGDN_FILESYSPATH,
     };
 
     use super::FileFilter;
@@ -145,6 +146,8 @@ mod native_dialog {
     pub enum Kind {
         Folder,
         File(FileFilter),
+        /// «Зберегти як…»: фільтр і запропонована назва файлу.
+        Save(FileFilter, String),
     }
 
     /// Показує діалог і чекає вибору. `owner` — HWND вікна лаунчера (діалог модальний до нього).
@@ -153,38 +156,38 @@ mod native_dialog {
         unsafe {
             let init = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
             init.ok()?;
-            let result = run(owner, title, kind);
+            let result = match kind {
+                Kind::Save(filter, name) => run_save(owner, title, filter, &name),
+                kind => run(owner, title, kind),
+            };
             CoUninitialize();
             result
         }
     }
 
-    unsafe fn run(owner: Option<isize>, title: &str, kind: Kind) -> windows::core::Result<Option<String>> {
+    /// Фільтр типів файлів (спільний для відкриття й збереження).
+    unsafe fn set_filter(dialog: &IFileDialog, filter: &FileFilter) -> windows::core::Result<()> {
         unsafe {
-            let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
-            let mut options = dialog.GetOptions()? | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR;
-            dialog.SetTitle(&HSTRING::from(title))?;
-            match kind {
-                Kind::Folder => options |= FOS_PICKFOLDERS,
-                Kind::File(filter) => {
-                    options |= FOS_FILEMUSTEXIST;
-                    let label = filter.label.replace(['|', '\0'], "");
-                    let patterns: Vec<String> = filter.extensions.iter().map(|ext| format!("*.{ext}")).collect();
-                    let name = HSTRING::from(format!("{label} ({})", patterns.join(", ")));
-                    let spec = HSTRING::from(patterns.join(";"));
-                    let filters = [COMDLG_FILTERSPEC {
-                        pszName: PCWSTR(name.as_ptr()),
-                        pszSpec: PCWSTR(spec.as_ptr()),
-                    }];
-                    dialog.SetFileTypes(&filters)?;
-                    dialog.SetFileTypeIndex(1)?;
-                    if let Some(first) = filter.extensions.first() {
-                        dialog.SetDefaultExtension(&HSTRING::from(*first))?;
-                    }
-                }
+            let label = filter.label.replace(['|', '\0'], "");
+            let patterns: Vec<String> = filter.extensions.iter().map(|ext| format!("*.{ext}")).collect();
+            let name = HSTRING::from(format!("{label} ({})", patterns.join(", ")));
+            let spec = HSTRING::from(patterns.join(";"));
+            let filters = [COMDLG_FILTERSPEC {
+                pszName: PCWSTR(name.as_ptr()),
+                pszSpec: PCWSTR(spec.as_ptr()),
+            }];
+            dialog.SetFileTypes(&filters)?;
+            dialog.SetFileTypeIndex(1)?;
+            if let Some(first) = filter.extensions.first() {
+                dialog.SetDefaultExtension(&HSTRING::from(*first))?;
             }
-            dialog.SetOptions(options)?;
+            Ok(())
+        }
+    }
 
+    /// Показ діалогу і шлях вибраного елемента (`Ok(None)` — «Скасувати»).
+    unsafe fn finish(dialog: &IFileDialog, owner: Option<isize>) -> windows::core::Result<Option<String>> {
+        unsafe {
             let owner = owner.map(|raw| HWND(raw as *mut c_void));
             if let Err(error) = dialog.Show(owner) {
                 if error.code() == HRESULT::from_win32(ERROR_CANCELLED.0) {
@@ -197,6 +200,43 @@ mod native_dialog {
             let path = raw.to_string();
             CoTaskMemFree(Some(raw.0 as *const c_void));
             Ok(path.ok().filter(|path| !path.trim().is_empty()))
+        }
+    }
+
+    unsafe fn run_save(owner: Option<isize>, title: &str, filter: FileFilter, name: &str) -> windows::core::Result<Option<String>> {
+        unsafe {
+            let dialog: IFileSaveDialog = CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER)?;
+            let options = dialog.GetOptions()?
+                | FOS_FORCEFILESYSTEM
+                | FOS_PATHMUSTEXIST
+                | FOS_NOCHANGEDIR
+                | FOS_OVERWRITEPROMPT
+                | FOS_STRICTFILETYPES;
+            dialog.SetTitle(&HSTRING::from(title))?;
+            set_filter(&dialog, &filter)?;
+            if !name.is_empty() {
+                dialog.SetFileName(&HSTRING::from(name))?;
+            }
+            dialog.SetOptions(options)?;
+            finish(&dialog, owner)
+        }
+    }
+
+    unsafe fn run(owner: Option<isize>, title: &str, kind: Kind) -> windows::core::Result<Option<String>> {
+        unsafe {
+            let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
+            let mut options = dialog.GetOptions()? | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR;
+            dialog.SetTitle(&HSTRING::from(title))?;
+            match &kind {
+                Kind::Folder => options |= FOS_PICKFOLDERS,
+                Kind::File(filter) => {
+                    options |= FOS_FILEMUSTEXIST;
+                    set_filter(&dialog, filter)?;
+                }
+                Kind::Save(..) => {}
+            }
+            dialog.SetOptions(options)?;
+            finish(&dialog, owner)
         }
     }
 }
@@ -257,6 +297,35 @@ pub async fn pick_file(owner: Option<isize>, title: &str, filter: FileFilter) ->
         let _ = (owner, title, filter);
         Ok(None)
     }
+}
+
+/// Стандартний діалог «Зберегти як…» (експорт збірки в .zip). `Ok(None)` — діалог закрито.
+pub async fn pick_save_file(owner: Option<isize>, title: &str, filter: FileFilter, name: &str) -> Result<Option<String>> {
+    #[cfg(windows)]
+    {
+        run_dialog(
+            owner,
+            title,
+            native_dialog::Kind::Save(filter, name.to_string()),
+            tr("не вдалося відкрити вибір місця збереження", "failed to open the save dialog"),
+        )
+        .await
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (owner, title, filter, name);
+        Ok(None)
+    }
+}
+
+/// Сторінка проєкту на modrinth.com. URL складається тут із перевірених частин
+/// (тип проєкту з фіксованого списку + slug), тож інтерфейс не може відкрити довільну адресу.
+pub fn open_modrinth(kind: &str, slug: &str) -> Result<()> {
+    const KINDS: [&str; 6] = ["mod", "resourcepack", "shader", "modpack", "datapack", "plugin"];
+    if !KINDS.contains(&kind) || slug.len() > 96 || !is_url_part(slug) {
+        return fail(tr("некоректне посилання", "invalid link"));
+    }
+    open_url(&format!("https://modrinth.com/{kind}/{slug}"))
 }
 
 pub fn is_dir_empty(path: &Path) -> bool {

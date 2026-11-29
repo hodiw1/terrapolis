@@ -405,6 +405,43 @@ pub fn instance_asset_base(entry: &InstanceEntry) -> String {
     }
 }
 
+/// Файл іконки автора — на тому ж рівні, що й `icon.png` і `bg.png` (папка з manifest.json).
+pub const AUTHOR_ICON: &str = "autor.png";
+
+/// Бейдж «Автор» збірки проєкту. `icons` — кандидати за пріоритетом: інтерфейс показує
+/// перший, що існує, інакше — нейтральну іконку.
+#[derive(serde::Serialize, Clone, Debug, Default, PartialEq)]
+pub struct AuthorBadge {
+    pub name: String,
+    pub icons: Vec<String>,
+    /// `author` — автор з manifest.json; `project` — фолбек на проєкт; `custom` — власна збірка.
+    pub kind: &'static str,
+}
+
+/// Правило бейджа: є ім'я автора — воно й `autor.png` (без файлу — нейтральна іконка);
+/// немає імені — `autor.png`, а якщо й його немає, то назва та іконка проєкту.
+pub fn project_author(author: &str, asset_base: &str, project_name: &str, project_icon: &str) -> AuthorBadge {
+    let author: String = author.trim().chars().filter(|c| !c.is_control()).take(40).collect();
+    let author = author.trim();
+    let own_icon = (!asset_base.is_empty()).then(|| format!("{asset_base}{AUTHOR_ICON}"));
+    if !author.is_empty() {
+        return AuthorBadge {
+            name: author.to_string(),
+            icons: own_icon.into_iter().collect(),
+            kind: "author",
+        };
+    }
+    let mut icons: Vec<String> = own_icon.into_iter().collect();
+    if !project_icon.is_empty() {
+        icons.push(project_icon.to_string());
+    }
+    AuthorBadge {
+        name: project_name.trim().to_string(),
+        icons,
+        kind: "project",
+    }
+}
+
 /// Назва проєкту для інтерфейсу: з індексу, інакше збережена; стару «Myteam» виправляємо.
 pub fn display_name(binding: &ProjectBinding, index: &ProjectIndex) -> String {
     let name = if index.name.trim().is_empty() {
@@ -1053,6 +1090,27 @@ mod tests {
         assert_eq!(done.name, "MyTeam");
         let custom = complete(binding("CODE", "Partner Server"), &index("Something else"));
         assert_eq!(custom.name, "Partner Server");
+    }
+
+    #[test]
+    fn author_badge_falls_back_to_the_project() {
+        let base = "https://raw.githubusercontent.com/o/r/main/instances/pvp/";
+        let project_icon = "https://raw.githubusercontent.com/o/r/main/icon.png";
+        // Ім'я автора + autor.png поруч із manifest.json.
+        let badge = project_author("  Steve_UA ", base, "MyTeam", project_icon);
+        assert_eq!(badge.kind, "author");
+        assert_eq!(badge.name, "Steve_UA");
+        assert_eq!(badge.icons, vec![format!("{base}autor.png")]);
+        // Лише ім'я, autor.png не завантажиться — інтерфейс покаже нейтральну іконку (не проєкту).
+        assert!(!badge.icons.contains(&project_icon.to_string()));
+        // Ні імені, ні autor.png: назва проєкту та його іконка (після autor.png).
+        let badge = project_author("", base, "MyTeam", project_icon);
+        assert_eq!(badge.kind, "project");
+        assert_eq!(badge.name, "MyTeam");
+        assert_eq!(badge.icons, vec![format!("{base}autor.png"), project_icon.to_string()]);
+        // Порожні пробіли й керівні символи — те саме, що «не вказано».
+        assert_eq!(project_author(" \n\t", "", "MyTeam", project_icon).icons, vec![project_icon.to_string()]);
+        assert_eq!(project_author("a\u{7}b", base, "P", "").name, "ab");
     }
 
     #[test]

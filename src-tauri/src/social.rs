@@ -21,8 +21,8 @@ use tokio::sync::Notify;
 
 use crate::commands::{load_ctx, running_error, update_config, ProfilesView, MAX_PROFILES};
 use crate::config::{
-    self, derive_device_account_token, new_id, parse_recovery_code, recovery_code, suggested_username,
-    token_hash, validate_nickname, validate_username, Config, Profile, THEMES,
+    self, derive_device_account_token, new_id, normalize_username, parse_recovery_code, recovery_code,
+    suggested_username, token_hash, validate_nickname, validate_username, Config, Profile, THEMES,
 };
 use crate::constants::{PRESENCE_HEARTBEAT_SECS, SHARED_PACKS_BUCKET, SUPABASE_ANON_KEY, SUPABASE_URL};
 use crate::custom::{is_uuid, CustomSpec};
@@ -489,12 +489,13 @@ async fn ensure_registered(app: &AppHandle, state: &AppState, config: &Config) -
             if !is_uuid(&id) {
                 return None;
             }
+            // Сервер до оновлення схеми може повернути «SteveUA» — локально завжди нижній регістр.
             let name = value
                 .get("username")
                 .and_then(Value::as_str)
+                .map(normalize_username)
                 .filter(|n| validate_username(n).is_ok())
-                .unwrap_or(&config.username)
-                .to_string();
+                .unwrap_or_else(|| config.username.clone());
             let (token, username) = (config.account_token.clone(), config.username.clone());
             let updated = update_config(app, state, move |c| {
                 // Поки летів запит, гравець міг вийти з акаунта чи обрати інше ім'я — тоді не чіпаємо.
@@ -557,8 +558,10 @@ async fn heartbeat(app: &AppHandle) {
     let Some(auth) = config.online_account() else {
         return;
     };
-    let session = state.social.session();
-    let status = if session.is_some() { "playing" } else { "online" };
+    // Режим невидимки: завжди «offline» без збірки, гри й часу старту — і в heartbeat,
+    // і під час запуску/завершення гри (game_started/game_finished лише будять цей цикл).
+    let session = if config.invisible { None } else { state.social.session() };
+    let status = presence_status(config.invisible, session.is_some());
     match send_presence(&state.client, &auth, status, &character_of(&config), session.as_ref()).await {
         Ok(_) => {
             set_cloud(app, true);
@@ -583,9 +586,28 @@ async fn heartbeat(app: &AppHandle) {
     }
 }
 
+/// Статус для `update_presence`: невидимка → `offline`, інакше `playing` / `online`.
+fn presence_status(invisible: bool, playing: bool) -> &'static str {
+    if invisible {
+        "offline"
+    } else if playing {
+        "playing"
+    } else {
+        "online"
+    }
+}
+
 /// Фоновий heartbeat присутності: кожні 45 с або одразу після старту/кінця гри.
 pub fn start(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
+        // config.json з @username у верхньому регістрі (до v0.4.3) одразу перезаписуємо
+        // нормалізованим: `config::load` уже привів ім'я до нижнього регістру, сесія не змінюється.
+        if let Ok(root) = Paths::app_root(&app) {
+            if root.join("config.json").is_file() {
+                let state = app.state::<AppState>();
+                let _ = update_config(&app, &state, |_| Ok(())).await;
+            }
+        }
         loop {
             heartbeat(&app).await;
             let state = app.state::<AppState>();
@@ -632,6 +654,8 @@ pub struct AccountView {
     pub needs_username: bool,
     /// Підказка для поля @username (основний нік).
     pub suggested: String,
+    /// Режим невидимки: друзям показується «Офлайн».
+    pub invisible: bool,
 }
 
 pub fn account_view(config: &Config) -> AccountView {
@@ -642,6 +666,7 @@ pub fn account_view(config: &Config) -> AccountView {
         conflict: config.account_conflict,
         needs_username: config.needs_username(),
         suggested: suggested_username(config),
+        invisible: config.invisible,
     }
 }
 
@@ -654,6 +679,43 @@ pub struct ClaimOutcome {
     /// Повторний вхід: повернуто ніки акаунта, з якого раніше вийшли на цьому ПК.
     pub restored: bool,
     pub theme: String,
+    /// Вхід за кодом відновлення: код одразу замінено новим (старий більше не працює).
+    pub rotated: bool,
+}
+
+/// Новий секрет акаунта: `rotate_token` у Supabase, потім config.json. Старий код відновлення
+/// (і старий токен) перестають працювати; сесія лишається — виходити з акаунта не треба.
+/// Повертає новий код відновлення `TP1-<username>-<токен>`.
+async fn rotate_token(app: &AppHandle, state: &AppState) -> Result<String> {
+    // Heartbeat зі старим токеном не має перетнутися із заміною.
+    let _tick = state.social.tick.lock().await;
+    let (config, _) = load_ctx(app).await?;
+    let auth = require_auth(&config)?;
+    let token = config::new_account_token()?;
+    rpc_as(&state.client, &auth, "rotate_token", json!({ "p_new_hash": token_hash(&token) }))
+        .await
+        .map_err(|error| AppError(error.to_string()))?;
+    let old = auth.1.clone();
+    update_config(app, state, move |c| apply_rotation(c, &old, token)).await
+}
+
+/// Локальна частина ротації: новий токен у конфіг (лише якщо акаунт той самий), сесія не змінюється.
+fn apply_rotation(config: &mut Config, old: &str, token: String) -> Result<String> {
+    if config.account_token != old {
+        return fail(tr(
+            "Акаунт змінився під час оновлення коду — спробуй ще раз",
+            "The account changed while updating the code — try again",
+        ));
+    }
+    let code = recovery_code(&config.username, &token).ok_or_else(|| AppError("invalid recovery code".into()))?;
+    config.account_token = token;
+    Ok(code)
+}
+
+/// «Згенерувати новий» у вкладці «Акаунт».
+#[tauri::command]
+pub async fn regenerate_recovery_code(app: AppHandle, state: State<'_, AppState>) -> Result<String> {
+    rotate_token(&app, &state).await
 }
 
 #[tauri::command]
@@ -711,7 +773,7 @@ async fn claim(
     recovery: Option<String>,
 ) -> Result<ClaimOutcome> {
     let (config, _) = load_ctx(app).await?;
-    let username = username.trim().trim_start_matches('@').to_string();
+    let username = normalize_username(&username);
     validate_username(&username)?;
     let recovered = match recovery.as_deref().map(str::trim).filter(|code| !code.is_empty()) {
         Some(code) => {
@@ -777,9 +839,9 @@ async fn claim(
             let name = value
                 .get("username")
                 .and_then(Value::as_str)
+                .map(normalize_username)
                 .filter(|n| validate_username(n).is_ok())
-                .unwrap_or(&username)
-                .to_string();
+                .unwrap_or_else(|| username.clone());
             // `created: false` — повернуто існуючий акаунт (повторний вхід або код відновлення).
             let existing = value.get("created").and_then(Value::as_bool) == Some(false);
             set_cloud(app, true);
@@ -848,6 +910,9 @@ async fn claim(
     })
     .await?;
 
+    // Вхід за кодом відновлення підтверджено сервером — код одноразовий: одразу міняємо токен,
+    // щоб цей самий код (якщо його хтось бачив) більше не відкривав акаунт.
+    let rotated = with_code && synced && !offline && rotate_token(app, state).await.is_ok();
     let (config, _) = load_ctx(app).await?;
     state.social.wake();
     Ok(ClaimOutcome {
@@ -856,6 +921,7 @@ async fn claim(
         offline,
         restored,
         theme,
+        rotated,
     })
 }
 
@@ -915,6 +981,20 @@ pub async fn logout_account(app: AppHandle, state: State<'_, AppState>) -> Resul
         Ok(())
     })
     .await
+}
+
+/// Перемикач «Режим невидимки» (зберігається локально в config.json). Присутність у Supabase
+/// оновлюється одразу ж: увімкнено — `offline` без збірки й часу старту; вимкнено — актуальний
+/// `online` або `playing` з поточною збіркою. Без інтернету статус наздожене наступний heartbeat.
+#[tauri::command]
+pub async fn set_invisible(app: AppHandle, state: State<'_, AppState>, enabled: bool) -> Result<AccountView> {
+    let view = update_config(&app, &state, move |config| {
+        config.invisible = enabled;
+        Ok(account_view(config))
+    })
+    .await?;
+    heartbeat(&app).await;
+    Ok(view)
 }
 
 // ───────────────────────────── друзі ─────────────────────────────
@@ -1009,9 +1089,7 @@ pub async fn social_snapshot(app: AppHandle, state: State<'_, AppState>) -> Resu
 
 #[tauri::command]
 pub async fn search_users(app: AppHandle, state: State<'_, AppState>, query: String) -> Result<Value> {
-    let query: String = query
-        .trim()
-        .trim_start_matches('@')
+    let query: String = normalize_username(&query)
         .chars()
         .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
         .take(20)
@@ -1024,7 +1102,7 @@ pub async fn search_users(app: AppHandle, state: State<'_, AppState>, query: Str
 
 #[tauri::command]
 pub async fn send_friend_request(app: AppHandle, state: State<'_, AppState>, username: String) -> Result<Value> {
-    let username = username.trim().trim_start_matches('@').to_string();
+    let username = normalize_username(&username);
     validate_username(&username)?;
     let (config, _) = load_ctx(&app).await?;
     if config.username.eq_ignore_ascii_case(&username) {
@@ -1143,6 +1221,41 @@ mod tests {
         assert_eq!(missing.code(), "schema_missing");
         assert!(error_code(503, "upstream connect error").is_network());
         assert_eq!(error_code(401, "{}").code(), "unauthorized");
+    }
+
+    #[test]
+    fn rotation_replaces_the_recovery_code_and_keeps_the_session() {
+        let old = "ab".repeat(32);
+        let mut config = Config {
+            username: "steveua".into(),
+            account_id: "8a6e0804-2bd0-4672-b79d-d97027f9071a".into(),
+            account_token: old.clone(),
+            account_synced: true,
+            onboarded: true,
+            ..Config::default()
+        };
+        let old_code = recovery_code(&config.username, &old).unwrap();
+        let fresh = config::new_account_token().unwrap();
+        let code = apply_rotation(&mut config, &old, fresh.clone()).unwrap();
+        // Новий код — з новим токеном; старий більше не відповідає акаунту.
+        assert_ne!(code, old_code);
+        assert_eq!(parse_recovery_code(&code), Some(("steveua".into(), fresh.clone())));
+        assert_eq!(config.account_token, fresh);
+        assert_ne!(token_hash(&fresh), token_hash(&old));
+        // Сесія та сама: id, синхронізація, ім'я.
+        assert!(config.online_account().is_some());
+        assert_eq!(config.username, "steveua");
+        // Конфіг уже змінився (інший вхід/вихід) — ротацію не застосовуємо.
+        assert!(apply_rotation(&mut config, &old, config::new_account_token().unwrap()).is_err());
+        assert_eq!(config.account_token, fresh);
+    }
+
+    #[test]
+    fn invisible_mode_always_reports_offline() {
+        assert_eq!(presence_status(true, true), "offline");
+        assert_eq!(presence_status(true, false), "offline");
+        assert_eq!(presence_status(false, true), "playing");
+        assert_eq!(presence_status(false, false), "online");
     }
 
     #[test]

@@ -596,6 +596,24 @@ textarea:disabled {
   gap: 8px;
 }
 
+.author-icon-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.author-icon-row img {
+  flex: none;
+  border-radius: 6px;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.1));
+  object-fit: cover;
+}
+
+.author-icon-row input[type="file"] {
+  min-width: 0;
+  flex: 1;
+}
+
 label {
   color: var(--muted);
   font-size: 12px;
@@ -799,7 +817,20 @@ dialog h2 {
             <label for="metaRam">Рекомендована RAM, МБ</label>
             <input type="number" id="metaRam" min="1024" max="65536" step="256" placeholder="не вказано">
           </div>
+          <div class="field">
+            <label for="metaAuthor">Автор збірки (необов'язково)</label>
+            <input type="text" id="metaAuthor" maxlength="40" autocomplete="off" placeholder="порожньо — назва проєкту">
+          </div>
+          <div class="field">
+            <label for="authorIconInput">Іконка автора (autor.png)</label>
+            <div class="author-icon-row">
+              <img id="authorIconPreview" alt="" width="32" height="32" hidden>
+              <input type="file" id="authorIconInput" accept=".png,image/png">
+              <button class="btn" type="button" id="authorIconDelete" hidden>Прибрати</button>
+            </div>
+          </div>
         </div>
+        <p class="muted note">Бейдж «Автор» у лаунчері: ім'я та autor.png; без імені й без autor.png — назва та іконка проєкту.</p>
         <p class="muted note" id="versionNote"></p>
       </section>
 
@@ -1186,7 +1217,42 @@ function fillMeta(meta) {
   $("metaLoaderVersion").value = meta.loader_version || "";
   $("metaJava").value = meta.java_major || "";
   $("metaRam").value = meta.recommended_ram_mb || "";
+  $("metaAuthor").value = meta.author || "";
+  renderAuthorIcon(Boolean(meta.has_author_icon));
   updateVersionNote();
+}
+
+function renderAuthorIcon(has) {
+  const preview = $("authorIconPreview");
+  preview.hidden = !has;
+  if (has) preview.src = "/api/author-icon?t=" + Date.now();
+  $("authorIconDelete").hidden = !has;
+}
+
+async function uploadAuthorIcon() {
+  const file = $("authorIconInput").files[0];
+  if (!file) return;
+  const form = new FormData();
+  form.append("file", file, "autor.png");
+  try {
+    await api("POST", "/api/author-icon", form);
+    renderAuthorIcon(true);
+    log("autor.png збережено — потрапить у репозиторій під час публікації");
+  } catch (error) {
+    log("autor.png: " + error.message);
+  } finally {
+    $("authorIconInput").value = "";
+  }
+}
+
+async function deleteAuthorIcon() {
+  try {
+    await api("DELETE", "/api/author-icon");
+    renderAuthorIcon(false);
+    log("autor.png прибрано");
+  } catch (error) {
+    log("autor.png: " + error.message);
+  }
 }
 
 function numberOrNull(value) {
@@ -1202,7 +1268,8 @@ function readMeta() {
     loader_type: $("metaLoader").value,
     loader_version: $("metaLoaderVersion").value.trim(),
     java_major: numberOrNull($("metaJava").value),
-    recommended_ram_mb: numberOrNull($("metaRam").value)
+    recommended_ram_mb: numberOrNull($("metaRam").value),
+    author: $("metaAuthor").value.trim()
   };
 }
 
@@ -1358,6 +1425,8 @@ function bind() {
   });
   $("configSave").addEventListener("click", saveConfig);
   $("serverForm").addEventListener("submit", onServerAdd);
+  $("authorIconInput").addEventListener("change", uploadAuthorIcon);
+  $("authorIconDelete").addEventListener("click", deleteAuthorIcon);
   window.addEventListener("dragover", (event) => event.preventDefault());
   window.addEventListener("drop", (event) => event.preventDefault());
 }

@@ -135,6 +135,9 @@ pub struct Config {
     /// Гравець пройшов майстер першого запуску (@username + нік + палітра → проєкт або «Пропустити»).
     #[serde(default)]
     pub onboarded: bool,
+    /// Режим невидимки: друзі бачать гравця офлайн (heartbeat завжди надсилає `offline`).
+    #[serde(default)]
+    pub invisible: bool,
 }
 
 impl Default for Config {
@@ -161,6 +164,7 @@ impl Default for Config {
             curseforge_api_key: String::new(),
             theme: default_theme(),
             onboarded: false,
+            invisible: false,
         }
     }
 }
@@ -203,6 +207,12 @@ impl Config {
                 self.onboarded = true;
             }
             self.schema = CONFIG_SCHEMA;
+        }
+        // @username завжди в нижньому регістрі: старі «SteveUA» тихо стають «steveua» — сесія
+        // (id, токен, синхронізація) лишається тією самою, тож виходити з акаунта не треба.
+        self.username = normalize_username(&self.username);
+        for remembered in &mut self.remembered {
+            remembered.username = normalize_username(&remembered.username);
         }
         if validate_username(&self.username).is_err() {
             self.username.clear();
@@ -293,6 +303,7 @@ impl Config {
             ui_lang: self.ui_lang.clone(),
             theme: self.theme.clone(),
             onboarded: self.onboarded,
+            invisible: self.invisible,
             ..Config::default()
         }
     }
@@ -484,7 +495,8 @@ const RECOVERY_PREFIX: &str = "TP1";
 /// Код відновлення акаунта: `TP1-<username>-<токен>` — переносить акаунт на інший ПК
 /// або після перевстановлення ОС (сервер знає лише SHA-256 токена).
 pub fn recovery_code(username: &str, token: &str) -> Option<String> {
-    if validate_username(username).is_err() || !is_token(token) {
+    let username = normalize_username(username);
+    if validate_username(&username).is_err() || !is_token(token) {
         return None;
     }
     Some(format!("{RECOVERY_PREFIX}-{username}-{token}"))
@@ -498,12 +510,18 @@ pub fn parse_recovery_code(code: &str) -> Option<(String, String)> {
     if !prefix.eq_ignore_ascii_case(RECOVERY_PREFIX) {
         return None;
     }
-    let username = parts.next()?.trim_start_matches('@').to_string();
+    let username = normalize_username(parts.next()?);
     let token = parts.next()?.to_ascii_lowercase();
     if validate_username(&username).is_err() || !is_token(&token) {
         return None;
     }
     Some((username, token))
+}
+
+/// Канонічний вигляд `@username`: без пробілів і «@» на початку, лише нижній регістр.
+/// Застосовується до будь-якого вводу (реєстрація, вхід, пошук, заявки) і до збереженого конфігу.
+pub fn normalize_username(raw: &str) -> String {
+    raw.trim().trim_start_matches('@').to_lowercase()
 }
 
 /// `@username`: 3–20 символів — латиниця, цифри та `_` (унікальний без урахування регістру).
@@ -529,7 +547,7 @@ pub fn suggested_username(config: &Config) -> String {
     let candidate = config
         .active_profile()
         .or_else(|| config.profiles.first())
-        .map(|p| p.nickname.clone())
+        .map(|p| normalize_username(&p.nickname))
         .unwrap_or_default();
     if validate_username(&candidate).is_ok() {
         candidate
@@ -634,7 +652,7 @@ mod tests {
         // Повного майстра немає — лише вибір @username з підказкою від основного ніка.
         assert!(config.onboarded);
         assert!(config.needs_username());
-        assert_eq!(suggested_username(&config), "Alex");
+        assert_eq!(suggested_username(&config), "alex");
         assert_eq!(config.schema, CONFIG_SCHEMA);
 
         // Новий формат: ніки зберігаються як `characters`, і після повторного читання все на місці.
@@ -684,7 +702,7 @@ mod tests {
 
     fn account() -> Config {
         let mut config = parse(V040_CONFIG);
-        config.username = "SteveUA".into();
+        config.username = "steveua".into();
         config.account_id = "8a6e0804-2bd0-4672-b79d-d97027f9071a".into();
         config.account_token = "ab".repeat(32);
         config.account_synced = true;
@@ -696,7 +714,7 @@ mod tests {
         let config = account();
         let reloaded = parse(&serde_json::to_string(&config).unwrap());
         assert!(!reloaded.needs_username());
-        assert_eq!(reloaded.username, "SteveUA");
+        assert_eq!(reloaded.username, "steveua");
         assert!(reloaded.online_account().is_some());
         assert_eq!(reloaded.profiles.len(), 2);
     }
@@ -835,16 +853,47 @@ mod tests {
     fn recovery_codes_round_trip() {
         let token = "ab".repeat(32);
         let code = recovery_code("Steve_UA", &token).unwrap();
-        assert_eq!(code, format!("TP1-Steve_UA-{token}"));
-        assert_eq!(parse_recovery_code(&code), Some(("Steve_UA".into(), token.clone())));
-        // Пробіли, перенос рядка й регістр — не проблема.
+        assert_eq!(code, format!("TP1-steve_ua-{token}"));
+        assert_eq!(parse_recovery_code(&code), Some(("steve_ua".into(), token.clone())));
+        // Пробіли, перенос рядка й регістр — не проблема (старі коди з великими літерами теж).
         let messy = format!("  tp1-Steve_UA-{}\n{}  ", &token[..32].to_uppercase(), &token[32..]);
-        assert_eq!(parse_recovery_code(&messy), Some(("Steve_UA".into(), token.clone())));
+        assert_eq!(parse_recovery_code(&messy), Some(("steve_ua".into(), token.clone())));
         for bad in ["", "TP1", "TP1-Steve_UA", "TP2-Steve_UA-x", "TP1-bad name-abc", "TP1-ab-cdef"] {
             assert!(parse_recovery_code(bad).is_none(), "{bad}");
         }
         assert!(recovery_code("Steve_UA", "short").is_none());
         assert!(recovery_code("", &token).is_none());
+    }
+
+    #[test]
+    fn uppercase_usernames_are_lowercased_without_signing_out() {
+        // Конфіг v0.4.1/v0.4.2 з «SteveUA»: сесія та токен лишаються, змінюється лише регістр.
+        let token = "ab".repeat(32);
+        let text = format!(
+            r#"{{"schema":2,"onboarded":true,"characters":[{{"id":"p1","nickname":"Steve"}}],
+                "username":"  SteveUA ","account_id":"8a6e0804-2bd0-4672-b79d-d97027f9071a",
+                "account_token":"{token}","account_synced":true,
+                "remembered":[{{"username":"Old_Acc","account_token":"{token}"}}]}}"#
+        );
+        let config = parse(&text);
+        assert_eq!(config.username, "steveua");
+        assert!(config.account_synced);
+        assert_eq!(config.account_token, token);
+        assert!(config.online_account().is_some());
+        assert!(!config.needs_username());
+        assert_eq!(config.remembered[0].username, "old_acc");
+        assert!(serde_json::to_string(&config).unwrap().contains("\"username\":\"steveua\""));
+        assert_eq!(normalize_username(" @MiXeD_1 "), "mixed_1");
+    }
+
+    #[test]
+    fn invisible_mode_round_trips_and_survives_reset() {
+        let mut config = account();
+        assert!(!config.invisible);
+        config.invisible = true;
+        let reloaded = parse(&serde_json::to_string(&config).unwrap());
+        assert!(reloaded.invisible);
+        assert!(reloaded.reset_technical().invisible);
     }
 
     #[test]
@@ -857,7 +906,7 @@ mod tests {
         assert_eq!(reset.active_profile, "p17a2c");
         assert!(reset.project.is_some());
         assert_eq!(reset.theme, "ruby");
-        assert_eq!(reset.username, "SteveUA");
+        assert_eq!(reset.username, "steveua");
         assert!(reset.online_account().is_some());
         assert_eq!(reset.ram_mb, 4096);
         assert!(reset.data_dir.is_empty());

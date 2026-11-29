@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::changelog::{self, Changelog};
 use crate::constants::ENABLE_CURSEFORGE;
@@ -21,10 +21,12 @@ use crate::loaders::LoaderKind;
 use crate::manifest::{self, Manifest};
 use crate::mirrors::{self, MirrorsInfo};
 use crate::modpack::{self, ModpackReport};
+use crate::modrinth;
 use crate::mods::{self, Api, ContentKind, Source, Target};
+use crate::network;
 use crate::pack_debugger::{self, DebugReport};
 use crate::paths::{Paths, DATA_CHILDREN};
-use crate::project::{self, InstanceEntry, ProjectIndex};
+use crate::project::{self, AuthorBadge, InstanceEntry, ProjectIndex};
 use crate::server_status::{ping as ping_server, ServerStatus};
 use crate::state::AppState;
 use crate::sync::{self, SyncReport};
@@ -253,6 +255,11 @@ pub struct InstanceView {
     pub shared_from: String,
     /// Іконка власної збірки (data:image/png;base64,…); порожньо — показується значок завантажувача.
     pub icon: String,
+    /// Бейдж «Автор»: для збірки проєкту — з manifest.json / autor.png / проєкту;
+    /// для власної (`kind: custom`) інтерфейс показує @username гравця.
+    pub author: AuthorBadge,
+    /// Власна збірка: гравець приховав свій @username («Автор невідомий»).
+    pub hide_author: bool,
 }
 
 #[derive(Serialize)]
@@ -346,6 +353,14 @@ async fn build_view(
             None,
         ),
     };
+    let asset_base = project::instance_asset_base(entry);
+    let project_name = if binding.name.trim().is_empty() { &binding.code } else { &binding.name };
+    let author = project::project_author(
+        remote.as_ref().map(|m| m.author.as_str()).unwrap_or(""),
+        &asset_base,
+        project_name,
+        &project::project_icon_url(&binding.index_url),
+    );
     let size_bytes = entry.size_mb.map(|mb| mb * 1024 * 1024).or(manifest_size);
     let update_available =
         installed && !remote_version.is_empty() && remote_version != state.pack_version;
@@ -356,7 +371,7 @@ async fn build_view(
         description: entry.description.clone(),
         server: entry.server.clone(),
         image: entry.image.clone(),
-        asset_base: project::instance_asset_base(entry),
+        asset_base,
         backgrounds: entry.backgrounds.clone(),
         minecraft_version: if entry.minecraft_version.is_empty() {
             mc
@@ -382,6 +397,8 @@ async fn build_view(
         published: false,
         shared_from: String::new(),
         icon: String::new(),
+        author,
+        hide_author: false,
     }
 }
 
@@ -412,6 +429,11 @@ pub(crate) async fn custom_view(paths: &Paths, id: &str, spec: &CustomSpec) -> I
         published: !spec.shared_id.is_empty(),
         shared_from: spec.shared_from.clone(),
         icon: custom::icon_data_url(paths, id).await,
+        author: AuthorBadge {
+            kind: "custom",
+            ..AuthorBadge::default()
+        },
+        hide_author: spec.hide_author,
     }
 }
 
@@ -1478,6 +1500,8 @@ pub async fn play(
     }
 
     let binding = require_project(&config)?;
+    // Збірки проєкту мають бути завжди актуальними: офлайн їх не запускаємо й не встановлюємо.
+    network::ensure_online(&app).await?;
     let mut st = instance::load_state(&paths, &instance_id).await;
     let first_install = !st.installed;
     let resolved = fetch_manifest_for(&app, &state, &paths, &binding, &instance_id).await?;
@@ -1490,41 +1514,19 @@ pub async fn play(
     instance::save_state(&paths, &instance_id, &st).await?;
 
     let installed_copy = instance::manifest_cache(&paths, &instance_id);
-    let (manifest, offline) = match resolved.fresh {
-        Some(fresh) => {
-            sync::sync_instance(&app, &state.client, &paths, &instance_id, &fresh, false, false)
-                .await?;
-            manifest::save_cache(&installed_copy, &fresh).await?;
-            (fresh, false)
+    // Без свіжого manifest.json збірку проєкту не запускаємо: локальний кеш міг застаріти.
+    let Some(manifest) = resolved.fresh else {
+        if state.network.online() == Some(false) {
+            return fail(network::offline_project_text());
         }
-        None => {
-            // Усі дзеркала недоступні, але збірку вже встановлено — граємо з локального кешу.
-            let cached = if st.installed {
-                manifest::load_cached(&installed_copy).await
-            } else {
-                None
-            };
-            match cached {
-                Some(cached) => {
-                    step(&app, "files");
-                    status(
-                        &app,
-                        tr(
-                            "Офлайн-режим: джерела недоступні — запуск встановленої збірки з локального кешу",
-                            "Offline mode: sources are unreachable — starting the installed modpack from the local cache",
-                        ),
-                    );
-                    (cached, true)
-                }
-                None => {
-                    return fail(tr(
-                        "Для встановлення збірки потрібен інтернет: усі джерела й дзеркала недоступні. Перевір підключення або імпортуй збірку з .zip архіву.",
-                        "Installing a modpack requires internet: all sources and mirrors are unreachable. Check your connection or import the modpack from a .zip archive.",
-                    ))
-                }
-            }
-        }
+        return fail(tr(
+            "Джерела проєкту зараз недоступні (усі дзеркала). Збірка проєкту запускається лише з актуальними файлами — спробуй трохи пізніше.",
+            "The project's sources are unreachable right now (all mirrors). A project modpack only starts with up-to-date files — try again a bit later.",
+        ));
     };
+    sync::sync_instance(&app, &state.client, &paths, &instance_id, &manifest, false, false).await?;
+    manifest::save_cache(&installed_copy, &manifest).await?;
+    let offline = false;
 
     // Pre-launch дебагер: звіряє mods/ з manifest.json проєкту (лише для збірок проєкту).
     let debug =
@@ -1762,6 +1764,8 @@ pub async fn import_local_pack(
             }
             if !is_custom {
                 require_project(&config)?;
+                // Нова збірка проєкту з архіву — теж лише онлайн (вона має бути актуальною).
+                network::ensure_online(&app).await?;
             }
             (id, !is_custom)
         }
@@ -1896,12 +1900,19 @@ pub async fn list_installed(app: AppHandle) -> Result<Vec<DiskInstance>> {
     Ok(instance::list_on_disk(&paths).await)
 }
 
+/// Видалення збірки.
+///
+/// Власна збірка: `forget: false` — «Видалити» (файли з диска, а збірка лишається в списку
+/// з описом та іконкою; `keep_personal` зберігає світи й скріншоти); `forget: true` —
+/// «Видалити й забути» (усе з диска + зі списку та спільна копія для друзів).
+/// Без `forget` — як раніше: `keep_personal` ⇒ лишити в списку, інакше забути.
 #[tauri::command]
 pub async fn delete_instance(
     app: AppHandle,
     state: State<'_, AppState>,
     instance_id: String,
     keep_personal: Option<bool>,
+    forget: Option<bool>,
 ) -> Result<()> {
     check_id(&instance_id)?;
     let _guard = state.busy.try_lock().map_err(|_| busy_error())?;
@@ -1909,27 +1920,288 @@ pub async fn delete_instance(
         return Err(running_error());
     }
     let (config, paths) = load_ctx(&app).await?;
-    // Спільна копія видаленої збірки друзям більше не потрібна (без мережі — залишиться в хмарі).
-    // До mods_lock: публікація бере share_lock → mods_lock, тож тут порядок той самий.
-    let published = custom::load(&paths, &instance_id)
-        .await
-        .is_some_and(|spec| !spec.shared_id.is_empty());
-    if published && !keep_personal.unwrap_or(false) {
-        let _ = share::unpublish(&state, &config, &paths, &instance_id).await;
+    let keep = keep_personal.unwrap_or(false);
+    let spec = custom::load(&paths, &instance_id).await;
+    if let Some(spec) = spec {
+        let forget = forget.unwrap_or(!keep);
+        if forget {
+            return forget_custom(&state, &config, &paths, &instance_id, &spec).await;
+        }
+        let _mods = state.mods_lock.lock().await;
+        return delete_custom_files(&paths, &instance_id, &spec, keep).await;
     }
     // Встановлення мода в цю ж збірку, що вже йде, має завершитися до видалення папки.
     let _mods = state.mods_lock.lock().await;
-    if keep_personal.unwrap_or(false) {
-        // Опис власної збірки зберігаємо, щоб світи не «осиротіли» і збірку можна було відновити.
-        let spec = custom::load(&paths, &instance_id).await;
-        instance::delete_keeping_personal(&paths, &instance_id).await?;
-        if let Some(spec) = spec {
-            custom::save(&paths, &instance_id, &spec).await?;
-        }
-        Ok(())
+    if keep {
+        instance::delete_keeping_personal(&paths, &instance_id).await
     } else {
         instance::delete(&paths, &instance_id).await
     }
+}
+
+/// «Видалити» власну збірку: файли зникають з диска, а збірка лишається в списку
+/// (custom.json та іконка повертаються на місце), тож її можна встановити знову.
+/// Спільна копія для друзів не чіпається.
+async fn delete_custom_files(paths: &Paths, id: &str, spec: &CustomSpec, keep_personal: bool) -> Result<()> {
+    let icon = tokio::fs::read(custom::icon_file(paths, id)).await.ok();
+    if keep_personal {
+        instance::delete_keeping_personal(paths, id).await?;
+    } else {
+        instance::delete(paths, id).await?;
+    }
+    custom::save(paths, id, spec).await?;
+    if let Some(bytes) = icon.filter(|bytes| custom::check_icon(bytes).is_ok()) {
+        custom::save_icon(paths, id, Some(&bytes)).await?;
+    }
+    Ok(())
+}
+
+/// «Забути» / «Видалити й забути»: збірка зникає зі списку разом з усією папкою,
+/// а її спільна копія — з хмари (без мережі копія лишиться, але друзі її не відкриють
+/// після наступної публікації інших збірок). Вибрана збірка переходить на іншу сама.
+async fn forget_custom(state: &AppState, config: &Config, paths: &Paths, id: &str, spec: &CustomSpec) -> Result<()> {
+    // До mods_lock: публікація бере share_lock → mods_lock, тож тут порядок той самий.
+    if !spec.shared_id.is_empty() {
+        let _ = share::unpublish(state, config, paths, id).await;
+    }
+    let _mods = state.mods_lock.lock().await;
+    instance::delete(paths, id).await
+}
+
+/// «Забути» власну збірку, яку ще не завантажено (гра й завантажувач не встановлювались):
+/// вона зникає зі списку. Завантажену треба спершу «Видалити» або «Видалити й забути».
+#[tauri::command]
+pub async fn forget_instance(app: AppHandle, state: State<'_, AppState>, instance_id: String) -> Result<()> {
+    check_id(&instance_id)?;
+    let _guard = state.busy.try_lock().map_err(|_| busy_error())?;
+    if state.running_game().as_deref() == Some(instance_id.as_str()) {
+        return Err(running_error());
+    }
+    let (config, paths) = load_ctx(&app).await?;
+    let spec = custom::load(&paths, &instance_id).await.ctx(tr(
+        "«Забути» доступне лише для власних збірок",
+        "\"Forget\" is only available for custom modpacks",
+    ))?;
+    let st = instance::load_state(&paths, &instance_id).await;
+    if st.installed && paths.instance_dir(&instance_id).is_dir() {
+        return fail(tr(
+            "Збірку вже завантажено — скористайся «Видалити» або «Видалити й забути»",
+            "This modpack is already downloaded — use \"Delete\" or \"Delete and forget\"",
+        ));
+    }
+    forget_custom(&state, &config, &paths, &instance_id, &spec).await
+}
+
+// ───────────────────────────── експорт у .zip ─────────────────────────────
+
+/// Що потрапляє в архів експорту — той самий набір, який приймає імпорт (`import_pack`):
+/// manifest.json + mods/, config/, resourcepacks/, shaderpacks/, servers.dat і, за бажанням, saves/.
+const EXPORT_DIRS: [&str; 4] = ["mods", "config", "resourcepacks", "shaderpacks"];
+const EXPORT_MAX_DEPTH: usize = 16;
+
+#[derive(Serialize)]
+pub struct ExportReport {
+    pub path: String,
+    pub files: usize,
+    pub size_bytes: u64,
+    pub worlds: bool,
+}
+
+/// Назва файлу за замовчуванням: назва збірки без символів, заборонених у Windows.
+pub(crate) fn export_file_name(name: &str) -> String {
+    let clean: String = name
+        .chars()
+        .map(|c| if c.is_control() || r#"<>:"/\|?*"#.contains(c) { '_' } else { c })
+        .collect();
+    let clean = clean.trim().trim_matches('.').trim();
+    let clean = if clean.is_empty() { "modpack" } else { clean };
+    format!("{clean}.zip")
+}
+
+fn export_walk(base: &Path, dir: &Path, depth: usize, out: &mut Vec<(String, PathBuf)>) {
+    if depth > EXPORT_MAX_DEPTH {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        if kind.is_symlink() {
+            continue;
+        }
+        let path = entry.path();
+        if kind.is_dir() {
+            export_walk(base, &path, depth + 1, out);
+            continue;
+        }
+        let name = entry.file_name().to_string_lossy().to_string();
+        if !kind.is_file() || name.ends_with(".part") || name.ends_with(".tmp") {
+            continue;
+        }
+        let Ok(relative) = path.strip_prefix(base) else {
+            continue;
+        };
+        let relative = relative.to_string_lossy().replace('\\', "/");
+        // Ті самі правила, що й під час імпорту: лише дозволені папки, без службових файлів світу.
+        if manifest::safe_relative(&relative).is_err() || manifest::is_world_junk(&relative) {
+            continue;
+        }
+        out.push((relative, path));
+    }
+}
+
+/// Пише архів через `<файл>.part` і перейменовує лише після успіху. Повертає кількість файлів.
+pub(crate) fn write_export(dir: &Path, target: &Path, manifest_json: &[u8], worlds: bool) -> Result<usize> {
+    use std::io::Write;
+    use zip::write::SimpleFileOptions;
+    use zip::CompressionMethod;
+
+    let mut files: Vec<(String, PathBuf)> = Vec::new();
+    for name in EXPORT_DIRS.iter().copied().chain(worlds.then_some("saves")) {
+        export_walk(dir, &dir.join(name), 1, &mut files);
+    }
+    let servers = dir.join("servers.dat");
+    if servers.is_file() {
+        files.push(("servers.dat".to_string(), servers));
+    }
+    files.sort_by(|a, b| a.0.cmp(&b.0));
+
+    let mut temp = target.as_os_str().to_os_string();
+    temp.push(".part");
+    let temp = PathBuf::from(temp);
+    let written = (|| -> Result<()> {
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&temp)?);
+        let deflate = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+        // .jar/.zip уже стиснуті — повторне стиснення лише витрачає час.
+        let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+        zip.start_file("manifest.json", deflate)?;
+        zip.write_all(manifest_json)?;
+        for (relative, path) in &files {
+            let lower = relative.to_ascii_lowercase();
+            let size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+            let options = if lower.ends_with(".jar") || lower.ends_with(".zip") { stored } else { deflate };
+            let mut source = std::fs::File::open(path)?;
+            zip.start_file(relative.as_str(), options.large_file(size >= u32::MAX as u64))?;
+            std::io::copy(&mut source, &mut zip)?;
+        }
+        zip.finish()?.sync_all()?;
+        Ok(())
+    })();
+    if let Err(error) = written {
+        let _ = std::fs::remove_file(&temp);
+        return Err(error);
+    }
+    std::fs::rename(&temp, target)?;
+    Ok(files.len())
+}
+
+/// «Експортувати в .zip»: власна збірка → архів, який можна імпортувати на іншому ПК
+/// («Створити збірку → Використати готовий .zip»). Місце вибирає гравець у діалозі Windows.
+/// `Ok(None)` — діалог закрито.
+#[tauri::command]
+pub async fn export_custom_instance(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    window: WebviewWindow,
+    instance_id: String,
+    include_worlds: Option<bool>,
+) -> Result<Option<ExportReport>> {
+    check_id(&instance_id)?;
+    let (_, paths) = load_ctx(&app).await?;
+    let spec = custom::load(&paths, &instance_id).await.ctx(tr(
+        "Експортувати в .zip можна лише власні збірки",
+        "Only custom modpacks can be exported to .zip",
+    ))?;
+    // Світи й моди не мають змінюватися просто під час пакування.
+    ensure_not_running(&state, &instance_id)?;
+    let dir = paths.instance_dir(&instance_id);
+    if !dir.is_dir() {
+        return fail(tr(
+            "Збірку ще не завантажено — експортувати поки нічого",
+            "The modpack isn't downloaded yet — there's nothing to export",
+        ));
+    }
+    let picked = system::pick_save_file(
+        window_handle(&window),
+        tr("Куди зберегти архів збірки", "Where to save the modpack archive"),
+        FileFilter {
+            label: tr("Архів збірки", "Modpack archive").to_string(),
+            extensions: &["zip"],
+        },
+        &export_file_name(&spec.name),
+    )
+    .await?;
+    let Some(picked) = picked else {
+        return Ok(None);
+    };
+
+    // Перевірка шляху: абсолютний, з розширенням .zip, у наявній папці й не всередині самої збірки.
+    let mut target = PathBuf::from(picked.trim());
+    let is_zip = target
+        .extension()
+        .is_some_and(|ext| ext.to_string_lossy().eq_ignore_ascii_case("zip"));
+    if !is_zip {
+        let mut name = target.into_os_string();
+        name.push(".zip");
+        target = PathBuf::from(name);
+    }
+    let parent = target.parent().map(Path::to_path_buf).unwrap_or_default();
+    if !target.is_absolute() || !parent.is_dir() || target.is_dir() {
+        return fail(tr(
+            "Обери папку, що існує, і назву файлу .zip",
+            "Choose an existing folder and a .zip file name",
+        ));
+    }
+    let inside = match (std::fs::canonicalize(&parent), std::fs::canonicalize(&dir)) {
+        (Ok(parent), Ok(dir)) => parent.starts_with(dir),
+        _ => false,
+    };
+    if inside {
+        return fail(tr(
+            "Не зберігай архів усередині папки самої збірки — обери іншу папку",
+            "Don't save the archive inside the modpack's own folder — choose another folder",
+        ));
+    }
+
+    let _guard = state.busy.try_lock().map_err(|_| busy_error())?;
+    ensure_not_running(&state, &instance_id)?;
+    let _mods = state.mods_lock.lock().await;
+    let worlds = include_worlds.unwrap_or(false);
+    status(&app, &t!("Пакування «{}» у .zip…", "Packing \"{}\" into a .zip…", spec.name));
+    let manifest_json = serde_json::to_vec_pretty(&spec.to_manifest())?;
+    let files = {
+        let (dir, target) = (dir.clone(), target.clone());
+        tokio::task::spawn_blocking(move || write_export(&dir, &target, &manifest_json, worlds)).await??
+    };
+    let size_bytes = tokio::fs::metadata(&target).await?.len();
+    status(
+        &app,
+        &t!("Збірку «{}» експортовано: файлів — {}", "Modpack \"{}\" exported: {} files", spec.name, files),
+    );
+    Ok(Some(ExportReport {
+        path: target.to_string_lossy().to_string(),
+        files,
+        size_bytes,
+        worlds,
+    }))
+}
+
+// ───────────────────────────── «Про мод» (Modrinth) ─────────────────────────────
+
+/// Детальна інформація про проєкт Modrinth для вікна, що відкривається кліком по картці мода.
+#[tauri::command]
+pub async fn mod_details(state: State<'_, AppState>, project_id: String) -> Result<modrinth::ProjectDetails> {
+    mods::check_api_id(&project_id)?;
+    modrinth::project_details(&state.client, &project_id).await
+}
+
+/// «Відкрити на Modrinth»: адреса складається з перевірених частин (див. `system::open_modrinth`).
+#[tauri::command]
+pub async fn open_modrinth(kind: String, slug: String) -> Result<()> {
+    system::open_modrinth(&kind, &slug)
 }
 
 // ───────────────────────────── власні збірки ─────────────────────────────
@@ -2470,6 +2742,19 @@ pub async fn set_custom_icon(app: AppHandle, instance_id: String, bytes: Option<
     Ok(custom_view(&paths, &instance_id, &spec).await)
 }
 
+/// Бейдж «Автор» власної збірки: показувати @username гравця чи «Автор невідомий».
+#[tauri::command]
+pub async fn set_custom_author_hidden(app: AppHandle, instance_id: String, hidden: bool) -> Result<InstanceView> {
+    check_id(&instance_id)?;
+    let (_, paths) = load_ctx(&app).await?;
+    let Some(mut spec) = custom::load(&paths, &instance_id).await else {
+        return fail(tr("Це не власна збірка", "This is not a custom modpack"));
+    };
+    spec.hide_author = hidden;
+    custom::save(&paths, &instance_id, &spec).await?;
+    Ok(custom_view(&paths, &instance_id, &spec).await)
+}
+
 /// Скільки місця звільнить видалення і скільки займають світи/скріншоти.
 #[tauri::command]
 pub async fn instance_disk_usage(app: AppHandle, instance_id: String) -> Result<DiskUsage> {
@@ -2575,4 +2860,88 @@ pub async fn crash_report(app: AppHandle, instance_id: String) -> Result<String>
     .await?;
     out.push_str(&report_text);
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn export_file_names_are_safe_for_windows() {
+        assert_eq!(export_file_name("Fabric 1.21.1"), "Fabric 1.21.1.zip");
+        assert_eq!(export_file_name("a/b:c*?"), "a_b_c__.zip");
+        assert_eq!(export_file_name("  ..  "), "modpack.zip");
+        assert_eq!(export_file_name(""), "modpack.zip");
+    }
+
+    #[test]
+    fn exported_zip_round_trips_through_the_importer() {
+        let base = std::env::temp_dir().join(format!("terrapolis-export-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let dir = base.join("instance");
+        let make = |rel: &str, bytes: &[u8]| {
+            let path = dir.join(rel);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, bytes).unwrap();
+        };
+        make("mods/sodium.jar", b"jar");
+        make("mods/off.jar.disabled", b"jar");
+        make("config/sodium.json", b"{}");
+        make("resourcepacks/pack.zip", b"zip");
+        make("servers.dat", b"dat");
+        make("saves/World/level.dat", b"level");
+        make("saves/World/session.lock", b"lock");
+        make("options.txt", b"personal");
+        make("screenshots/a.png", b"png");
+        make(".launcher/custom.json", b"{}");
+        make("mods/half.jar.part", b"part");
+
+        let spec = CustomSpec {
+            name: "My Pack".into(),
+            minecraft_version: "1.21.1".into(),
+            loader: "fabric".into(),
+            loader_version: "0.16.10".into(),
+            ..CustomSpec::default()
+        };
+        let manifest_json = serde_json::to_vec_pretty(&spec.to_manifest()).unwrap();
+        let names = |zip_path: &Path| {
+            let archive = zip::ZipArchive::new(std::fs::File::open(zip_path).unwrap()).unwrap();
+            let mut names: Vec<String> = archive.file_names().map(str::to_string).collect();
+            names.sort();
+            names
+        };
+
+        // Без світів: лише контент збірки, без особистих і службових файлів.
+        let target = base.join("out.zip");
+        let files = write_export(&dir, &target, &manifest_json, false).unwrap();
+        assert_eq!(files, 5);
+        assert_eq!(
+            names(&target),
+            [
+                "config/sodium.json",
+                "manifest.json",
+                "mods/off.jar.disabled",
+                "mods/sodium.jar",
+                "resourcepacks/pack.zip",
+                "servers.dat"
+            ]
+        );
+        assert!(!base.join("out.zip.part").exists());
+
+        // Зі світами: saves/ без session.lock.
+        let with_worlds = base.join("worlds.zip");
+        assert_eq!(write_export(&dir, &with_worlds, &manifest_json, true).unwrap(), 6);
+        assert!(names(&with_worlds).contains(&"saves/World/level.dat".to_string()));
+        assert!(!names(&with_worlds).iter().any(|n| n.ends_with("session.lock")));
+
+        // Імпорт бачить manifest.json у корені та ту саму версію гри й завантажувач.
+        let inspected = import_pack::inspect(&target, "").unwrap();
+        assert_eq!(inspected.prefix, "");
+        let manifest = inspected.manifest.unwrap();
+        assert_eq!(manifest.name, "My Pack");
+        assert_eq!(manifest.minecraft_version, "1.21.1");
+        assert_eq!(manifest.loader.kind, "fabric");
+        assert_eq!(manifest.loader.version, "0.16.10");
+        let _ = std::fs::remove_dir_all(&base);
+    }
 }

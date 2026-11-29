@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use reqwest::Client;
 use serde::de::DeserializeOwned;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::error::{fail, Context, Result};
@@ -114,6 +114,112 @@ pub async fn search(
                 game_versions: hit.versions.into_iter().rev().take(3).collect(),
             })
             .collect(),
+    })
+}
+
+/// Повна картка проєкту (`GET /v2/project/{id}`) для вікна «Про мод».
+#[derive(Deserialize)]
+struct ProjectFull {
+    id: String,
+    #[serde(default)]
+    slug: String,
+    title: String,
+    #[serde(default)]
+    description: String,
+    #[serde(default)]
+    body: String,
+    #[serde(default)]
+    project_type: String,
+    #[serde(default)]
+    icon_url: Option<String>,
+    #[serde(default)]
+    downloads: u64,
+    #[serde(default)]
+    followers: u64,
+    #[serde(default)]
+    categories: Vec<String>,
+    #[serde(default)]
+    additional_categories: Vec<String>,
+    #[serde(default)]
+    game_versions: Vec<String>,
+    #[serde(default)]
+    loaders: Vec<String>,
+    #[serde(default)]
+    client_side: String,
+    #[serde(default)]
+    server_side: String,
+    #[serde(default)]
+    updated: String,
+    #[serde(default)]
+    published: String,
+    #[serde(default)]
+    license: Option<License>,
+}
+
+#[derive(Deserialize)]
+struct License {
+    #[serde(default)]
+    id: String,
+    #[serde(default)]
+    name: String,
+}
+
+/// Що показує вікно «Про мод». Автора повертає лише пошук Modrinth — інтерфейс бере його з картки.
+#[derive(Serialize)]
+pub struct ProjectDetails {
+    pub id: String,
+    pub slug: String,
+    pub title: String,
+    pub description: String,
+    /// Опис сторінки проєкту (Markdown), обрізаний до розумного розміру.
+    pub body: String,
+    pub project_type: String,
+    pub icon_url: Option<String>,
+    pub downloads: u64,
+    pub followers: u64,
+    pub categories: Vec<String>,
+    /// Від найновішої версії Minecraft.
+    pub game_versions: Vec<String>,
+    pub loaders: Vec<String>,
+    pub client_side: String,
+    pub server_side: String,
+    pub updated: String,
+    pub published: String,
+    pub license: String,
+}
+
+const MAX_BODY_CHARS: usize = 12_000;
+
+pub async fn project_details(client: &Client, project: &str) -> Result<ProjectDetails> {
+    let info: ProjectFull = get(client, &format!("/project/{project}"), &[]).await?;
+    let mut categories = info.categories;
+    for extra in info.additional_categories {
+        if !categories.contains(&extra) {
+            categories.push(extra);
+        }
+    }
+    let license = info
+        .license
+        .map(|l| if l.name.trim().is_empty() { l.id } else { l.name })
+        .unwrap_or_default();
+    Ok(ProjectDetails {
+        id: info.id,
+        slug: info.slug,
+        title: info.title,
+        description: info.description,
+        body: info.body.chars().take(MAX_BODY_CHARS).collect(),
+        project_type: info.project_type,
+        icon_url: info.icon_url.filter(|url| url.starts_with("https://")),
+        downloads: info.downloads,
+        followers: info.followers,
+        categories,
+        game_versions: info.game_versions.into_iter().rev().collect(),
+        loaders: info.loaders,
+        client_side: info.client_side,
+        server_side: info.server_side,
+        updated: info.updated,
+        published: info.published,
+        license,
     })
 }
 

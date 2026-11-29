@@ -23,6 +23,7 @@ mod mirrors;
 mod modpack;
 mod modrinth;
 mod mods;
+mod network;
 mod pack_debugger;
 mod paths;
 mod project;
@@ -53,15 +54,20 @@ fn main() {
             }
             // Акаунт і Rich Presence: heartbeat у фоні (без інтернету — тихо чекає мережу).
             social::start(app.handle().clone());
+            // Індикатор «Онлайн / Офлайн»: офлайн збірки проєкту не запускаються.
+            network::start(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_init_info,
             social::account_info,
             social::account_recovery_code,
+            social::regenerate_recovery_code,
             social::onboarding_account,
             social::claim_username,
             social::logout_account,
+            social::set_invisible,
+            network::network_status,
             social::social_snapshot,
             social::search_users,
             social::send_friend_request,
@@ -105,6 +111,10 @@ fn main() {
             commands::open_instance_folder,
             commands::list_installed,
             commands::delete_instance,
+            commands::forget_instance,
+            commands::export_custom_instance,
+            commands::mod_details,
+            commands::open_modrinth,
             commands::instance_disk_usage,
             commands::delete_all_instances,
             commands::crash_report,
@@ -113,6 +123,7 @@ fn main() {
             commands::create_custom_instance,
             commands::pick_pack_icon,
             commands::set_custom_icon,
+            commands::set_custom_author_hidden,
             commands::mod_sources,
             commands::mod_categories,
             commands::search_mods,

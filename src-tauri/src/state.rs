@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use reqwest::Client;
 
+use crate::network::NetworkState;
 use crate::social::SocialState;
 use crate::updater::ReleaseInfo;
 use crate::util::http_client;
@@ -27,6 +28,8 @@ pub struct AppState {
     pub shutting_down: AtomicBool,
     /// Акаунт, друзі та Rich Presence (heartbeat у фоні).
     pub social: SocialState,
+    /// Онлайн / офлайн (фонова перевірка мережі, див. `network.rs`).
+    pub network: NetworkState,
 }
 
 impl AppState {
@@ -41,6 +44,7 @@ impl AppState {
             update: Mutex::new(None),
             shutting_down: AtomicBool::new(false),
             social: SocialState::new(),
+            network: NetworkState::new(),
         }
     }
 

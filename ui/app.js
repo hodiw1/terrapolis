@@ -715,7 +715,79 @@ const DICT = {
     "account.closeGame": "Спершу закрий гру — під час гри вийти з акаунта не можна",
     "friends.badProject": "Код проєкту друга некоректний — підключення скасовано",
     "friends.trustTitle": "Завантажити «{name}» від @{user}?",
-    "friends.trustText": "Лаунчер створить нову окрему збірку: моди з Modrinth і CurseForge завантажаться з їхніх серверів, а налаштування й файли, додані вручну, — з архіву @{user}. Такі файли ніхто не перевіряє, тож завантажуй збірки лише від друзів, яким довіряєш. Твої світи та інші збірки не зміняться."
+    "friends.trustText": "Лаунчер створить нову окрему збірку: моди з Modrinth і CurseForge завантажаться з їхніх серверів, а налаштування й файли, додані вручну, — з архіву @{user}. Такі файли ніхто не перевіряє, тож завантажуй збірки лише від друзів, яким довіряєш. Твої світи та інші збірки не зміняться.",
+    "net.online": "Онлайн",
+    "net.offline": "Офлайн",
+    "net.checking": "Мережа…",
+    "net.tipOnline": "Лаунчер у мережі: доступні збірки проєкту, каталог модів і друзі",
+    "net.tipOffline": "Немає інтернету: збірки проєкту недоступні (вони мають бути завжди актуальними). Власні збірки працюють як завжди.",
+    "net.wentOffline": "Немає інтернету — збірки проєкту недоступні, власні збірки працюють",
+    "net.backOnline": "Інтернет повернувся — збірки проєкту знову доступні",
+    "play.needNet": "Потрібен інтернет",
+    "play.subOfflineProject": "Офлайн-режим: збірки проєкту запускаються лише онлайн",
+    "menu.forget": "Забути збірку…",
+    "menu.export": "Експортувати в .zip…",
+    "home.forget": "Забути",
+    "home.forgetTitle": "Прибрати збірку зі списку (її ще не завантажено)",
+    "delete.forgetTitle": "Забути збірку «{name}»?",
+    "delete.forgetLead": "Збірку ще не завантажено — вона просто зникне зі списку збірок.",
+    "delete.forgetFiles": "У її папці вже є файли ({size}) — їх теж буде видалено з диска.",
+    "delete.forgetShared": "Копію для друзів теж буде прибрано з хмари.",
+    "delete.forgetGo": "Забути",
+    "delete.forgotten": "Збірку «{name}» забуто",
+    "delete.customLead": "«Видалити» прибирає файли з диска, а збірка лишається в списку — її можна встановити знову. «Видалити й забути» прибирає ще й саму збірку зі списку (разом із копією для друзів).",
+    "delete.andForget": "Видалити й забути",
+    "delete.doneFiles": "Файли «{name}» видалено — збірка лишилася в списку",
+    "delete.doneForgot": "Збірку «{name}» видалено й забуто",
+    "delete.forgetAllTitle": "Видалити й забути «{name}» разом зі світами?",
+    "delete.forgetAllText": "Буде видалено <b>усю</b> папку збірки, зокрема світи ({worlds}) і скріншоти ({shots}). Скасувати це не можна.",
+    "export.title": "Експортувати «{name}» у .zip",
+    "export.lead": "В архів потраплять manifest.json, моди, конфіги, ресурс-паки, шейдери та servers.dat. Його можна імпортувати на іншому ПК: «Створити збірку → Використати готовий .zip».",
+    "export.worlds": "Додати мої світи (saves/)",
+    "export.worldsHint": "Світів: {n} · {size}. Скріншоти й налаштування керування не експортуються.",
+    "export.go": "Обрати місце…",
+    "export.running": "Пакування збірки у .zip…",
+    "export.done": "Збірку «{name}» експортовано",
+    "export.doneText": "Файлів: {files} · {size}",
+    "export.path": "Збережено сюди:",
+    "export.copy": "Скопіювати шлях",
+    "create.zipTitle": "Маєш готовий архів збірки?",
+    "create.zipText": "Використай наявний .zip (наприклад, експортований з Terrapolis) замість створення з нуля",
+    "create.zipGo": "Обрати .zip…",
+    "md.loading": "Завантаження інформації з Modrinth…",
+    "md.downloads": "Завантаження",
+    "md.followers": "Підписники",
+    "md.updated": "Оновлено",
+    "md.license": "Ліцензія",
+    "md.categories": "Категорії",
+    "md.versions": "Версії Minecraft",
+    "md.loaders": "Завантажувачі",
+    "md.side": "Клієнт · Сервер",
+    "md.about": "Опис",
+    "md.open": "Відкрити на Modrinth",
+    "md.more": "ще {n}",
+    "md.onlyModrinth": "Детальна інформація доступна для проєктів Modrinth.",
+    "md.required": "потрібен",
+    "md.optional": "необов'язковий",
+    "md.unsupported": "не потрібен",
+    "md.hint": "Натисни, щоб побачити деталі",
+    "inv.title": "Режим невидимки",
+    "inv.hint": "Друзі бачитимуть тебе офлайн — без гри, збірки й часу. Налаштування зберігається на цьому ПК.",
+    "inv.on": "Режим невидимки увімкнено — для друзів ти офлайн",
+    "inv.off": "Режим невидимки вимкнено — друзі знову бачать твій статус",
+    "inv.state": "Невидимка: для друзів ти офлайн",
+    "theme.previewLabel": "Прев'ю кольорової палітри",
+    "author.title": "Автор збірки",
+    "author.unknown": "Автор невідомий",
+    "menu.hideAuthor": "Приховати мене як автора",
+    "menu.showAuthor": "Показувати мене як автора",
+    "author.hidden": "У «{name}» тепер «Автор невідомий»",
+    "author.shown": "«{name}» показує тебе як автора",
+    "account.recoveryNew": "Згенерувати новий",
+    "account.recoveryNewTitle": "Згенерувати новий код відновлення?",
+    "account.recoveryNewText": "Старий код одразу перестане працювати. Ти лишишся в акаунті — новий код збережи в надійному місці.",
+    "account.recoveryNewDone": "Новий код відновлення створено — старий більше не працює",
+    "ob.codeRotated": "Код відновлення одноразовий: його вже замінено новим — збережи новий у вкладці «Акаунт»"
   },
   en: {
     "boot.loading": "Loading…",
@@ -1393,7 +1465,79 @@ const DICT = {
     "account.closeGame": "Close the game first — you can't sign out while playing",
     "friends.badProject": "Your friend's project code is invalid — connection cancelled",
     "friends.trustTitle": "Download \"{name}\" from @{user}?",
-    "friends.trustText": "The launcher will create a new separate modpack: Modrinth and CurseForge mods download from their servers, while settings and manually added files come from @{user}'s archive. Nobody checks those files, so only download modpacks from friends you trust. Your worlds and other modpacks won't change."
+    "friends.trustText": "The launcher will create a new separate modpack: Modrinth and CurseForge mods download from their servers, while settings and manually added files come from @{user}'s archive. Nobody checks those files, so only download modpacks from friends you trust. Your worlds and other modpacks won't change.",
+    "net.online": "Online",
+    "net.offline": "Offline",
+    "net.checking": "Network…",
+    "net.tipOnline": "The launcher is online: project modpacks, the mod catalog and friends are available",
+    "net.tipOffline": "No internet: project modpacks are unavailable (they must always be up to date). Custom modpacks work as usual.",
+    "net.wentOffline": "No internet — project modpacks are unavailable, custom modpacks still work",
+    "net.backOnline": "Internet is back — project modpacks are available again",
+    "play.needNet": "Internet required",
+    "play.subOfflineProject": "Offline mode: project modpacks only start online",
+    "menu.forget": "Forget modpack…",
+    "menu.export": "Export to .zip…",
+    "home.forget": "Forget",
+    "home.forgetTitle": "Remove the modpack from the list (it isn't downloaded yet)",
+    "delete.forgetTitle": "Forget modpack \"{name}\"?",
+    "delete.forgetLead": "This modpack isn't downloaded yet — it will simply disappear from your modpack list.",
+    "delete.forgetFiles": "Its folder already has files ({size}) — they will be deleted from disk too.",
+    "delete.forgetShared": "The copy shared with friends will be removed from the cloud as well.",
+    "delete.forgetGo": "Forget",
+    "delete.forgotten": "Modpack \"{name}\" forgotten",
+    "delete.customLead": "\"Delete\" removes the files from disk, and the modpack stays in the list so you can install it again. \"Delete and forget\" also removes the modpack itself from the list (along with the copy shared with friends).",
+    "delete.andForget": "Delete and forget",
+    "delete.doneFiles": "Files of \"{name}\" deleted — the modpack stays in the list",
+    "delete.doneForgot": "Modpack \"{name}\" deleted and forgotten",
+    "delete.forgetAllTitle": "Delete and forget \"{name}\" including worlds?",
+    "delete.forgetAllText": "The <b>whole</b> modpack folder will be deleted, including worlds ({worlds}) and screenshots ({shots}). This can't be undone.",
+    "export.title": "Export \"{name}\" to .zip",
+    "export.lead": "The archive will contain manifest.json, mods, configs, resource packs, shaders and servers.dat. You can import it on another PC: \"Create modpack → Use an existing .zip\".",
+    "export.worlds": "Include my worlds (saves/)",
+    "export.worldsHint": "Worlds: {n} · {size}. Screenshots and key bindings are not exported.",
+    "export.go": "Choose location…",
+    "export.running": "Packing the modpack into a .zip…",
+    "export.done": "Modpack \"{name}\" exported",
+    "export.doneText": "Files: {files} · {size}",
+    "export.path": "Saved to:",
+    "export.copy": "Copy path",
+    "create.zipTitle": "Already have a modpack archive?",
+    "create.zipText": "Use an existing .zip (for example, one exported from Terrapolis) instead of creating from scratch",
+    "create.zipGo": "Choose .zip…",
+    "md.loading": "Loading details from Modrinth…",
+    "md.downloads": "Downloads",
+    "md.followers": "Followers",
+    "md.updated": "Updated",
+    "md.license": "License",
+    "md.categories": "Categories",
+    "md.versions": "Minecraft versions",
+    "md.loaders": "Loaders",
+    "md.side": "Client · Server",
+    "md.about": "Description",
+    "md.open": "Open on Modrinth",
+    "md.more": "{n} more",
+    "md.onlyModrinth": "Detailed information is available for Modrinth projects.",
+    "md.required": "required",
+    "md.optional": "optional",
+    "md.unsupported": "not needed",
+    "md.hint": "Click to see details",
+    "inv.title": "Invisible mode",
+    "inv.hint": "Friends will see you as offline — no game, modpack or play time. The setting is stored on this PC.",
+    "inv.on": "Invisible mode on — friends see you as offline",
+    "inv.off": "Invisible mode off — friends can see your status again",
+    "inv.state": "Invisible: friends see you as offline",
+    "theme.previewLabel": "Color palette preview",
+    "author.title": "Modpack author",
+    "author.unknown": "Unknown author",
+    "menu.hideAuthor": "Hide me as the author",
+    "menu.showAuthor": "Show me as the author",
+    "author.hidden": "\"{name}\" now shows \"Unknown author\"",
+    "author.shown": "\"{name}\" shows you as the author",
+    "account.recoveryNew": "Generate new",
+    "account.recoveryNewTitle": "Generate a new recovery code?",
+    "account.recoveryNewText": "The old code stops working right away. You stay signed in — keep the new code somewhere safe.",
+    "account.recoveryNewDone": "New recovery code created — the old one no longer works",
+    "ob.codeRotated": "Recovery codes are single-use: yours has been replaced — save the new one in the Account tab"
   }
 };
 
@@ -1474,6 +1618,9 @@ const el = {
   ramNote: $("ramNote"),
   badgeMc: $("badgeMc"),
   badgeLoader: $("badgeLoader"),
+  badgeAuthor: $("badgeAuthor"),
+  badgeAuthorIco: $("badgeAuthorIco"),
+  badgeAuthorName: $("badgeAuthorName"),
   badgeServer: $("badgeServer"),
   serverText: $("serverText"),
   instName: $("instName"),
@@ -1489,6 +1636,10 @@ const el = {
   playSub: $("playSub"),
   playIco: $("playIco"),
   deleteBtn: $("deleteBtn"),
+  deleteText: $("deleteText"),
+  netChip: $("netChip"),
+  netText: $("netText"),
+  acInvisible: $("acInvisible"),
   repairBtn: $("repairBtn"),
   modsBtn: $("modsBtn"),
   heroMark: $("heroMark"),
@@ -1600,6 +1751,7 @@ const el = {
   acCode: $("acCode"),
   acCodeShow: $("acCodeShow"),
   acCodeCopy: $("acCodeCopy"),
+  acCodeNew: $("acCodeNew"),
   obRecoverBtn: $("obRecoverBtn"),
   obRecoverText: $("obRecoverText"),
   friendsBadge: $("friendsBadge"),
@@ -1750,7 +1902,9 @@ const S = {
   /** performance.now() у момент отримання social — для живих таймерів гри. */
   socialAt: 0,
   /** Хмара Terrapolis відповідає (null — ще невідомо). */
-  cloudOnline: null
+  cloudOnline: null,
+  /** Мережа лаунчера: true — онлайн, false — офлайн (збірки проєкту недоступні), null — ще невідомо. */
+  net: null
 };
 
 function esc(value) {
@@ -3626,6 +3780,12 @@ function renderPlayButton() {
     label = t("play.wait");
     disabled = true;
     mode = "busy";
+  } else if (!inst.custom && S.net === false) {
+    // Офлайн-режим: збірки проєкту мають бути завжди актуальними — лише з інтернетом.
+    label = t("play.needNet");
+    sub = t("play.subOfflineProject");
+    disabled = true;
+    mode = "";
   } else if (!activeProfile()) {
     label = t("play.addNick");
     mode = "";
@@ -3673,9 +3833,19 @@ function renderPlayButton() {
   const locked = !inst || Boolean(S.busy) || Boolean(S.running);
   el.repairBtn.disabled = locked || !inst?.installed;
   el.folderBtn.disabled = !inst?.installed;
-  el.deleteBtn.disabled = !inst?.installed || Boolean(S.busy) || S.running === inst?.id;
+  // Власна збірка, яку ще не завантажено, — «Забути» замість «Видалити».
+  const forgettable = Boolean(inst?.custom && !inst.installed);
+  el.deleteBtn.disabled = (!inst?.installed && !forgettable) || Boolean(S.busy) || S.running === inst?.id;
+  const deleteKey = forgettable ? "home.forget" : "home.delete";
+  if (el.deleteText.dataset.i18n !== deleteKey) {
+    el.deleteText.dataset.i18n = deleteKey;
+    el.deleteText.textContent = t(deleteKey);
+  }
+  el.deleteBtn.dataset.i18nTitle = forgettable ? "home.forgetTitle" : "home.deleteTitle";
+  el.deleteBtn.title = t(el.deleteBtn.dataset.i18nTitle);
   el.importBtn.hidden = !inst || inst.custom;
-  el.importBtn.disabled = !inst || Boolean(S.busy) || Boolean(S.updating) || S.running === inst?.id;
+  // Імпорт збірки проєкту з архіву — теж лише онлайн (вона має бути актуальною).
+  el.importBtn.disabled = !inst || Boolean(S.busy) || Boolean(S.updating) || S.running === inst?.id || S.net === false;
 }
 
 function renderRamNote() {
@@ -3728,6 +3898,7 @@ function renderHero() {
     el.instMeta.textContent = "";
     el.badgeMc.hidden = true;
     el.badgeLoader.hidden = true;
+    renderAuthorBadge(null);
     el.badgeServer.hidden = true;
     el.ramNote.hidden = true;
     el.modsBtn.hidden = true;
@@ -3746,6 +3917,7 @@ function renderHero() {
   const loader = loaderName(inst.loader);
   el.badgeLoader.hidden = !loader || (loader === "Vanilla" && !inst.custom);
   el.badgeLoader.innerHTML = loaderIcon(inst.loader) + esc(loader + (inst.loader_version ? " " + inst.loader_version : ""));
+  renderAuthorBadge(inst);
 
   const vanilla = !inst.loader || inst.loader === "vanilla";
   if (inst.custom) {
@@ -3780,6 +3952,60 @@ function renderHero() {
   renderRamNote();
   renderServer();
   renderPlay();
+}
+
+/* бейдж «Автор»: міні-іконка + ім'я поруч із версією Minecraft і завантажувачем */
+
+const AUTHOR_ICON = '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>';
+let authorSeq = 0;
+
+function renderAuthorBadge(inst) {
+  const my = ++authorSeq;
+  const ico = el.badgeAuthorIco;
+  const neutral = () => {
+    ico.className = "ba-ico neutral";
+    ico.innerHTML = AUTHOR_ICON;
+  };
+  el.badgeAuthor.hidden = !inst;
+  if (!inst) return;
+  if (inst.custom) {
+    // Власна збірка: @username гравця з головою його скіна, або «Автор невідомий».
+    const user = S.account?.username;
+    if (inst.hide_author || !user) {
+      el.badgeAuthorName.textContent = t("author.unknown");
+      neutral();
+      return;
+    }
+    el.badgeAuthorName.textContent = "@" + user;
+    ico.className = "ba-ico";
+    ico.innerHTML = '<canvas class="head" width="16" height="16"></canvas>';
+    const canvas = ico.firstChild;
+    const profile = activeProfile();
+    loadSkin(profile).then((img) => my === authorSeq && drawHead(canvas, img, profile?.nickname, 16));
+    return;
+  }
+  // Збірка проєкту: ім'я й кандидати іконок рахує бекенд (author → autor.png → проєкт).
+  const author = inst.author || {};
+  el.badgeAuthorName.textContent = author.name || t("author.unknown");
+  neutral();
+  if (!author.icons?.length) return;
+  resolveAsset(author.icons).then((url) => {
+    if (my !== authorSeq || !url) return;
+    ico.className = "ba-ico";
+    ico.innerHTML = `<img src="${esc(url)}" alt="" draggable="false">`;
+  });
+}
+
+async function toggleAuthor(id) {
+  const inst = S.view?.instances.find((i) => i.id === id);
+  if (!inst?.custom) return;
+  const hidden = !inst.hide_author;
+  try {
+    mergeInstance(await invoke("set_custom_author_hidden", { instanceId: id, hidden }));
+    setIsland("ok", t(hidden ? "author.hidden" : "author.shown", { name: inst.name }));
+  } catch (error) {
+    setIsland("error", errHuman(error));
+  }
 }
 
 function statusTag(inst) {
@@ -4028,6 +4254,10 @@ async function onPlay() {
   }
   const inst = current();
   if (!inst || S.busy || S.running || S.updating) return;
+  if (!inst.custom && S.net === false) {
+    setIsland("warn", t("play.subOfflineProject"));
+    return;
+  }
   if (!activeProfile()) {
     switchTab("profiles");
     el.newNick.focus();
@@ -4058,7 +4288,7 @@ async function onPlay() {
     setIsland("error", errHuman(error));
     const extra = [{ id: "retry", label: t("common.retry"), kind: "ghost", onClick: () => setTimeout(onPlay, 220) }];
     // Без мережі встановити збірку не вийшло — підказуємо імпорт з архіву.
-    if (!inst.custom && !inst.installed) extra.unshift({ id: "import", label: t("menu.import"), kind: "ghost", onClick: () => setTimeout(() => onImport(inst.id), 220) });
+    if (!inst.custom && !inst.installed && S.net !== false) extra.unshift({ id: "import", label: t("menu.import"), kind: "ghost", onClick: () => setTimeout(() => onImport(inst.id), 220) });
     showError(error, extra);
   } finally {
     S.busy = null;
@@ -4098,6 +4328,135 @@ async function onRepair(id) {
   }
 }
 
+async function diskUsageOf(id) {
+  try {
+    return await invoke("instance_disk_usage", { instanceId: id });
+  } catch {
+    return null;
+  }
+}
+
+/** Власна збірка зникла зі списку («Забути» / «Видалити й забути») — переходимо на іншу. */
+function dropInstance(id) {
+  if (!S.view) return;
+  S.view.instances = S.view.instances.filter((i) => i.id !== id);
+  if (id === S.activeId) {
+    hideProgress();
+    const next = S.view.instances[0]?.id;
+    S.activeId = "";
+    if (next) selectInstance(next);
+  }
+}
+
+function afterDelete(id) {
+  if (id === S.activeId) hideProgress();
+  renderList();
+  renderHero();
+  if (S.tab === "settings") refreshSettings();
+}
+
+/** «Забути»: власна збірка, яку ще не завантажено, зникає зі списку (з підтвердженням). */
+async function onForget(id) {
+  const inst = S.view?.instances.find((i) => i.id === id);
+  if (!inst?.custom || S.busy) return;
+  if (S.running === id) {
+    setIsland("warn", t("delete.running"));
+    return;
+  }
+  const usage = await diskUsageOf(id);
+  const parts = [`<p>${esc(t("delete.forgetLead"))}</p>`];
+  // Порожні mods/ і config/ та опис збірки важать кілобайти — попереджаємо лише про справжні файли.
+  // Після «Видалити» зі збереженням світів збірка вже не завантажена, але світи лишились — кажемо прямо.
+  if (usage && (usage.saves_count > 0 || usage.screenshots_count > 0)) {
+    parts.push(`<p>${t("delete.forgetAllText", { worlds: usage.saves_count, shots: usage.screenshots_count })}</p>`);
+  } else if (usage && (inst.mods_count > 0 || usage.total_bytes > MB)) {
+    parts.push(`<p>${esc(t("delete.forgetFiles", { size: formatSize(usage.total_bytes) }))}</p>`);
+  }
+  if (inst.published) parts.push(`<p>${esc(t("delete.forgetShared"))}</p>`);
+  const ok = await confirmDialog({ icon: "trash", tone: "danger", title: t("delete.forgetTitle", { name: inst.name }), html: parts.join(""), ok: t("delete.forgetGo"), danger: true });
+  if (!ok || S.busy) return;
+  try {
+    await invoke("forget_instance", { instanceId: id });
+    setIsland("ok", t("delete.forgotten", { name: inst.name }));
+    dropInstance(id);
+    afterDelete(id);
+  } catch (error) {
+    showError(error);
+  }
+}
+
+/**
+ * Завантажена власна збірка: «Видалити» (файли з диска, збірка лишається в списку)
+ * або «Видалити й забути» (ще й зі списку). Для світів — друге підтвердження.
+ */
+async function onDeleteCustom(inst, usage) {
+  const id = inst.id;
+  const name = inst.name || id;
+  const hasPersonal = Boolean(usage && (usage.saves_count > 0 || usage.screenshots_count > 0));
+  const cell = (label, value, cellId) => `<div><small>${esc(label)}</small><b${cellId ? ` id="${cellId}"` : ""}>${esc(value)}</b></div>`;
+  const freeWith = (keep) => formatSize(Math.max(0, usage.total_bytes - (keep ? usage.personal_bytes : 0)));
+  const stats = usage
+    ? `<div class="usage">${cell(t("delete.free"), freeWith(hasPersonal), "freeValue")}${cell(t("delete.worlds"), String(usage.saves_count))}${cell(t("delete.shots"), String(usage.screenshots_count))}</div>`
+    : "";
+  const keepBox = hasPersonal
+    ? `<label class="check"><input type="checkbox" id="keepPersonal" checked><span>${esc(t("delete.keep"))}<small>${esc(t("delete.keepHint", { size: formatSize(usage.personal_bytes) }))}</small></span></label>`
+    : "";
+  let keep = false;
+  const choice = openModal({
+    icon: "trash",
+    tone: "danger",
+    title: t("delete.title", { name }),
+    html: `<p>${esc(t("delete.customLead"))}</p>${stats}${keepBox}`,
+    buttons: [
+      { id: "forget", label: t("delete.andForget"), kind: "danger", left: true },
+      { id: "cancel", label: t("common.cancel"), kind: "ghost" },
+      { id: "ok", label: t("delete.go"), kind: "danger", onClick: () => void (keep = Boolean($("keepPersonal")?.checked)) }
+    ]
+  });
+  $("keepPersonal")?.addEventListener("change", (event) => {
+    const free = $("freeValue");
+    if (free) free.textContent = freeWith(event.target.checked);
+  });
+  const picked = await choice;
+  if (picked !== "ok" && picked !== "forget") return;
+  const forget = picked === "forget";
+  // «Видалити й забути» прибирає всю папку — світи й скріншоти теж, тож питаємо ще раз.
+  if (forget && hasPersonal) {
+    const sure = await confirmDialog({
+      icon: "alert",
+      tone: "danger",
+      title: t("delete.forgetAllTitle", { name }),
+      html: t("delete.forgetAllText", { worlds: usage.saves_count, shots: usage.screenshots_count }),
+      ok: t("delete.andForget"),
+      danger: true
+    });
+    if (!sure) return;
+  }
+  if (S.busy) return;
+  try {
+    await invoke("delete_instance", { instanceId: id, keepPersonal: forget ? false : keep, forget });
+    if (forget) {
+      setIsland("ok", t("delete.doneForgot", { name }));
+      dropInstance(id);
+    } else {
+      setIsland("ok", keep ? t("delete.doneKept", { name }) : t("delete.doneFiles", { name }));
+      const local = S.view?.instances.find((i) => i.id === id);
+      if (local) {
+        local.installed = false;
+        local.mods_count = 0;
+      }
+      try {
+        mergeInstance(await invoke("instance_details", { instanceId: id }));
+      } catch {
+        /* список оновиться під час наступної синхронізації */
+      }
+    }
+    afterDelete(id);
+  } catch (error) {
+    showError(error);
+  }
+}
+
 async function onDelete(id) {
   const inst = S.view?.instances.find((i) => i.id === id) || S.disk.find((d) => d.id === id);
   if (!inst || S.busy) return;
@@ -4105,13 +4464,11 @@ async function onDelete(id) {
     setIsland("warn", t("delete.running"));
     return;
   }
+  const custom = S.view?.instances.find((i) => i.id === id && i.custom);
+  if (custom && !custom.installed) return onForget(id);
   const name = inst.name || id;
-  let usage = null;
-  try {
-    usage = await invoke("instance_disk_usage", { instanceId: id });
-  } catch {
-    usage = null;
-  }
+  const usage = await diskUsageOf(id);
+  if (custom) return onDeleteCustom(custom, usage);
   const hasPersonal = Boolean(usage && (usage.saves_count > 0 || usage.screenshots_count > 0));
   const cell = (label, value, cellId) => '<div><small>' + esc(label) + "</small><b" + (cellId ? ' id="' + cellId + '"' : "") + ">" + esc(value) + "</b></div>";
   const freeWith = (keep) => formatSize(Math.max(0, usage.total_bytes - (keep ? usage.personal_bytes : 0)));
@@ -4334,6 +4691,60 @@ function showImportReport(report) {
   });
 }
 
+/* експорт власної збірки в .zip */
+
+async function onExport(id) {
+  const inst = S.view?.instances.find((i) => i.id === id);
+  if (!inst?.custom || S.busy || S.updating || S.picking) return;
+  if (S.running === id) {
+    setIsland("warn", t("mods.running"));
+    return;
+  }
+  const usage = await diskUsageOf(id);
+  const worldsBox = usage?.saves_count
+    ? `<label class="check"><input type="checkbox" id="exportWorlds"><span>${esc(t("export.worlds"))}<small>${esc(t("export.worldsHint", { n: usage.saves_count, size: formatSize(usage.saves_bytes) }))}</small></span></label>`
+    : "";
+  let worlds = false;
+  const choice = await openModal({
+    icon: "archive",
+    title: t("export.title", { name: inst.name }),
+    html: `<p>${esc(t("export.lead"))}</p>${worldsBox}`,
+    buttons: [
+      { id: "cancel", label: t("common.cancel"), kind: "ghost" },
+      { id: "ok", label: t("export.go"), kind: "primary", onClick: () => void (worlds = Boolean($("exportWorlds")?.checked)) }
+    ]
+  });
+  if (choice !== "ok" || S.busy || S.picking) return;
+  S.picking = true;
+  S.busy = "export";
+  renderPlay();
+  setIsland("busy", t("export.running"));
+  try {
+    const report = await invoke("export_custom_instance", { instanceId: id, includeWorlds: worlds });
+    if (!report) {
+      idleIsland();
+      return;
+    }
+    setIsland("ok", t("export.done", { name: inst.name }));
+    openModal({
+      icon: "archive",
+      title: t("export.done", { name: inst.name }),
+      html: `<p>${esc(t("export.doneText", { files: report.files, size: formatSize(report.size_bytes) }))}</p><p>${esc(t("export.path"))}</p><p class="path mono selectable">${esc(report.path)}</p>`,
+      buttons: [
+        { id: "copy", label: t("export.copy"), kind: "ghost", left: true, onClick: () => (copyText(report.path), false) },
+        { id: "close", label: t("common.close"), kind: "primary" }
+      ]
+    });
+  } catch (error) {
+    setIsland("error", errHuman(error));
+    showError(error);
+  } finally {
+    S.picking = false;
+    S.busy = null;
+    renderPlay();
+  }
+}
+
 /* власна збірка: будь-яка версія Minecraft + завантажувач */
 
 const CUSTOM_LOADERS = ["vanilla", "fabric", "forge", "neoforge", "quilt"];
@@ -4438,6 +4849,11 @@ async function openCreateDialog() {
         </section>
         </div>
       </div>
+      <section class="create-zip" id="cZip">
+        <span class="create-zip-ico" aria-hidden="true">${ICONS.archive}</span>
+        <span class="create-zip-text"><b>${esc(t("create.zipTitle"))}</b><small>${esc(t("create.zipText"))}</small></span>
+        <button class="btn btn-ghost btn-sm" type="button" id="cZipBtn">${esc(t("create.zipGo"))}</button>
+      </section>
       <p class="form-error" id="cError" hidden></p>
     </div>`;
   const updateNamePlaceholder = () => {
@@ -4584,6 +5000,11 @@ async function openCreateDialog() {
   $("cSnap")?.addEventListener("change", (event) => {
     form.snapshots = event.target.checked;
     loadMc();
+  });
+  // Готовий .zip замість створення з нуля: архів імпортується як нова власна збірка.
+  $("cZipBtn")?.addEventListener("click", () => {
+    closeModal("zip");
+    setTimeout(() => onImport(""), 220);
   });
   loadMc();
 
@@ -4735,9 +5156,11 @@ async function openContentDialog(id = S.activeId, startKind = "") {
             <label class="mods-search">${ICONS.search}<input type="text" id="mQuery" spellcheck="false" autocomplete="off"></label>
             <div class="dd-mount mods-cat" id="mCat"></div>
           </div>
-          <div class="mods-filter" id="mFilter"><span class="mods-filter-label">${esc(t("mods.autoFilter"))}</span><span class="chips" id="mChips"></span></div>
+          <div class="mods-meta">
+            <div class="mods-filter" id="mFilter"><span class="mods-filter-label">${esc(t("mods.autoFilter"))}</span><span class="chips" id="mChips"></span></div>
+            <span class="hint mods-hint" id="mHint"></span>
+          </div>
           <div class="cf-note" id="mCfNote" hidden>${ICONS.alert}<span>${esc(t("mods.cfNeedKey"))}</span><button class="btn btn-ghost btn-sm" type="button" id="mCfSettings">${esc(t("mods.cfOpenSettings"))}</button></div>
-          <span class="hint mods-hint" id="mHint"></span>
           <div class="mod-results">
             <div class="mod-list" id="mResults" aria-busy="false"></div>
             <span class="mod-progress" aria-hidden="true"></span>
@@ -4883,7 +5306,7 @@ async function openContentDialog(id = S.activeId, startKind = "") {
     const busy = M.busy.has(key);
     const label = busy ? t("mods.installing") : done ? t("mods.isInstalled") : t("mods.install");
     const mc = M.kind === "modpack" && hit.game_versions?.length ? " · " + t("mp.mc", { v: hit.game_versions[0] }) : "";
-    return `<div class="mod-row enter" data-pid="${esc(hit.id)}" style="--i:${Math.min(index, 10)}">
+    return `<div class="mod-row is-clickable enter" data-pid="${esc(hit.id)}" tabindex="0" role="group" aria-label="${esc(hit.title + " — " + t("md.hint"))}" style="--i:${Math.min(index, 10)}">
         ${modIcon(hit.icon_url)}
         <span class="mod-info"><b>${esc(hit.title)}</b><small>${esc(t("mods.by", { author: hit.author || "?" }))} · ↓ ${esc(formatCount(hit.downloads))}${esc(mc)}</small><span class="mod-desc">${esc(hit.description)}</span><span class="mod-err" hidden></span></span>
         <span class="mod-act">
@@ -4908,6 +5331,14 @@ async function openContentDialog(id = S.activeId, startKind = "") {
     for (const hit of M.hits.slice(from)) {
       const mount = box.querySelector(`[data-ver="${CSS.escape(hit.id)}"]`);
       if (!mount) continue;
+      const row = mount.closest(".mod-row");
+      // Кнопки й селекти картки не відкривають «Про мод»: клік не спливає до рядка.
+      row?.querySelector(".mod-act")?.addEventListener("click", (event) => event.stopPropagation());
+      const button = row?.querySelector("[data-install]");
+      button?.addEventListener("click", (event) => {
+        event.stopPropagation();
+        if (!button.disabled) install(hit.id, row);
+      });
       const key = keyOf(hit.id);
       const known = M.versions.get(key);
       const picker = new Dropdown({
@@ -4961,6 +5392,146 @@ async function openContentDialog(id = S.activeId, startKind = "") {
     }
   };
 
+  /** «Видалити» у вкладці «Встановлене» (кнопка сама зупиняє спливання кліку до рядка). */
+  const removeContent = async (button) => {
+    if (!button || button.disabled) return;
+    const kind = M.kind;
+    const filename = button.dataset.remove;
+    const mod = M.installed.find((m) => m.filename === filename);
+    const row = button.closest(".mod-row");
+    button.disabled = true;
+    try {
+      await invoke("remove_mod", { instanceId: id, filename, kind });
+      setIsland("ok", t("content.removed", { name: mod?.title || filename }));
+      if (kind !== M.kind) return;
+      M.installed = M.installed.filter((m) => m.filename !== filename);
+      leave(row, "leaving", 240, () => {
+        renderInstalled();
+        refreshInstallButtons();
+      });
+      if (kind === "mod") loadStatus();
+    } catch (error) {
+      button.disabled = false;
+      setIsland("error", errHuman(error));
+    }
+  };
+
+  /* «Про мод»: окреме вікно поверх каталогу з інформацією з Modrinth. */
+  const sheetHost = el.modal.querySelector(".modal-card");
+  const SHEET = { node: null, seq: 0, returnFocus: null };
+  const prettyTag = (value) => String(value || "").replace(/[-_]+/g, " ").replace(/^\p{L}/u, (c) => c.toUpperCase());
+  const chipList = (list, limit, map = prettyTag) => {
+    const items = Array.isArray(list) ? list.filter(Boolean) : [];
+    const rest = items.length - limit;
+    return (
+      items
+        .slice(0, limit)
+        .map((value) => `<span class="chip">${esc(map(value))}</span>`)
+        .join("") + (rest > 0 ? `<span class="chip chip-more">${esc(t("md.more", { n: rest }))}</span>` : "")
+    );
+  };
+  const sideText = (value) => ({ required: t("md.required"), optional: t("md.optional"), unsupported: t("md.unsupported") })[value] || "—";
+  const mdRow = (label, chips) => (chips ? `<div class="md-row"><span class="md-label">${esc(label)}</span><span class="chips">${chips}</span></div>` : "");
+  /** Опис з Modrinth без HTML, картинок і бейджів — далі звичайний безпечний Markdown. */
+  const cleanBody = (body) =>
+    String(body || "")
+      .replace(/<!--[\s\S]*?-->/g, "")
+      .replace(/\[!\[[^\]]*\]\([^)]*\)\]\([^)]*\)/g, "")
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+  const fallbackBody = (hit, local, note) =>
+    `${hit?.description ? `<p class="md-desc">${esc(hit.description)}</p>` : ""}
+     ${hit ? `<div class="usage md-stats">${statCell(t("md.downloads"), formatCount(hit.downloads))}</div>` : ""}
+     ${mdRow(t("md.categories"), chipList(hit?.categories, 10))}
+     ${mdRow(t("md.versions"), chipList(hit?.game_versions, 12, String))}
+     ${!hit && local ? `<p class="md-desc">${esc(local.filename || "")}</p>` : ""}
+     ${note ? `<p class="hint">${esc(note)}</p>` : ""}`;
+  const detailsBody = (d) => {
+    const about = cleanBody(d.body);
+    const isMod = d.project_type === "mod";
+    return `${d.description ? `<p class="md-desc">${esc(d.description)}</p>` : ""}
+      <div class="usage md-stats">${statCell(t("md.downloads"), formatCount(d.downloads))}${statCell(t("md.followers"), formatCount(d.followers))}${statCell(
+        t("md.updated"),
+        changelogDate(d.updated) || "—"
+      )}${statCell(t("md.license"), d.license || "—")}</div>
+      ${mdRow(t("md.categories"), chipList(d.categories, 10))}
+      ${mdRow(t("md.loaders"), chipList(d.loaders, 8, (l) => loaderName(l) === l ? prettyTag(l) : loaderName(l)))}
+      ${mdRow(t("md.versions"), chipList(d.game_versions, 14, String))}
+      ${isMod ? mdRow(t("md.side"), `<span class="chip">${esc(sideText(d.client_side))}</span><span class="chip">${esc(sideText(d.server_side))}</span>`) : ""}
+      ${about ? `<section class="md-about"><h5>${esc(t("md.about"))}</h5><div class="md">${renderMarkdown(about)}</div></section>` : ""}`;
+  };
+  const closeSheet = () => {
+    const node = SHEET.node;
+    if (!node) return;
+    SHEET.node = null;
+    SHEET.seq++;
+    for (const child of sheetHost.children) if (child !== node) child.inert = false;
+    leave(node, "closing", 180, () => node.remove());
+    if (SHEET.returnFocus?.isConnected) SHEET.returnFocus.focus();
+  };
+  const openDetails = async (projectId, source = "modrinth", row = null) => {
+    if (!projectId) return;
+    closePickers();
+    catDd?.close();
+    SHEET.node?.remove();
+    const hit = M.hits.find((h) => h.id === projectId) || null;
+    const local = M.installed.find((m) => m.project_id === projectId) || null;
+    const title = hit?.title || local?.title || projectId;
+    const icon = hit?.icon_url || local?.icon_url || "";
+    const modrinth = (source || "modrinth") === "modrinth";
+    const by = hit?.author ? t("mods.by", { author: hit.author }) : sourceLabel(source);
+    const node = document.createElement("div");
+    node.className = "mod-sheet";
+    node.tabIndex = -1;
+    node.setAttribute("role", "dialog");
+    node.setAttribute("aria-modal", "true");
+    node.setAttribute("aria-labelledby", "mdTitle");
+    node.innerHTML = `<div class="mod-sheet-card">
+        <header class="md-head">${modIcon(icon)}<div class="md-id"><h4 id="mdTitle">${esc(title)}</h4><small>${esc(by)}</small></div>
+          <button class="icon-sm md-x" type="button" data-md-close aria-label="${esc(t("common.close"))}">${ICONS.close}</button></header>
+        <div class="md-body">${modrinth ? `<div class="md-loading"><span class="spinner"></span><span>${esc(t("md.loading"))}</span></div>` : fallbackBody(hit, local, t("md.onlyModrinth"))}</div>
+        <footer class="md-foot"><button class="btn btn-ghost btn-sm" type="button" data-md-open hidden>${ICONS.link}<span>${esc(t("md.open"))}</span></button><button class="btn btn-primary btn-sm" type="button" data-md-close>${esc(t("common.close"))}</button></footer>
+      </div>`;
+    SHEET.node = node;
+    SHEET.returnFocus = row || document.activeElement;
+    const my = ++SHEET.seq;
+    node.addEventListener("click", (event) => {
+      if (event.target === node || event.target.closest("[data-md-close]")) closeSheet();
+    });
+    // Escape закриває лише «Про мод», а не весь каталог.
+    node.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      closeSheet();
+    });
+    node.addEventListener("error", (event) => {
+      if (event.target.matches?.("img.mod-icon")) event.target.outerHTML = MOD_PLACEHOLDER;
+    }, true);
+    // Поки відкрито «Про мод», каталог під ним неактивний (фокус не тікає під вікно).
+    for (const child of sheetHost.children) child.inert = true;
+    sheetHost.append(node);
+    node.querySelector(".md-x").focus();
+    if (!modrinth) return;
+    try {
+      const d = await invoke("mod_details", { projectId });
+      if (my !== SHEET.seq || !node.isConnected) return;
+      node.querySelector("#mdTitle").textContent = d.title || title;
+      if (!icon && d.icon_url) node.querySelector(".md-head > .mod-icon")?.replaceWith(document.createRange().createContextualFragment(modIcon(d.icon_url)));
+      node.querySelector(".md-body").innerHTML = detailsBody(d);
+      const open = node.querySelector("[data-md-open]");
+      const slug = d.slug || d.id;
+      if (slug && d.project_type) {
+        open.hidden = false;
+        open.addEventListener("click", () => invoke("open_modrinth", { kind: d.project_type, slug }).catch((error) => setIsland("error", errText(error))));
+      }
+    } catch (error) {
+      if (my !== SHEET.seq || !node.isConnected) return;
+      node.querySelector(".md-body").innerHTML = fallbackBody(hit, local, errHuman(error));
+    }
+  };
+
   const renderInstalled = (animate = false) => {
     const box = $("mList");
     if (!box) return;
@@ -4976,17 +5547,28 @@ async function openContentDialog(id = S.activeId, startKind = "") {
         else if (managed) sub = t("mods.extra");
         else sub = mod.manual ? t("mods.manual") : [sourceLabel(mod.source), mod.version_number, mod.dependency ? t("mods.dependency") : ""].filter(Boolean).join(" · ");
         const tone = managed ? (mod.managed ? (mod.enabled ? "" : " missing") : " extra") : mod.enabled ? "" : " off";
+        // Мод з Modrinth (чи CurseForge) — клік по рядку відкриває «Про мод».
+        const pid = mod.project_id && /^[A-Za-z0-9_-]{1,64}$/.test(mod.project_id) ? mod.project_id : "";
+        const details = pid ? ` is-clickable" tabindex="0" data-pid="${esc(pid)}" data-src="${esc(mod.source || "modrinth")}` : "";
         const controls = managed
           ? `<span class="mod-state${mod.managed && mod.enabled ? " ok" : ""}" aria-hidden="true"></span>`
           : `<label class="switch" title="${esc(t("content.enable"))}"><input type="checkbox" data-toggle="${esc(mod.filename)}" ${mod.enabled ? "checked" : ""}><span></span></label>
              <button class="more" type="button" data-remove="${esc(mod.filename)}" title="${esc(t("content.remove"))}" aria-label="${esc(t("content.remove"))}">${ICONS.trash}</button>`;
-        return `<div class="mod-row${tone}${animate ? " enter" : ""}" style="--i:${Math.min(index, 10)}">
+        return `<div class="mod-row${tone}${animate ? " enter" : ""}${details}" style="--i:${Math.min(index, 10)}">
           ${modIcon(mod.icon_url)}
           <span class="mod-info"><b>${esc(mod.title)}</b><small>${esc(sub || mod.filename)}</small></span>
           ${controls}
         </div>`;
       })
       .join("");
+    // Перемикач і «Видалити» не відкривають «Про мод»: клік не спливає до рядка.
+    for (const control of box.querySelectorAll(".switch")) control.addEventListener("click", (event) => event.stopPropagation());
+    for (const button of box.querySelectorAll("[data-remove]")) {
+      button.addEventListener("click", (event) => {
+        event.stopPropagation();
+        removeContent(button);
+      });
+    }
   };
 
   const loadInstalled = async (animate = false) => {
@@ -5242,9 +5824,16 @@ async function openContentDialog(id = S.activeId, startKind = "") {
     $("mMore").addEventListener("click", (event) => {
       if (!event.currentTarget.disabled) search(true);
     });
+    // Клік по картці (поза кнопками й селектами — вони зупиняють спливання) → «Про мод».
     $("mResults").addEventListener("click", (event) => {
-      const button = event.target.closest("[data-install]");
-      if (button && !button.disabled) install(button.dataset.install, button.closest(".mod-row"));
+      const row = event.target.closest(".mod-row[data-pid]");
+      if (row) openDetails(row.dataset.pid, M.source, row);
+    });
+    $("mResults").addEventListener("keydown", (event) => {
+      const row = event.target.closest?.(".mod-row[data-pid]");
+      if (!row || event.target !== row || (event.key !== "Enter" && event.key !== " ")) return;
+      event.preventDefault();
+      openDetails(row.dataset.pid, M.source, row);
     });
     // Вмикання/вимикання: рядок одразу плавно «гасне», файл перейменовується у фоні.
     $("mList").addEventListener("change", async (event) => {
@@ -5268,30 +5857,18 @@ async function openContentDialog(id = S.activeId, startKind = "") {
         input.disabled = false;
       }
     });
-    $("mList").addEventListener("click", async (event) => {
-      const button = event.target.closest("[data-remove]");
-      if (!button || button.disabled) return;
-      const kind = M.kind;
-      const filename = button.dataset.remove;
-      const mod = M.installed.find((m) => m.filename === filename);
-      const row = button.closest(".mod-row");
-      button.disabled = true;
-      try {
-        await invoke("remove_mod", { instanceId: id, filename, kind });
-        setIsland("ok", t("content.removed", { name: mod?.title || filename }));
-        if (kind !== M.kind) return;
-        M.installed = M.installed.filter((m) => m.filename !== filename);
-        leave(row, "leaving", 240, () => {
-          renderInstalled();
-          refreshInstallButtons();
-        });
-        if (kind === "mod") loadStatus();
-      } catch (error) {
-        button.disabled = false;
-        setIsland("error", errHuman(error));
-      }
-    });
   }
+  // Встановлене: клік по рядку мода (поза перемикачем і «Видалити») → «Про мод».
+  $("mList").addEventListener("click", (event) => {
+    const row = event.target.closest(".mod-row[data-pid]");
+    if (row) openDetails(row.dataset.pid, row.dataset.src, row);
+  });
+  $("mList").addEventListener("keydown", (event) => {
+    const row = event.target.closest?.(".mod-row[data-pid]");
+    if (!row || event.target !== row || (event.key !== "Enter" && event.key !== " ")) return;
+    event.preventDefault();
+    openDetails(row.dataset.pid, row.dataset.src, row);
+  });
 
   renderKind();
   try {
@@ -5312,6 +5889,11 @@ async function openContentDialog(id = S.activeId, startKind = "") {
   await choice;
   closePickers();
   catDd?.close();
+  // Вікно «Про мод» живе всередині картки модалки — прибираємо його разом із каталогом.
+  SHEET.seq++;
+  SHEET.node?.remove();
+  SHEET.node = null;
+  for (const child of sheetHost.children) child.inert = false;
   if (!inst) return;
   try {
     mergeInstance(await invoke("instance_details", { instanceId: id }));
@@ -5390,6 +5972,20 @@ function openMenu(button, id) {
   item("visibility").hidden = !target?.custom;
   item("visibility").disabled = Boolean(S.busy) || S.updating;
   item("icon").hidden = !target?.custom;
+  item("import").disabled = item("import").disabled || (!target?.custom && S.net === false);
+  // Автор власної збірки: показувати @username чи «Автор невідомий».
+  item("author").hidden = !target?.custom;
+  const authorText = $("menuAuthorText");
+  authorText.dataset.i18n = target?.hide_author ? "menu.showAuthor" : "menu.hideAuthor";
+  authorText.textContent = t(authorText.dataset.i18n);
+  // Експорт у .zip — для власних збірок.
+  item("export").hidden = !target?.custom;
+  item("export").disabled = Boolean(S.busy) || S.updating || S.running === id;
+  // Власна збірка, яку ще не завантажено, — «Забути»; завантажена — «Видалити…» (з вибором «й забути»).
+  const forgettable = Boolean(target?.custom && !target.installed);
+  item("forget").hidden = !forgettable;
+  item("forget").disabled = Boolean(S.busy) || S.running === id;
+  item("delete").hidden = forgettable;
   item("delete").disabled = Boolean(S.busy) || S.running === id || (!target?.installed && !target?.custom);
 
   el.instMenu.classList.remove("closing");
@@ -5415,6 +6011,7 @@ function applyProfiles(view) {
   S.profiles = view.profiles;
   S.activeProfile = view.active_profile;
   renderHeads();
+  renderAuthorBadge(current());
   renderNickNote();
   if (S.tab === "profiles") renderProfiles();
 }
@@ -6052,7 +6649,7 @@ async function onRecoverClick() {
   if ((await choice) !== "ok" || !picked) return;
   OB.recovery = picked.code;
   el.obError1.hidden = true;
-  el.obUser.value = picked.username;
+  el.obUser.value = picked.username.toLowerCase();
   el.obUser.classList.remove("invalid");
   if (!OB.nickTouched) {
     el.obNick.value = picked.username.slice(0, 16);
@@ -6198,7 +6795,7 @@ function showMigration() {
   prepareOnboardingScreen();
   applyTheme(S.settings?.theme);
   const conflict = Boolean(S.account?.conflict);
-  el.migUser.value = conflict ? "" : S.account?.suggested || activeProfile()?.nickname || "";
+  el.migUser.value = (conflict ? "" : S.account?.suggested || activeProfile()?.nickname || "").toLowerCase();
   el.migError.hidden = true;
   paintMigration();
   setObStep(3, false);
@@ -6244,6 +6841,8 @@ function applyClaim(outcome) {
   const user = outcome.account.username;
   if (outcome.restored) toast({ icon: "users", title: t("ob.restored", { user }), timeout: 6000 });
   else if (outcome.offline) toast({ icon: "alert", tone: "warn", title: t("ob.offlineCreated", { user }), timeout: 9000 });
+  // Вхід за кодом відновлення: використаний код уже замінено новим.
+  if (outcome.rotated) toast({ icon: "key", title: t("ob.codeRotated"), timeout: 12000 });
 }
 
 /** Крок 1 → 2: @username (перевірка унікальності — `register_account` у Supabase; без інтернету —
@@ -6252,7 +6851,7 @@ async function onObStep1(event) {
   event.preventDefault();
   if (OB.busy) return;
   el.obError1.hidden = true;
-  const username = el.obUser.value.trim().replace(/^@/, "");
+  const username = el.obUser.value.trim().replace(/^@/, "").toLowerCase();
   const nickname = el.obNick.value.trim() || username.slice(0, 16);
   if (!USER_RE.test(username)) return rejectField(el.obUser, el.obUserHint, "ob.userBad");
   if (!NICK_RE.test(nickname)) return rejectField(el.obNick, el.obNickHint, "profiles.nickBad");
@@ -6276,7 +6875,7 @@ async function onMigrate(event) {
   event.preventDefault();
   if (OB.busy) return;
   el.migError.hidden = true;
-  const username = el.migUser.value.trim().replace(/^@/, "");
+  const username = el.migUser.value.trim().replace(/^@/, "").toLowerCase();
   if (!USER_RE.test(username)) return rejectField(el.migUser, el.migHint, "ob.userBad");
   setObBusy(true, el.migSubmit);
   try {
@@ -6372,12 +6971,20 @@ function cloudState() {
 function paintCloud(node) {
   if (!node) return;
   const state = cloudState();
+  const invisible = state === "online" && Boolean(S.account?.invisible);
   const dot = node.querySelector(".cloud-dot");
   const text = node.querySelector("span");
-  if (dot) dot.dataset.state = state;
+  if (dot) dot.dataset.state = invisible ? "invisible" : state;
   if (text) {
-    text.textContent =
-      state === "online" ? t("account.synced") : state === "offline" ? t("cloud.offline") : state === "conflict" ? t("account.conflict") : t("account.pending");
+    text.textContent = invisible
+      ? t("inv.state")
+      : state === "online"
+        ? t("account.synced")
+        : state === "offline"
+          ? t("cloud.offline")
+          : state === "conflict"
+            ? t("account.conflict")
+            : t("account.pending");
   }
 }
 
@@ -6385,7 +6992,73 @@ function renderAccountCard() {
   el.acUser.textContent = "@" + (S.account?.username || "—");
   paintCloud(el.acState);
   el.logoutBtn.disabled = Boolean(S.running);
+  el.acInvisible.checked = Boolean(S.account?.invisible);
+  el.acInvisible.disabled = !S.account?.username || S.invisibleBusy;
   loadRecoveryCode();
+}
+
+/* мережа лаунчера: «Онлайн / Офлайн» у верхній панелі */
+
+function renderNet() {
+  const state = S.net === true ? "online" : S.net === false ? "offline" : "unknown";
+  el.netChip.dataset.state = state;
+  el.netText.dataset.i18n = state === "online" ? "net.online" : state === "offline" ? "net.offline" : "net.checking";
+  el.netText.textContent = t(el.netText.dataset.i18n);
+  el.netChip.dataset.i18nTitle = state === "offline" ? "net.tipOffline" : "net.tipOnline";
+  el.netChip.title = t(el.netChip.dataset.i18nTitle);
+}
+
+/** Новий стан мережі: індикатор, кнопка «Грати» (збірки проєкту — лише онлайн) і коротке повідомлення. */
+function applyNet(online) {
+  const previous = S.net;
+  S.net = online === null || online === undefined ? null : Boolean(online);
+  renderNet();
+  if (previous === S.net) return;
+  renderPlay();
+  if (previous === null || S.net === null || S.busy || S.updating) return;
+  setIsland(S.net ? "ok" : "warn", t(S.net ? "net.backOnline" : "net.wentOffline"));
+}
+
+async function refreshNet(refresh = false) {
+  try {
+    applyNet((await invoke("network_status", { refresh })).online);
+  } catch {
+    /* стан прийде подією network-status */
+  }
+}
+
+/* режим невидимки: друзі бачать гравця офлайн */
+
+function renderInvisible() {
+  const on = Boolean(S.account?.invisible);
+  const button = el.accountPop.querySelector('[data-act="invisible"]');
+  button.classList.toggle("is-on", on);
+  button.setAttribute("aria-checked", String(on));
+  button.disabled = !S.account?.username || Boolean(S.invisibleBusy);
+  el.acInvisible.checked = on;
+  el.acInvisible.disabled = !S.account?.username || Boolean(S.invisibleBusy);
+  paintCloud(el.acState);
+  paintCloud(el.apState);
+  renderPresenceDot();
+  renderCloudChip();
+}
+
+async function setInvisible(enabled) {
+  if (S.invisibleBusy || !S.account?.username) return;
+  const previous = Boolean(S.account.invisible);
+  S.invisibleBusy = true;
+  S.account = { ...S.account, invisible: enabled };
+  renderInvisible();
+  try {
+    S.account = await invoke("set_invisible", { enabled });
+    setIsland("ok", t(enabled ? "inv.on" : "inv.off"));
+  } catch (error) {
+    S.account = { ...S.account, invisible: previous };
+    setIsland("error", errHuman(error));
+  } finally {
+    S.invisibleBusy = false;
+    renderInvisible();
+  }
 }
 
 /* код відновлення акаунта (вкладка «Акаунт»): замаскований, «Показати» / «Скопіювати» */
@@ -6402,6 +7075,8 @@ function paintRecoveryCode() {
   el.acCodeShow.textContent = t(el.acCodeShow.dataset.i18n);
   el.acCodeShow.disabled = !has;
   el.acCodeCopy.disabled = !has;
+  // Новий код — лише для акаунта, підтвердженого хмарою (ротація йде через Supabase).
+  el.acCodeNew.disabled = !has || !S.account?.synced || RC.rotating;
 }
 
 async function loadRecoveryCode() {
@@ -6419,14 +7094,23 @@ async function loadRecoveryCode() {
 }
 
 function renderPresenceDot() {
-  const state = S.running ? "playing" : cloudState() === "online" ? "online" : "off";
+  // Невидимка: для друзів — офлайн, тож і власна крапка присутності «порожня».
+  const invisible = Boolean(S.account?.invisible) && cloudState() === "online";
+  const state = invisible ? "invisible" : S.running ? "playing" : cloudState() === "online" ? "online" : "off";
   el.topPresence.dataset.state = state;
 }
 
 function renderCloudChip() {
   const state = cloudState();
-  el.cloudChip.querySelector(".cloud-dot").dataset.state = state;
-  el.cloudChip.querySelector("span").textContent = state === "online" ? t("cloud.online") : state === "offline" ? t("cloud.offline") : t("cloud.pending");
+  const invisible = state === "online" && Boolean(S.account?.invisible);
+  el.cloudChip.querySelector(".cloud-dot").dataset.state = invisible ? "invisible" : state;
+  el.cloudChip.querySelector("span").textContent = invisible
+    ? t("inv.state")
+    : state === "online"
+      ? t("cloud.online")
+      : state === "offline"
+        ? t("cloud.offline")
+        : t("cloud.pending");
 }
 
 /* поповер міні-картки профілю */
@@ -6450,6 +7134,7 @@ function renderAccountPop() {
     loadSkin(p).then((img) => drawHead(canvas, img, p?.nickname, 24));
   }
   el.accountPop.querySelector('[data-act="logout"]').disabled = Boolean(S.running);
+  renderInvisible();
 }
 
 function openAccountPop() {
@@ -6499,6 +7184,11 @@ async function onAccountPopClick(event) {
   }
   const button = event.target.closest("[data-act]");
   if (!button || button.disabled) return;
+  // Перемикач невидимки працює просто в поповері — він не закривається.
+  if (button.dataset.act === "invisible") {
+    setInvisible(!S.account?.invisible);
+    return;
+  }
   closeAccountPop();
   const act = button.dataset.act;
   if (act === "account") switchTab("profiles");
@@ -7038,10 +7728,25 @@ function hideFriendSearch() {
 }
 
 function cleanQuery(value) {
-  return String(value || "").trim().replace(/^@/, "");
+  return String(value || "").trim().replace(/^@/, "").toLowerCase();
+}
+
+/** @username — лише нижній регістр: великі літери замінюються одразу під час введення (курсор не стрибає). */
+function lowercaseInput(input) {
+  const value = input.value;
+  const lower = value.toLowerCase();
+  if (value === lower) return;
+  const { selectionStart, selectionEnd } = input;
+  input.value = lower;
+  try {
+    input.setSelectionRange(selectionStart, selectionEnd);
+  } catch {
+    /* поле без виділення */
+  }
 }
 
 function onFriendQueryInput() {
+  lowercaseInput(el.friendQuery);
   clearTimeout(searchTimer);
   el.friendQuery.classList.remove("invalid");
   el.friendHint.classList.remove("error");
@@ -7553,10 +8258,13 @@ async function registerListeners() {
   await listen("account-changed", (event) => {
     S.account = event.payload;
     renderHeads();
+    renderAuthorBadge(current());
     if (S.tab === "profiles") renderAccountCard();
     if (S.account?.needs_username && !el.app.hidden) showMigration();
     else if (!el.app.hidden) loadSocial({ quiet: true });
   });
+  // Онлайн / офлайн (фонова перевірка мережі в Rust): офлайн збірки проєкту недоступні.
+  await listen("network-status", (event) => applyNet(Boolean(event.payload?.online)));
   await listen("cloud-status", (event) => {
     const online = Boolean(event.payload?.online);
     const changed = S.cloudOnline !== online;
@@ -7674,6 +8382,9 @@ function bindEvents() {
     else if (act === "import") onImport(id);
     else if (act === "visibility") openVisibilityDialog(id);
     else if (act === "icon") openIconDialog(id);
+    else if (act === "author") toggleAuthor(id);
+    else if (act === "export") onExport(id);
+    else if (act === "forget") onForget(id);
     else if (act === "delete") onDelete(id);
   });
 
@@ -7715,15 +8426,19 @@ function bindEvents() {
   });
   // Перший ігровий нік за замовчуванням збігається з @username (поки гравець не змінив його сам).
   el.obUser.addEventListener("input", () => {
+    // Ігровий нік може мати великі літери — беремо його з того, що набрано, до автозаміни.
+    const typed = el.obUser.value;
+    lowercaseInput(el.obUser);
     el.obError1.hidden = true;
     userState(el.obUser, el.obUserHint, "ob.userHint");
     if (!OB.nickTouched) {
-      el.obNick.value = el.obUser.value.trim().replace(/^@/, "").slice(0, 16);
+      el.obNick.value = typed.trim().replace(/^@/, "").slice(0, 16);
       nickState(el.obNick, el.obNickHint, "ob.nickHint");
     }
   });
   el.obMigrate.addEventListener("submit", onMigrate);
   el.migUser.addEventListener("input", () => {
+    lowercaseInput(el.migUser);
     el.migError.hidden = true;
     userState(el.migUser, el.migHint, "mig.hint");
   });
@@ -7733,6 +8448,10 @@ function bindEvents() {
     openAccountPop();
   });
   el.accountPop.addEventListener("click", onAccountPopClick);
+  el.acInvisible.addEventListener("change", (event) => setInvisible(event.target.checked));
+  // Windows повідомила про зміну мережі — перевіряємо одразу, не чекаючи фонового циклу.
+  window.addEventListener("online", () => refreshNet(true));
+  window.addEventListener("offline", () => refreshNet(true));
   el.logoutBtn.addEventListener("click", onLogout);
   // Довгий статус на головній кнопці обрізається трикрапкою (панель дій — в один рядок):
   // повний текст показуємо в підказці, лише коли його справді обрізано.
@@ -7750,6 +8469,25 @@ function bindEvents() {
   el.acCodeCopy.addEventListener("click", async () => {
     if (!RC.code) return;
     if (await copyText(RC.code)) toast({ icon: "key", title: t("account.recoveryCopied"), timeout: 5000 });
+  });
+  // «Згенерувати новий»: новий токен у Supabase і config.json, старий код більше не працює.
+  el.acCodeNew.addEventListener("click", async () => {
+    if (RC.rotating) return;
+    const ok = await confirmDialog({ icon: "key", title: t("account.recoveryNewTitle"), html: esc(t("account.recoveryNewText")), ok: t("account.recoveryNew") });
+    if (!ok) return;
+    RC.rotating = true;
+    paintRecoveryCode();
+    try {
+      RC.code = await invoke("regenerate_recovery_code");
+      RC.seq++;
+      RC.shown = true;
+      toast({ icon: "key", title: t("account.recoveryNewDone"), timeout: 7000 });
+    } catch (error) {
+      showError(error);
+    } finally {
+      RC.rotating = false;
+      paintRecoveryCode();
+    }
   });
   el.friendForm.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -8215,6 +8953,8 @@ async function init() {
   el.ram.step = "256";
   el.ram.value = String(info.settings.ram_mb);
   applyI18n();
+  renderNet();
+  refreshNet(false);
   updateCalm();
   // Шаблони дзеркал — щоб фони й іконки збірок вантажились і тоді, коли GitHub заблоковано.
   invoke("mirrors_info")

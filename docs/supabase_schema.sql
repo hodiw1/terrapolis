@@ -90,7 +90,7 @@ begin
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public'
       and p.proname in ('tp_auth', 'tp_are_friends', 'tp_clean', 'can_upload_pack',
-                        'register_account', 'sign_out', 'update_presence', 'social_snapshot',
+                        'register_account', 'sign_out', 'rotate_token', 'update_presence', 'social_snapshot',
                         'search_users', 'send_friend_request', 'respond_friend_request',
                         'remove_friend', 'publish_pack', 'finish_pack_upload', 'unpublish_pack',
                         'request_pack_access', 'respond_pack_request', 'get_pack_download')
@@ -122,13 +122,20 @@ $$;
 
 create table if not exists public.users (
   id          uuid primary key default gen_random_uuid(),
-  username    text not null check (username ~ '^[A-Za-z0-9_]{3,20}$'),
+  username    text not null check (username ~ '^[a-z0-9_]{3,20}$'),
   token_hash  text not null check (token_hash ~ '^[0-9a-f]{64}$'),
   created_at  timestamptz not null default now(),
   last_seen   timestamptz not null default now()
 );
 -- Унікальність без урахування регістру: «User» і «user» — одне ім'я.
 create unique index if not exists users_username_lower on public.users (lower(username));
+
+-- v0.4.3: @username зберігається лише в нижньому регістрі. Наявні «SteveUA» стають «steveua»
+-- (унікальний індекс по lower(username) гарантує, що конфліктів немає). id і token_hash не
+-- змінюються, тож гравці лишаються в акаунтах — виходити й входити заново не потрібно.
+update public.users set username = lower(username) where username <> lower(username);
+alter table public.users drop constraint if exists users_username_check;
+alter table public.users add constraint users_username_check check (username ~ '^[a-z0-9_]{3,20}$');
 
 create table if not exists public.presence (
   user_id         uuid primary key references public.users (id) on delete cascade,
@@ -216,7 +223,8 @@ begin
   ) then
     raise exception 'auth_failed' using errcode = '28000';
   end if;
-  update public.users set last_seen = now() where id = p_user;
+  -- last_seen тут не оновлюється: його бачать друзі, а в режимі невидимки лаунчер теж ходить
+  -- у RPC. «Був у мережі» оновлюють лише видимі статуси в update_presence.
 end;
 $$;
 
@@ -268,6 +276,7 @@ grant execute on function public.can_upload_pack(text) to anon, authenticated;
 
 -- Реєстрація @username. Якщо ім'я (без урахування регістру) вже належить цьому ж токену —
 -- повертає наявний акаунт (повторний вхід на тому ж комп'ютері). Інакше — username_taken.
+-- Ім'я завжди зберігається в нижньому регістрі (старі лаунчери можуть надіслати «SteveUA»).
 create or replace function public.register_account(p_username text, p_token_hash text)
 returns json
 language plpgsql
@@ -282,6 +291,7 @@ begin
   if p_username is null or p_username !~ '^[A-Za-z0-9_]{3,20}$' then
     raise exception 'invalid_username';
   end if;
+  p_username := lower(p_username);
   if p_token_hash is null or p_token_hash !~ '^[0-9a-f]{64}$' then
     raise exception 'invalid_token';
   end if;
@@ -291,10 +301,10 @@ begin
 
   if v_id is not null then
     if v_hash = p_token_hash then
-      update public.users set last_seen = now() where id = v_id;
+      update public.users set last_seen = now(), username = lower(username) where id = v_id;
       insert into public.presence (user_id, status) values (v_id, 'online')
         on conflict (user_id) do update set status = 'online', updated_at = now();
-      return json_build_object('id', v_id, 'username', v_name, 'created', false);
+      return json_build_object('id', v_id, 'username', lower(v_name), 'created', false);
     end if;
     raise exception 'username_taken';
   end if;
@@ -307,6 +317,29 @@ begin
   end;
   insert into public.presence (user_id, status) values (v_id, 'online');
   return json_build_object('id', v_id, 'username', p_username, 'created', true);
+end;
+$$;
+
+-- v0.4.3: новий секрет акаунта (кнопка «Згенерувати новий» і автоматично після входу з кодом
+-- відновлення). Перевіряє чинний токен і замінює token_hash — старий код відновлення більше
+-- не працює. Повторний виклик з тим самим новим хешем нічого не ламає (ідемпотентно).
+create or replace function public.rotate_token(p_user uuid, p_token text, p_new_hash text)
+returns json
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+begin
+  if p_new_hash is null or p_new_hash !~ '^[0-9a-f]{64}$' then
+    raise exception 'invalid_token';
+  end if;
+  -- Уже замінено цим самим хешем (повтор після обірваної відповіді) — успіх.
+  if exists (select 1 from public.users where id = p_user and token_hash = p_new_hash) then
+    return json_build_object('ok', true);
+  end if;
+  perform public.tp_auth(p_user, p_token);
+  update public.users set token_hash = p_new_hash where id = p_user;
+  return json_build_object('ok', true);
 end;
 $$;
 
@@ -354,6 +387,10 @@ begin
   perform public.tp_auth(p_user, p_token);
   if p_status not in ('online', 'playing', 'offline') then
     raise exception 'invalid_status';
+  end if;
+  -- «Був у мережі» — лише для видимих статусів: режим невидимки шле 'offline' і не світиться.
+  if p_status <> 'offline' then
+    update public.users set last_seen = now() where id = p_user;
   end if;
 
   if p_status <> 'playing' then
@@ -870,6 +907,7 @@ $$;
 revoke execute on function
   public.register_account(text, text),
   public.sign_out(uuid, text),
+  public.rotate_token(uuid, text, text),
   public.update_presence(uuid, text, text, text, text, text, text, text, text, uuid, timestamptz),
   public.social_snapshot(uuid, text),
   public.search_users(uuid, text, text),
@@ -887,6 +925,7 @@ from public;
 grant execute on function
   public.register_account(text, text),
   public.sign_out(uuid, text),
+  public.rotate_token(uuid, text, text),
   public.update_presence(uuid, text, text, text, text, text, text, text, text, uuid, timestamptz),
   public.social_snapshot(uuid, text),
   public.search_users(uuid, text, text),

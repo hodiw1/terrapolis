@@ -67,7 +67,14 @@ struct Meta {
     loader_version: String,
     java_major: Option<u32>,
     recommended_ram_mb: Option<u32>,
+    /// Автор збірки для бейджа «Автор» у лаунчері (необов'язково).
+    #[serde(default)]
+    author: String,
 }
+
+/// Іконка автора — поруч із manifest.json (як icon.png і bg.png).
+const AUTHOR_ICON: &str = "autor.png";
+const AUTHOR_ICON_LIMIT: usize = 512 * 1024;
 
 #[derive(Serialize)]
 struct LoaderOut {
@@ -101,6 +108,8 @@ struct ManifestOut {
     java_major: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     recommended_ram_mb: Option<u32>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    author: String,
     files: Vec<FileOut>,
 }
 
@@ -818,6 +827,9 @@ fn validate_meta(meta: &Meta) -> Result<(), String> {
             return Err("RAM має бути від 1024 до 65536 МБ".to_string());
         }
     }
+    if meta.author.chars().count() > 40 || meta.author.chars().any(char::is_control) {
+        return Err("автор: до 40 символів, без переносів рядка".to_string());
+    }
     Ok(())
 }
 
@@ -861,6 +873,7 @@ async fn read_meta(base: &FsPath) -> Meta {
         loader_version: text("/loader/version", ""),
         java_major: number("/java_major"),
         recommended_ram_mb: number("/recommended_ram_mb"),
+        author: text("/author", ""),
     }
 }
 
@@ -942,7 +955,43 @@ async fn sync(State(state): State<Shared>) -> ApiResult {
 
 async fn get_meta(State(state): State<Shared>) -> ApiResult {
     let meta = read_meta(&state.base).await;
-    Ok(Json(json!(meta)))
+    let mut value = json!(meta);
+    value["has_author_icon"] = json!(state.base.join(AUTHOR_ICON).is_file());
+    Ok(Json(value))
+}
+
+/// Прев'ю autor.png для форми метаданих.
+async fn get_author_icon(State(state): State<Shared>) -> Response {
+    match tokio::fs::read(state.base.join(AUTHOR_ICON)).await {
+        Ok(bytes) => ([(header::CONTENT_TYPE, "image/png"), (header::CACHE_CONTROL, "no-store")], bytes).into_response(),
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+/// Завантажує autor.png (лише справжній PNG до 512 КБ) поруч із manifest.json.
+async fn upload_author_icon(State(state): State<Shared>, mut multipart: Multipart) -> ApiResult {
+    let field = multipart
+        .next_field()
+        .await
+        .map_err(|e| fail(e))?
+        .ok_or_else(|| fail("файл не надіслано"))?;
+    let bytes = field.bytes().await.map_err(|e| fail(e))?;
+    if bytes.len() > AUTHOR_ICON_LIMIT {
+        return Err(fail("autor.png завеликий (до 512 КБ)"));
+    }
+    if !bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a]) {
+        return Err(fail("потрібен файл .png"));
+    }
+    let target = state.base.join(AUTHOR_ICON);
+    let temp = state.base.join(format!("{AUTHOR_ICON}.part"));
+    tokio::fs::write(&temp, &bytes).await.map_err(|e| fail(e))?;
+    tokio::fs::rename(&temp, &target).await.map_err(|e| fail(e))?;
+    Ok(Json(json!({ "saved": AUTHOR_ICON })))
+}
+
+async fn delete_author_icon(State(state): State<Shared>) -> ApiResult {
+    let _ = tokio::fs::remove_file(state.base.join(AUTHOR_ICON)).await;
+    Ok(Json(json!({ "deleted": AUTHOR_ICON })))
 }
 
 async fn list_files(State(state): State<Shared>, Path(category): Path<String>) -> ApiResult {
@@ -1146,6 +1195,7 @@ async fn publish(State(state): State<Shared>, Json(meta): Json<Meta>) -> ApiResu
         },
         java_major: meta.java_major,
         recommended_ram_mb: meta.recommended_ram_mb,
+        author: meta.author.trim().to_string(),
         files,
     };
     let text = serde_json::to_string_pretty(&manifest).map_err(|e| fail(e))?;
@@ -1164,6 +1214,13 @@ async fn publish(State(state): State<Shared>, Json(meta): Json<Meta>) -> ApiResu
         None => {
             paths.push("pack".to_string());
             paths.push("manifest.json".to_string());
+            // autor.png у корені: новий, змінений або видалений (тоді він ще відстежується git).
+            let tracked = git_stdout(&state.root, &["ls-files", "--", AUTHOR_ICON])
+                .await
+                .is_ok_and(|out| !out.trim().is_empty());
+            if state.base.join(AUTHOR_ICON).is_file() || tracked {
+                paths.push(AUTHOR_ICON.to_string());
+            }
         }
     }
     if state.root.join("projects.json").is_file() {
@@ -1415,6 +1472,10 @@ async fn main() {
         )
         .route("/api/sync", post(sync))
         .route("/api/meta", get(get_meta))
+        .route(
+            "/api/author-icon",
+            get(get_author_icon).post(upload_author_icon).delete(delete_author_icon),
+        )
         .route(
             "/api/files/:category",
             get(list_files).post(upload_files).delete(delete_file),

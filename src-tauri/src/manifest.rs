@@ -44,6 +44,9 @@ pub struct Manifest {
     pub java_major: Option<u32>,
     #[serde(default)]
     pub recommended_ram_mb: Option<u32>,
+    /// Автор збірки для бейджа «Автор» (необов'язково; іконка — `autor.png` поруч із manifest.json).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub author: String,
     #[serde(default)]
     pub files: Vec<ManifestFile>,
 }
