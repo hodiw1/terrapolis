@@ -2,47 +2,45 @@
 
 # 🏛️ TERRAPOLIS
 
-**Легкий і швидкий самостійний ігровий лаунчер: запускай збірки, керуй модами, грай із друзями та підключайся до проєктів спільноти**
+**Легкий і швидкий десктопний ігровий лаунчер: керуй збірками, модами, грай із друзями та підключайся до проєктів спільноти**
+
+*Lightweight and fast desktop game launcher: manage modpacks, customize mods, play with friends, and join community projects*
 
 <p>
-  <img src="https://img.shields.io/badge/Release-v0.5.0-22c55e?style=for-the-badge&logo=github&logoColor=white" alt="Release v0.5.0" />
+  <img src="https://img.shields.io/badge/Release-v0.5.1-22c55e?style=for-the-badge&logo=github&logoColor=white" alt="Release v0.5.1" />
   <img src="https://img.shields.io/badge/Core-Rust-dea584?style=for-the-badge&logo=rust&logoColor=black" alt="Rust" />
   <img src="https://img.shields.io/badge/Engine-Tauri_v2-24C8DB?style=for-the-badge&logo=tauri&logoColor=white" alt="Tauri v2" />
   <img src="https://img.shields.io/badge/UI-WebView2-0078D7?style=for-the-badge&logo=microsoftedge&logoColor=white" alt="WebView2" />
   <img src="https://img.shields.io/badge/Platform-Windows-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows" />
 </p>
 
+[🇺🇦 Українська](#-українська-версія) • [🇬🇧 English](#-english-version)
+
 </div>
 
 ---
 
-## ✨ Про проєкт
+## 🇺🇦 Українська версія
 
-**Terrapolis** — це легкий і швидкий самостійний клієнт керування збірками та запуску ігрових інстанцій на сучасному стеку **Rust + WebView2 (Tauri v2)**. У ньому зручно запускати клієнт, створювати власні збірки з потрібною версією гри та завантажувачем, ділитися ними з друзями, а головна фіча — **проєкти**: власні проєкти зі збірками для своєї спільноти та підключення до проєктів інших спільнот за кодом або `owner/repo`.
+### ✨ Про проєкт
 
-Проєкт не обов'язковий: лаунчер повністю працює й без нього — створюй власні збірки або встановлюй готові з **Modrinth** і **CurseForge**.
+**Terrapolis** — це настільний клієнт керування збірками та запуску ігрових інстанцій для Windows, побудований на стеку **Rust + WebView2 (Tauri v2)**. Лаунчер дозволяє створювати власні збірки з потрібною версією гри й завантажувачем, встановлювати контент із **Modrinth** та **CurseForge**, обмінюватися збірками з друзями, а також підключатися до **проєктів спільноти** за кодом або адресою репозиторію (`owner/repo`).
 
-На відміну від важких лаунчерів на Electron або Python, Terrapolis використовує нативний компонент Windows **WebView2** та скомпільований бекенд на **Rust**, тож займає лічені мегабайти й запускається за долі секунди.
+Використання системного компонента **WebView2** та скомпільованого бекенду на **Rust** дозволяє обійтися без вбудованого браузера Chromium, зменшити споживання оперативної пам'яті у фоні та забезпечити швидкий запуск із локального кешу.
 
----
+### 🚀 Основні можливості
 
-## 🚀 Ключові особливості
+- ⚡ **Нативна архітектура (Rust + WebView2):** миттєвий старт із дискового кешу, модульний інтерфейс, фонове хешування файлів і нативні діалоги вибору файлів Windows.
+- 👤 **Акаунт, 3D-скіни та друзі:** унікальний `@username` із прив'язкою до пристрою, кодом відновлення та можливістю повного видалення профілю; до 5 ігрових ніків зі скінами в інтерактивному **3D-прев'ю** (з підтримкою другого шару), список друзів, **Rich Presence** із живим таймером ігрової сесії та режим невидимки.
+- 🤝 **Спільні збірки з друзями:** налаштування видимості власних збірок (*Приватна*, *Публічна для друзів*, *За проханням*), система запитів на доступ і встановлення збірок друзів в один клік.
+- 🧩 **Власні збірки:** підтримка *Vanilla, Fabric, Forge, NeoForge, Quilt*, імпорт та експорт архівів `.zip`, автоматичне завантаження **Java (Adoptium Temurin JRE)** і потрібних модлоадерів.
+- 🛒 **Каталог контенту:** пошук і встановлення модів, ресурс-паків, шейдерів (із підказкою та встановленням Iris / Oculus) і готових збірок (`.mrpack` з Modrinth, `.zip` з CurseForge) із фільтрацією під версію гри та завантажувач.
+- 🌐 **Проєкти спільноти:** підключення за кодом або `owner/repo`, перегляд списку публічних проєктів, швидка синхронізація збірок через дзеркала без затримок CDN та перевірка цілісності файлів за **SHA-256**.
+- 🛡️ **Дзеркала, офлайн-режим і захист даних:** автоматичний вибір найшвидшого дзеркала, автономний запуск встановлених збірок без інтернету, збереження особистих світів гравця (`saves/`) під час оновлення й ремонту, а також утиліта **Manifest Builder** із вбудованим дебагером сумісності модів для авторів проєктів.
+- 🎨 **Персоналізація та налаштування:** структуровані налаштування зі швидкою навігацією по розділах, шість акцентних палітр, інтерактивний **Dynamic Island** з історією дій, звукові сповіщення та двомовний інтерфейс (`UKR` / `ENG`).
+- 🚀 **Кероване оновлення клієнта:** перевірка нових версій через **GitHub Releases** із переглядом Changelog, підтримкою обов'язкових оновлень та опціональним автооновленням.
 
-- ⚡ **Нативна швидкодія (Rust + WebView2):** миттєвий старт із локального кешу, модульна архітектура UI, мінімальне споживання пам'яті у фоні та нативні діалоги вибору файлів без фрізів інтерфейсу.
-- 👤 **Єдиний акаунт, 3D-скіни та друзі:** унікальний `@username` із прив'язкою до пристрою та кодом відновлення, до 5 ігрових ніків зі скінами в інтерактивному **3D-прев'ю** (із підтримкою другого шару), список друзів, живий **Rich Presence** із таймером ігрової сесії та режим невидимки.
-- 🤝 **Спільні збірки з друзями:** налаштування видимості власних збірок (*Приватна*, *Публічна для друзів*, *За проханням*), запити на доступ із миттєвими сповіщеннями та встановлення збірок друзів в один клік.
-- 🧩 **Власні збірки:** вибір версії гри та завантажувача (*Vanilla, Fabric, Forge, NeoForge, Quilt*), автоматичне встановлення `CustomSkinLoader`, імпорт/експорт `.zip` та збереження стартових світів (`saves/`).
-- 🛒 **Каталог контенту в стилі Prism Launcher:** моди, ресурс-паки, шейдери (з підказкою та встановленням Iris / Oculus в один клік) і **готові збірки** (`.mrpack` з Modrinth, `.zip` з CurseForge) із детальним переглядом інформації про кожен мод.
-- 🌐 **Проєкти спільноти:** підключення за кодом або `owner/repo`, список публічних проєктів, миттєва синхронізація збірок через дзеркала та pre-launch дебагер, що звіряє файли за **SHA-256**.
-- 🛡️ **Дзеркала, офлайн-режим та захист даних:** автоматичне перемикання між резервними джерелами, автономний запуск власних збірок без інтернету, захист особистих світів гравця при оновленні й видаленні.
-- 🎨 **Персоналізація та UX:** двокроковий перший запуск (нік, звуковий тест сповіщень, вибір палітри з живим прев'ю), шість акцентних палітр, інтерактивний **Dynamic Island** з історією дій, звукові сповіщення та двомовний інтерфейс (`UKR` / `ENG`).
-- 🛠️ **Автоматичне розгортання середовища:** самостійне завантаження **Java (Adoptium Temurin JRE)** і модлоадерів.
-- 🧹 **Danger Zone:** очищення даних зі збереженням профілів і проєктів або повне видалення лаунчера разом із кешем WebView2.
-- 🚀 **Кероване оновлення клієнта:** перевірка нових версій через **GitHub Releases** із Changelog та опціональним автооновленням.
-
----
-
-## 🛠️ Технологічний стек
+### 🛠️ Технологічний стек
 
 | Компонент | Технологія | Призначення |
 | :--- | :--- | :--- |
@@ -54,19 +52,73 @@
 
 > CurseForge працює з безкоштовним API-ключем (Налаштування → «Джерела модів» або змінна середовища `CURSEFORGE_API_KEY`). Modrinth працює без ключа.
 
----
-
-## 📥 Встановлення
+### 📥 Встановлення
 
 1. Перейдіть у розділ **[Releases](../../releases)** цього репозиторію.
-2. Відкрийте актуальний випуск **`v0.5.0`**.
+2. Відкрийте актуальний випуск **`v0.5.1`**.
 3. У блоці **Assets** завантажте інсталятор **`terrapolis-installer.exe`** або портативну версію **`terrapolis-portable.exe`**.
-4. Запустіть лаунчер, пройдіть коротке налаштування профілю та обирайте збірку або підключайте проєкт спільноти.
+4. Запустіть лаунчер, пройдіть початкове налаштування профілю та обирайте збірку або підключайте проєкт спільноти.
 
----
-
-## 🗺️ Roadmap розвитку
+### 🗺️ Roadmap розвитку
 
 - ✅ **`v0.1.x – v0.2.x`** — Базовий каркас на Rust + Tauri v2, мульти-проєктна архітектура та графітовий UI.
 - ✅ **`v0.3.x`** — Запуск і створення збірок, система дзеркал, офлайн-режим, дебагер цілісності, підтримка стартових світів (`saves/`) та слайд-шоу фонів.
-- ✅ **`v
+- ✅ **`v0.4.x`** — Самостійний режим без обов'язкового проєкту, каталог контенту, акцентні палітри, єдиний акаунт `@username`, друзі з Rich Presence, спільні збірки та код відновлення.
+- 🚀 **`v0.5.x`** *(актуальний етап)* — Модульна архітектура фронтенду, швидка синхронізація дзеркал без затримок CDN, оновлені вкладки «Акаунт» і «Налаштування», обов'язкові оновлення клієнта та пре-публікаційний дебагер сумісності модів у `manifest-builder`.
+- 🔮 **`v0.6.x+`** — Подальший розвиток платформи та нові можливості спільноти.
+
+---
+
+## 🇬🇧 English Version
+
+### ✨ About the Project
+
+**Terrapolis** is a desktop modpack manager and game instance launcher for Windows built on **Rust + WebView2 (Tauri v2)**. It lets you create custom modpacks with your preferred game version and mod loader, install content from **Modrinth** and **CurseForge**, share packs with friends, and connect to **community projects** via an invite code or repository path (`owner/repo`).
+
+By relying on the native Windows **WebView2** runtime and a compiled **Rust** backend instead of bundling Chromium, Terrapolis keeps background memory usage low and starts quickly from local cache.
+
+### 🚀 Key Features
+
+- ⚡ **Native Architecture (Rust + WebView2):** instant startup from disk cache, modular UI, multi-threaded file hashing, and native Windows file dialogs.
+- 👤 **Account, 3D Skins & Friends:** unique `@username` tied to your device with a recovery code and full account deletion option; up to 5 in-game nicknames with individual skins in an interactive **3D viewer** (including outer layer support), friends list, **Rich Presence** with a live session timer, and invisible mode.
+- 🤝 **Sharing Modpacks with Friends:** configurable visibility for custom instances (*Private*, *Public for friends*, *On request*), access request workflow, and one-click installation of shared packs.
+- 🧩 **Custom Modpacks:** support for *Vanilla, Fabric, Forge, NeoForge, and Quilt*, `.zip` archive import/export, and automatic setup of **Java (Adoptium Temurin JRE)** and mod loaders.
+- 🛒 **Content Catalog:** search and install mods, resource packs, shaders (with Iris / Oculus detection and one-click install), and ready-to-play modpacks (`.mrpack` from Modrinth, `.zip` from CurseForge) filtered by game version and loader.
+- 🌐 **Community Projects:** connect via project code or `owner/repo`, browse public projects, synchronize modpacks rapidly across mirrors without CDN caching delays, and verify file integrity with **SHA-256**.
+- 🛡️ **Mirrors, Offline Mode & Data Protection:** automatic selection of the fastest mirror, offline launch for installed instances, preservation of player worlds (`saves/`) during updates and repairs, plus the **Manifest Builder** tool with a built-in mod compatibility debugger for project maintainers.
+- 🎨 **Customization & Settings:** structured settings with a quick-jump section sidebar, six accent palettes, an interactive **Dynamic Island** with action history, audio notifications, and a bilingual interface (`UKR` / `ENG`).
+- 🚀 **Controlled Client Updates:** automatic update checks via **GitHub Releases** with Changelog preview, support for required updates, and optional auto-update.
+
+### 🛠️ Tech Stack
+
+| Component | Technology | Purpose |
+| :--- | :--- | :--- |
+| **Backend & Core** | ![Rust](https://img.shields.io/badge/-Rust-000000?style=flat-square&logo=rust&logoColor=dea584) | File system operations, SHA-1/SHA-256/SHA-512 hashing, networking, JVM launch |
+| **Desktop Framework** | ![Tauri](https://img.shields.io/badge/-Tauri_v2-000000?style=flat-square&logo=tauri&logoColor=24C8DB) | Bridge between the Rust core and UI, native system events |
+| **Frontend Runtime** | ![WebView2](https://img.shields.io/badge/-WebView2-0078D7?style=flat-square&logo=microsoftedge&logoColor=0078D7) | Lightweight rendering of the modular UI and 3D skin preview via Windows |
+| **Cloud & Social** | ![Supabase](https://img.shields.io/badge/-Supabase-000000?style=flat-square&logo=supabase&logoColor=3ECF8E) | `@username` accounts, friends list, Rich Presence, and modpack sharing |
+| **CI/CD & Hosting** | ![GitHub Actions](https://img.shields.io/badge/-GitHub_Actions-000000?style=flat-square&logo=githubactions&logoColor=2088FF) | Automated cloud `.exe` builds and update distribution |
+
+> CurseForge works with a free API key (Settings → "Mod sources" or the `CURSEFORGE_API_KEY` environment variable). Modrinth works without an API key.
+
+### 📥 Installation
+
+1. Go to the **[Releases](../../releases)** page of this repository.
+2. Open the latest **`v0.5.1`** release.
+3. Under **Assets**, download either the Windows installer **`terrapolis-installer.exe`** or the standalone portable executable **`terrapolis-portable.exe`**.
+4. Launch Terrapolis, complete the initial profile setup, and create a modpack or connect to a community project.
+
+### 🗺️ Roadmap
+
+- ✅ **`v0.1.x – v0.2.x`** — Core architecture on Rust + Tauri v2, multi-project structure, and graphite UI.
+- ✅ **`v0.3.x`** — Modpack launching and creation, mirror fallback system, offline mode, integrity debugger, starter worlds (`saves/`), and background slideshows.
+- ✅ **`v0.4.x`** — Standalone mode without a required project, content catalog, accent palettes, unified `@username` accounts, friends with Rich Presence, shared modpacks, and recovery codes.
+- 🚀 **`v0.5.x`** *(current)* — Modular frontend architecture, fast mirror synchronization without CDN delays, redesigned Account and Settings views, required client updates, and a pre-publish mod compatibility debugger in `manifest-builder`.
+- 🔮 **`v0.6.x+`** — Further platform improvements and new community features.
+
+---
+
+<div align="center">
+  <sub>Розроблено командою <b>HDT</b> • Developed by <b>HDT</b> • 2026</sub><br/>
+  <sub>NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.</sub>
+</div>
