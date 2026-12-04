@@ -71,8 +71,26 @@ export function renderAccountCard() {
 const ACC = { seq: 0, details: null, renaming: false, deleting: false };
 
 /** Перемикач підрозділів. Обидві панелі — в одній сітці, тож ширина не стрибає. */
+const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+/** Перезапуск анімації появи підрозділу: зняти клас → reflow → поставити знову.
+    Клас знімається по animationend, тож тимчасовий overflow-y: hidden вкладки не залишається. */
+function playPaneEnter(node) {
+  for (const p of [el.accSkins, el.accManage]) if (p !== node) p.classList.remove("is-entering");
+  if (reduceMotion.matches) return;
+  node.classList.remove("is-entering");
+  void node.offsetWidth;
+  node.classList.add("is-entering");
+}
+for (const p of [el.accSkins, el.accManage]) {
+  p.addEventListener("animationend", (event) => {
+    if (event.target === p) p.classList.remove("is-entering");
+  });
+}
+
 export function setAccountPane(name, focus = false) {
   const pane = name === "manage" ? "manage" : "skins";
+  const changed = S.accPane !== pane;
   S.accPane = pane;
   for (const button of el.accSeg.querySelectorAll("[data-acc]")) {
     const on = button.dataset.acc === pane;
@@ -83,6 +101,8 @@ export function setAccountPane(name, focus = false) {
   }
   el.accSkins.hidden = pane !== "skins";
   el.accManage.hidden = pane !== "manage";
+  // Лише справжня зміна підрозділу — повторні виклики й фонові оновлення не миготять.
+  if (changed) playPaneEnter(pane === "manage" ? el.accManage : el.accSkins);
   if (pane === "manage") {
     renderAccountCard();
     loadAccountDetails();

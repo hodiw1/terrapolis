@@ -5288,16 +5288,20 @@ body.calm .tp-bar i {
   min-width: 0;
 }
 
+/* Префікс — коробка фіксованої ширини (1.1em) від лівого відступу поля; текст починається
+   після неї ще з ~0.4rem проміжку, тож жирний «@» не липне до нікнейму. */
 .at-input > span {
   position: absolute;
-  left: 0.85rem;
+  left: 0.95rem;
+  width: 1.1em;
+  line-height: 1;
   font-weight: 700;
   color: var(--accent);
   pointer-events: none;
 }
 
 .at-input input[type="text"] {
-  padding-left: 1.85rem;
+  padding-left: calc(0.95rem + 1.1em + 0.4rem);
 }
 
 .at-input-lg input[type="text"] {
@@ -7846,6 +7850,40 @@ input[type="text"].ac-code.is-masked {
 /* [hidden] сильніший за display: grid панелей. */
 .acc-pane[hidden] {
   display: none !important;
+}
+
+/* Поява підрозділу при перемиканні «Нікнейми та скіни» ⇄ «Керування акаунтом»:
+   лише opacity + transform (GPU), фірмова крива. Клас ставить account.js і знімає по animationend. */
+@keyframes acc-pane-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.acc-pane.is-entering {
+  animation: acc-pane-in var(--slow) var(--ease) backwards;
+}
+
+/* Панель рухається цілком — дочірній каскад .view.on > .profiles-grid > * не дублює рух. */
+.view.on > .acc-pane.is-entering > * {
+  animation: none;
+}
+
+/* Зсув на 8px розширює область прокрутки — на час появи її не показуємо
+   (scrollbar-gutter: stable тримає ширину, тож вміст не стрибає). */
+.view-profiles:has(> .acc-pane.is-entering) {
+  overflow-y: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .acc-pane.is-entering {
+    animation: none;
+  }
 }
 
 /* Ліва картка скіна тягнеться до висоти правої колонки (а не навпаки), тож немає зайвої висоти. */
