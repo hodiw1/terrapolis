@@ -342,39 +342,17 @@
         </aside>
       </section>
 
-      <!-- ПРОФІЛІ -->
+      <!-- АКАУНТ: «Нікнейми та скіни» і «Керування акаунтом» -->
       <section class="view view-profiles" data-view="profiles">
-        <div class="view-head">
+        <div class="view-head acc-head">
           <h2 data-i18n="profiles.title">Акаунт</h2>
-          <p data-i18n="profiles.sub">Один акаунт Terrapolis — кілька ігрових ніків. Кнопка «Грати» використовує активний нік.</p>
-        </div>
-        <div class="account-card glass" id="accountCard">
-          <span class="ac-avatar" aria-hidden="true">@</span>
-          <div class="ac-info">
-            <b id="acUser">@—</b>
-            <small id="acState"><i class="cloud-dot"></i><span></span></small>
+          <div class="seg acc-seg" id="accSeg" role="tablist" data-i18n-aria="acc.sections" aria-label="Розділи акаунта">
+            <button type="button" role="tab" id="accTabSkins" data-acc="skins" aria-controls="accSkins" aria-selected="true" class="on" data-i18n="acc.skins">Нікнейми та скіни</button>
+            <button type="button" role="tab" id="accTabManage" data-acc="manage" aria-controls="accManage" aria-selected="false" data-i18n="acc.manage">Керування акаунтом</button>
           </div>
-          <!-- Код відновлення: замаскований, «Показати» / «Скопіювати» -->
-          <div class="ac-recovery" id="acRecovery" data-i18n-title="account.recoveryTip" title="З цим кодом акаунт можна відновити на іншому ПК або після перевстановлення Windows. Нікому його не показуй.">
-            <label class="ac-rec-label" for="acCode" data-i18n="account.recovery">Код відновлення акаунта</label>
-            <div class="ac-rec-row">
-              <input id="acCode" class="ac-code is-masked" type="text" readonly spellcheck="false" autocomplete="off" value="">
-              <button class="btn btn-ghost btn-sm" id="acCodeShow" type="button" data-i18n="account.recoveryShow">Показати</button>
-              <button class="btn btn-ghost btn-sm" id="acCodeCopy" type="button" data-i18n="account.recoveryCopy">Скопіювати</button>
-              <button class="btn btn-ghost btn-sm" id="acCodeNew" type="button" data-i18n="account.recoveryNew">Згенерувати новий</button>
-            </div>
-          </div>
-          <!-- Режим невидимки: друзі бачать гравця офлайн (зберігається локально) -->
-          <label class="ac-invisible" for="acInvisible" data-i18n-title="inv.hint" title="Друзі бачитимуть тебе офлайн — без гри, збірки й часу. Налаштування зберігається на цьому ПК.">
-            <span class="switch"><input type="checkbox" id="acInvisible"><span></span></span>
-            <span data-i18n="inv.title">Режим невидимки</span>
-          </label>
-          <button class="btn btn-danger btn-sm" id="logoutBtn" type="button">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>
-            <span data-i18n="account.logout">Вийти з акаунта</span>
-          </button>
         </div>
-        <div class="profiles-grid">
+
+        <div class="acc-pane profiles-grid" id="accSkins" role="tabpanel" aria-labelledby="accTabSkins">
           <div class="skin-col">
             <div class="skin-stage glass">
               <canvas id="skinBody" data-i18n-title="profiles.rotate" title="Потягни мишкою, щоб обернути. Двічі клацни — повернути як було." data-i18n-aria="profiles.preview" role="img" aria-label="3D-перегляд скіна"></canvas>
@@ -387,7 +365,6 @@
               <p class="note" data-i18n-html="profiles.skinNote">Скін бачиш <b>лише ти</b> (якщо в збірці є мод CustomSkinLoader). Щоб його бачили інші гравці, сервер має підтримувати скіни — уточни в адміністратора.</p>
             </div>
           </div>
-
           <div class="profile-col">
             <form class="add-row glass" id="addProfileForm" novalidate autocomplete="off">
               <input id="newNick" type="text" maxlength="16" spellcheck="false" data-i18n-ph="profiles.newPh" placeholder="Новий нікнейм">
@@ -401,6 +378,73 @@
                 <b id="slotsText"></b>
                 <div class="slots-pips" id="slotsPips" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
                 <small data-i18n="slots.hint">Кожен слот — окремий ігровий нік зі своїм скіном.</small>
+              </div>
+            </div>
+          </div>
+        </div>
+        </div>
+
+        <div class="acc-pane acc-manage" id="accManage" role="tabpanel" aria-labelledby="accTabManage" hidden>
+          <div class="acc-col">
+            <div class="card glass acc-info" id="accountCard">
+              <div class="acc-id">
+                <span class="ac-avatar" aria-hidden="true">@</span>
+                <div class="ac-info">
+                  <b id="acUser">@—</b>
+                  <small id="acState"><i class="cloud-dot"></i><span></span></small>
+                </div>
+              </div>
+              <dl class="acc-facts">
+                <div><dt data-i18n="acc.created">Акаунт створено</dt><dd id="acCreated">—</dd></div>
+                <div><dt data-i18n="acc.friends">Друзів</dt><dd id="acFriends">—</dd></div>
+                <div class="wide"><dt>Account ID</dt><dd class="mono selectable" id="acId">—</dd></div>
+              </dl>
+              <!-- Режим невидимки: друзі бачать гравця офлайн (зберігається локально) -->
+              <label class="toggle-row" for="acInvisible" data-i18n-title="inv.hint" title="Друзі бачитимуть тебе офлайн — без гри, збірки й часу. Налаштування зберігається на цьому ПК.">
+                <span class="toggle-text">
+                  <b data-i18n="inv.title">Режим невидимки</b>
+                  <small data-i18n="acc.invisibleHint">Друзі бачать тебе офлайн — без гри та збірки.</small>
+                </span>
+                <span class="switch"><input type="checkbox" id="acInvisible"><span></span></span>
+              </label>
+              <button class="btn btn-ghost btn-sm acc-logout" id="logoutBtn" type="button">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>
+                <span data-i18n="account.logout">Вийти з акаунта</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="acc-col">
+            <div class="card glass">
+              <h3 data-i18n="acc.usernameTitle">Унікальний @username</h3>
+              <form class="add-row" id="renameForm" novalidate autocomplete="off">
+                <div class="at-input"><span aria-hidden="true">@</span><input id="renameInput" type="text" spellcheck="false" maxlength="20" data-i18n-ph="acc.usernamePh" placeholder="новий_username"></div>
+                <button class="btn btn-primary" id="renameBtn" type="submit">
+                  <span class="btn-spin" aria-hidden="true"></span>
+                  <span class="btn-text" data-i18n="acc.usernameSave">Змінити</span>
+                </button>
+              </form>
+              <span class="hint" id="renameHint" data-i18n="acc.usernameRule">3–20 символів: a–z, 0–9 та _. Друзі побачать нове ім'я.</span>
+            </div>
+
+            <div class="card glass ac-recovery" id="acRecovery" data-i18n-title="account.recoveryTip" title="З цим кодом акаунт можна відновити на іншому ПК або після перевстановлення Windows. Нікому його не показуй.">
+              <label class="ac-rec-label" for="acCode"><b data-i18n="account.recovery">Код відновлення акаунта</b></label>
+              <div class="ac-rec-row">
+              <input id="acCode" class="ac-code is-masked" type="text" readonly spellcheck="false" autocomplete="off" value="">
+              <button class="btn btn-ghost btn-sm" id="acCodeShow" type="button" data-i18n="account.recoveryShow">Показати</button>
+              <button class="btn btn-ghost btn-sm" id="acCodeCopy" type="button" data-i18n="account.recoveryCopy">Скопіювати</button>
+              <button class="btn btn-ghost btn-sm" id="acCodeNew" type="button" data-i18n="account.recoveryNew">Згенерувати новий</button>
+            </div>
+              <span class="hint" data-i18n="acc.recoveryHint">Збережи код у безпечному місці: з ним акаунт відновлюється на іншому ПК.</span>
+            </div>
+
+            <div class="card danger-zone acc-danger">
+              <div class="dz-row">
+                <div>
+                  <b data-i18n="acc.deleteTitle">Видалити акаунт назавжди</b>
+                  <small data-i18n="acc.deleteSub">Профіль @username, друзі й заявки, статус і спільні збірки в хмарі. Ігрові ніки, скіни й збірки на цьому ПК залишаться.</small>
+                </div>
+                <button class="btn btn-danger-solid btn-sm" id="deleteAccountBtn" type="button" data-i18n="acc.deleteGo">Видалити…</button>
               </div>
             </div>
           </div>
@@ -501,170 +545,258 @@
         <div class="cl-wrap" id="clWrap"></div>
       </section>
 
-      <!-- НАЛАШТУВАННЯ -->
+      <!-- НАЛАШТУВАННЯ: розділи з якорями + навігація праворуч (sticky, scroll-spy) -->
       <section class="view view-settings" data-view="settings">
         <div class="view-head">
           <h2 data-i18n="settings.title">Налаштування</h2>
         </div>
-        <div class="cards">
-          <div class="card glass">
-            <div class="row-between">
-              <h3 data-i18n="settings.ram">Оперативна пам'ять для гри</h3>
-              <span class="ram-value" id="ramValue">4 ГБ</span>
+        <div class="settings-layout">
+        <div class="settings-main" id="settingsMain">
+          <section class="set-section" id="settings-game" aria-labelledby="settings-game-h">
+            <header class="set-head">
+              <h2 id="settings-game-h" data-i18n="set.game">Гра та продуктивність</h2>
+              <p data-i18n="set.gameSub">Пам'ять, графіка та поведінка кнопки «Встановити».</p>
+            </header>
+            <div class="cards">
+            <div class="card glass" id="settings-ram">
+              <div class="row-between">
+                <h3 data-i18n="settings.ram">Оперативна пам'ять для гри</h3>
+                <span class="ram-value" id="ramValue">4 ГБ</span>
+              </div>
+              <input id="ram" type="range" min="1024" max="8192" step="256" value="4096" aria-labelledby="ramValue">
+              <div class="ram-scale"><span id="ramMin">1 ГБ</span><span id="ramMax">8 ГБ</span></div>
+              <p class="hint" id="ramHint"></p>
+              <p class="hint warn" id="ramWarn" hidden></p>
+              <button class="btn btn-ghost btn-sm" id="ramRecommended" type="button" data-i18n="settings.ramUseRec">Поставити рекомендоване</button>
             </div>
-            <input id="ram" type="range" min="1024" max="8192" step="256" value="4096" aria-labelledby="ramValue">
-            <div class="ram-scale"><span id="ramMin">1 ГБ</span><span id="ramMax">8 ГБ</span></div>
-            <p class="hint" id="ramHint"></p>
-            <p class="hint warn" id="ramWarn" hidden></p>
-            <button class="btn btn-ghost btn-sm" id="ramRecommended" type="button" data-i18n="settings.ramUseRec">Поставити рекомендоване</button>
-          </div>
 
-          <div class="card glass">
-            <h3 data-i18n="settings.graphics">Пресет графіки</h3>
-            <div class="seg" id="presetSeg" role="radiogroup">
-              <button type="button" data-preset="low" data-i18n="preset.low">Низька</button>
-              <button type="button" data-preset="medium" data-i18n="preset.medium">Середня</button>
-              <button type="button" data-preset="high" data-i18n="preset.high">Висока</button>
-              <button type="button" data-preset="ultra" data-i18n="preset.ultra">Ультра</button>
+            <div class="card glass" id="settings-graphics">
+              <h3 data-i18n="settings.graphics">Пресет графіки</h3>
+              <div class="seg" id="presetSeg" role="radiogroup">
+                <button type="button" data-preset="low" data-i18n="preset.low">Низька</button>
+                <button type="button" data-preset="medium" data-i18n="preset.medium">Середня</button>
+                <button type="button" data-preset="high" data-i18n="preset.high">Висока</button>
+                <button type="button" data-preset="ultra" data-i18n="preset.ultra">Ультра</button>
+              </div>
+              <p class="hint" data-i18n="settings.presetHint">Застосовується автоматично один раз — під час встановлення збірки. Гучність, клавіші й чутливість миші лаунчер не змінює.</p>
+              <button class="btn btn-ghost btn-sm" id="applyPreset" type="button"></button>
             </div>
-            <p class="hint" data-i18n="settings.presetHint">Застосовується автоматично один раз — під час встановлення збірки. Гучність, клавіші й чутливість миші лаунчер не змінює.</p>
-            <button class="btn btn-ghost btn-sm" id="applyPreset" type="button"></button>
-          </div>
 
-          <div class="card glass">
-            <h3 data-i18n="settings.lang">Мова</h3>
-            <div class="setting-row">
-              <span data-i18n="settings.uiLang">Мова лаунчера</span>
-              <div class="seg seg-sm" id="uiLangSeg" role="radiogroup">
-                <button type="button" data-lang="uk">UKR</button>
-                <button type="button" data-lang="en">ENG</button>
+            <div class="card glass" id="settings-autolaunch">
+              <h3 data-i18n="settings.autoLaunchTitle">Після встановлення збірки</h3>
+              <label class="toggle-row" for="autoLaunch">
+                <span class="toggle-text">
+                  <b data-i18n="settings.autoLaunch">Автозапуск гри після встановлення/оновлення збірки</b>
+                  <small data-i18n="settings.autoLaunchHint">Якщо вимкнено — «Встановити» й «Оновити» лише завантажують і перевіряють файли, а гру запускаєш кнопкою «Грати».</small>
+                </span>
+                <span class="switch"><input type="checkbox" id="autoLaunch"><span></span></span>
+              </label>
+            </div>
+            </div>
+          </section>
+
+          <section class="set-section" id="settings-appearance" aria-labelledby="settings-appearance-h">
+            <header class="set-head">
+              <h2 id="settings-appearance-h" data-i18n="set.appearance">Мова та інтерфейс</h2>
+              <p data-i18n="set.appearanceSub">Мова лаунчера й Minecraft, кольори та звуки.</p>
+            </header>
+            <div class="cards">
+            <div class="card glass" id="settings-lang">
+              <h3 data-i18n="settings.lang">Мова</h3>
+              <div class="setting-row">
+                <span data-i18n="settings.uiLang">Мова лаунчера</span>
+                <div class="seg seg-sm" id="uiLangSeg" role="radiogroup">
+                  <button type="button" data-lang="uk">UKR</button>
+                  <button type="button" data-lang="en">ENG</button>
+                </div>
+              </div>
+              <div class="setting-row">
+                <span id="gameLangLabel" data-i18n="settings.gameLang">Мова Minecraft</span>
+                <div class="dd-mount" id="gameLangDd"></div>
+              </div>
+              <p class="hint" data-i18n="settings.gameLangHint">Змінюється у всіх встановлених збірках. У грі мову теж можна змінити будь-коли.</p>
+            </div>
+
+            <div class="card glass" id="settings-theme">
+              <h3 data-i18n="theme.title">Кольорова палітра</h3>
+              <div class="theme-grid" id="themeGrid" role="radiogroup" aria-label="Palette"></div>
+              <p class="hint" data-i18n="theme.hint">Акцентний колір кнопок, перемикачів і виділення. Змінюється миттєво.</p>
+            </div>
+
+            <div class="card glass" id="settings-notifications">
+              <h3 data-i18n="settings.notifications">Сповіщення</h3>
+              <label class="toggle-row" for="soundToggle">
+                <span class="toggle-text">
+                  <b data-i18n="settings.sounds">Звуки сповіщень</b>
+                  <small data-i18n="settings.soundsHint">Короткий сигнал разом зі спливаючими повідомленнями.</small>
+                </span>
+                <span class="switch"><input type="checkbox" id="soundToggle"><span></span></span>
+              </label>
+              <button class="btn btn-ghost btn-sm" id="soundTest" type="button" data-i18n="sound.test">Програти звук</button>
+            </div>
+            </div>
+          </section>
+
+          <section class="set-section" id="settings-storage" aria-labelledby="settings-storage-h">
+            <header class="set-head">
+              <h2 id="settings-storage-h" data-i18n="set.storage">Сховище та збірки</h2>
+              <p data-i18n="set.storageSub">Де лежать файли та скільки місця займають збірки.</p>
+            </header>
+            <div class="cards">
+            <div class="card glass" id="settings-folder">
+              <h3 data-i18n="settings.folder">Папка лаунчера та збірок</h3>
+              <p class="path mono" id="dataDir">—</p>
+              <div class="btn-row">
+                <button class="btn btn-ghost btn-sm" id="changeDir" type="button" data-i18n="settings.change">Змінити…</button>
+                <button class="btn btn-ghost btn-sm" id="openDir" type="button" data-i18n="settings.open">Відкрити</button>
+                <button class="btn btn-ghost btn-sm" id="resetDir" type="button" data-i18n="settings.resetDir" hidden>Повернути стандартну</button>
+              </div>
+              <p class="hint" data-i18n="settings.folderHint">Знадобиться, якщо на диску C: мало місця. Java, бібліотеки й ресурси гри спільні для всіх збірок і не дублюються.</p>
+            </div>
+
+            <div class="card glass" id="settings-installed">
+              <div class="row-between">
+                <h3 data-i18n="settings.installed">Встановлені збірки</h3>
+                <span class="muted" id="installedTotal"></span>
+              </div>
+              <div class="disk-list" id="diskList"></div>
+              <button class="btn btn-danger btn-sm" id="deleteAll" type="button" data-i18n="settings.deleteAll">Видалити всі збірки</button>
+            </div>
+
+            <!-- Danger Zone: незворотні дії, кожна — зі строгим підтвердженням -->
+            <div class="card danger-zone" id="dangerZone">
+              <div class="dz-head">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/></svg>
+                <h3 data-i18n="danger.title">Danger Zone</h3>
+              </div>
+              <div class="dz-row">
+                <div>
+                  <b data-i18n="danger.resetTitle">Видалити все, окрім акаунту та проєктів</b>
+                  <small data-i18n="danger.resetSub">Збірки, Java, бібліотеки й ресурси гри, кеш завантажень і технічні налаштування. Акаунт @username, ігрові ніки, скіни та проєкти залишаться.</small>
+                </div>
+                <button class="btn btn-danger btn-sm" id="dzReset" type="button" data-i18n="danger.resetGo">Очистити…</button>
+              </div>
+              <div class="dz-row">
+                <div>
+                  <b data-i18n="danger.uninstallTitle">Видалити лаунчер повністю</b>
+                  <small data-i18n="danger.uninstallSub">Усі збірки, ігрові ніки, налаштування, кеш WebView2 і сам лаунчер. Після цього програма закриється.</small>
+                </div>
+                <button class="btn btn-danger-solid btn-sm" id="dzUninstall" type="button" data-i18n="danger.uninstallGo">Видалити лаунчер…</button>
               </div>
             </div>
-            <div class="setting-row">
-              <span id="gameLangLabel" data-i18n="settings.gameLang">Мова Minecraft</span>
-              <div class="dd-mount" id="gameLangDd"></div>
             </div>
-            <p class="hint" data-i18n="settings.gameLangHint">Змінюється у всіх встановлених збірках. У грі мову теж можна змінити будь-коли.</p>
-          </div>
+          </section>
 
-          <div class="card glass">
-            <h3 data-i18n="theme.title">Кольорова палітра</h3>
-            <div class="theme-grid" id="themeGrid" role="radiogroup" aria-label="Palette"></div>
-            <p class="hint" data-i18n="theme.hint">Акцентний колір кнопок, перемикачів і виділення. Змінюється миттєво.</p>
-          </div>
-
-          <div class="card glass">
-            <h3 data-i18n="settings.notifications">Сповіщення</h3>
-            <label class="toggle-row" for="soundToggle">
-              <span class="toggle-text">
-                <b data-i18n="settings.sounds">Звуки сповіщень</b>
-                <small data-i18n="settings.soundsHint">Короткий сигнал разом зі спливаючими повідомленнями.</small>
-              </span>
-              <span class="switch"><input type="checkbox" id="soundToggle"><span></span></span>
-            </label>
-            <button class="btn btn-ghost btn-sm" id="soundTest" type="button" data-i18n="sound.test">Програти звук</button>
-          </div>
-
-          <div class="card glass">
-            <div class="row-between">
-              <h3 data-i18n="settings.updates">Оновлення лаунчера</h3>
-              <span class="muted mono" id="versionText"></span>
+          <section class="set-section" id="settings-network" aria-labelledby="settings-network-h">
+            <header class="set-head">
+              <h2 id="settings-network-h" data-i18n="set.network">Мережа та оновлення</h2>
+              <p data-i18n="set.networkSub">Дзеркала файлів, оновлення лаунчера та джерела модів.</p>
+            </header>
+            <div class="cards">
+            <div class="card glass" id="settings-mirrors">
+              <div class="row-between">
+                <h3 data-i18n="settings.network">Мережа та дзеркала</h3>
+                <span class="muted" id="mirrorSource"></span>
+              </div>
+              <p class="hint" data-i18n="settings.networkHint">Якщо основне джерело недоступне, лаунчер сам переходить на наступне дзеркало.</p>
+              <div class="mirror-list" id="mirrorList"></div>
+              <p class="hint selectable" id="mirrorCustom"></p>
             </div>
-            <label class="toggle-row" for="autoUpdate">
-              <span class="toggle-text">
-                <b data-i18n="settings.autoUpdate">Автоматично завантажувати та встановлювати оновлення лаунчера</b>
-                <small data-i18n="settings.autoUpdateHint">Якщо вимкнено — лаунчер лише покаже сповіщення з описом змін, а встановиш, коли буде зручно.</small>
-              </span>
-              <span class="switch"><input type="checkbox" id="autoUpdate"><span></span></span>
-            </label>
-            <button class="btn btn-ghost btn-sm" id="checkUpdateBtn" type="button">
-              <span class="btn-spin" aria-hidden="true"></span>
-              <span class="btn-text" data-i18n="settings.checkUpdate">Перевірити оновлення</span>
-            </button>
-          </div>
 
-          <div class="card glass">
-            <h3 data-i18n="settings.modSources">Джерела модів</h3>
-            <p class="src-row"><span class="src-dot ok"></span><span data-i18n="settings.modrinthOk">Modrinth — працює без ключа</span></p>
-            <!-- CurseForge приховано прапорцем ENABLE_CURSEFORGE (ui/js/state.js) — розмітку збережено -->
-            <div class="cf-settings" id="cfBlock" hidden>
-            <div class="field">
-              <label for="cfKey" data-i18n="settings.cfKey">Ключ CurseForge API</label>
-              <form class="add-row" id="cfForm" novalidate autocomplete="off">
-                <input id="cfKey" type="password" spellcheck="false" autocomplete="off" maxlength="200" data-i18n-ph="settings.cfKeyPh" placeholder="Встав ключ із console.curseforge.com">
-                <button class="btn btn-primary" type="submit" data-i18n="settings.cfSave">Зберегти</button>
-              </form>
-            </div>
-            <p class="src-row" id="cfState"><span class="src-dot"></span><span></span></p>
-            <p class="hint" data-i18n="settings.cfHint">Безкоштовний ключ видає CurseForge for Studios (console.curseforge.com → API keys).</p>
-            <button class="btn btn-ghost btn-sm" id="cfClear" type="button" data-i18n="settings.cfClear" hidden>Видалити ключ</button>
-            </div>
-          </div>
-
-          <div class="card glass">
-            <h3 data-i18n="settings.folder">Папка лаунчера та збірок</h3>
-            <p class="path mono" id="dataDir">—</p>
-            <div class="btn-row">
-              <button class="btn btn-ghost btn-sm" id="changeDir" type="button" data-i18n="settings.change">Змінити…</button>
-              <button class="btn btn-ghost btn-sm" id="openDir" type="button" data-i18n="settings.open">Відкрити</button>
-              <button class="btn btn-ghost btn-sm" id="resetDir" type="button" data-i18n="settings.resetDir" hidden>Повернути стандартну</button>
-            </div>
-            <p class="hint" data-i18n="settings.folderHint">Знадобиться, якщо на диску C: мало місця. Java, бібліотеки й ресурси гри спільні для всіх збірок і не дублюються.</p>
-          </div>
-
-          <div class="card glass">
-            <div class="row-between">
-              <h3 data-i18n="settings.installed">Встановлені збірки</h3>
-              <span class="muted" id="installedTotal"></span>
-            </div>
-            <div class="disk-list" id="diskList"></div>
-            <button class="btn btn-danger btn-sm" id="deleteAll" type="button" data-i18n="settings.deleteAll">Видалити всі збірки</button>
-          </div>
-
-          <div class="card glass">
-            <div class="row-between">
-              <h3 data-i18n="settings.network">Мережа та дзеркала</h3>
-              <span class="muted" id="mirrorSource"></span>
-            </div>
-            <p class="hint" data-i18n="settings.networkHint">Якщо основне джерело недоступне, лаунчер сам переходить на наступне дзеркало.</p>
-            <div class="mirror-list" id="mirrorList"></div>
-            <p class="hint selectable" id="mirrorCustom"></p>
-          </div>
-
-          <div class="card glass about-card">
-            <h3 data-i18n="settings.aboutTitle">Про лаунчер</h3>
-            <p class="muted" id="aboutText"></p>
-            <p class="sponsor-row">
-              <span data-i18n="sponsor.label">Спонсор лаунчера:</span>
-              <button class="sponsor-link" id="sponsorLink" type="button" data-i18n-title="sponsor.open" title="Відкрити у браузері">
-                github.com/WickedAtt
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>
+            <div class="card glass" id="settings-updates">
+              <div class="row-between">
+                <h3 data-i18n="settings.updates">Оновлення лаунчера</h3>
+                <span class="muted mono" id="versionText"></span>
+              </div>
+              <label class="toggle-row" for="autoUpdate">
+                <span class="toggle-text">
+                  <b data-i18n="settings.autoUpdate">Автоматично завантажувати та встановлювати оновлення лаунчера</b>
+                  <small data-i18n="settings.autoUpdateHint">Якщо вимкнено — лаунчер лише покаже сповіщення з описом змін, а встановиш, коли буде зручно.</small>
+                </span>
+                <span class="switch"><input type="checkbox" id="autoUpdate"><span></span></span>
+              </label>
+              <button class="btn btn-ghost btn-sm" id="checkUpdateBtn" type="button">
+                <span class="btn-spin" aria-hidden="true"></span>
+                <span class="btn-text" data-i18n="settings.checkUpdate">Перевірити оновлення</span>
               </button>
-            </p>
-            <p class="legal" data-i18n="legal.notice">NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.</p>
-          </div>
+            </div>
 
-          <!-- Danger Zone: незворотні дії, кожна — зі строгим підтвердженням -->
-          <div class="card danger-zone" id="dangerZone">
-            <div class="dz-head">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/></svg>
-              <h3 data-i18n="danger.title">Danger Zone</h3>
-            </div>
-            <div class="dz-row">
-              <div>
-                <b data-i18n="danger.resetTitle">Видалити все, окрім акаунту та проєктів</b>
-                <small data-i18n="danger.resetSub">Збірки, Java, бібліотеки й ресурси гри, кеш завантажень і технічні налаштування. Акаунт @username, ігрові ніки, скіни та проєкти залишаться.</small>
+            <div class="card glass" id="settings-sources">
+              <h3 data-i18n="settings.modSources">Джерела модів</h3>
+              <p class="src-row"><span class="src-dot ok"></span><span data-i18n="settings.modrinthOk">Modrinth — працює без ключа</span></p>
+              <!-- CurseForge приховано прапорцем ENABLE_CURSEFORGE (ui/js/state.js) — розмітку збережено -->
+              <div class="cf-settings" id="cfBlock" hidden>
+              <div class="field">
+                <label for="cfKey" data-i18n="settings.cfKey">Ключ CurseForge API</label>
+                <form class="add-row" id="cfForm" novalidate autocomplete="off">
+                  <input id="cfKey" type="password" spellcheck="false" autocomplete="off" maxlength="200" data-i18n-ph="settings.cfKeyPh" placeholder="Встав ключ із console.curseforge.com">
+                  <button class="btn btn-primary" type="submit" data-i18n="settings.cfSave">Зберегти</button>
+                </form>
               </div>
-              <button class="btn btn-danger btn-sm" id="dzReset" type="button" data-i18n="danger.resetGo">Очистити…</button>
-            </div>
-            <div class="dz-row">
-              <div>
-                <b data-i18n="danger.uninstallTitle">Видалити лаунчер повністю</b>
-                <small data-i18n="danger.uninstallSub">Усі збірки, ігрові ніки, налаштування, кеш WebView2 і сам лаунчер. Після цього програма закриється.</small>
+              <p class="src-row" id="cfState"><span class="src-dot"></span><span></span></p>
+              <p class="hint" data-i18n="settings.cfHint">Безкоштовний ключ видає CurseForge for Studios (console.curseforge.com → API keys).</p>
+              <button class="btn btn-ghost btn-sm" id="cfClear" type="button" data-i18n="settings.cfClear" hidden>Видалити ключ</button>
               </div>
-              <button class="btn btn-danger-solid btn-sm" id="dzUninstall" type="button" data-i18n="danger.uninstallGo">Видалити лаунчер…</button>
             </div>
-          </div>
+            </div>
+          </section>
+
+          <section class="set-section" id="settings-about" aria-labelledby="settings-about-h">
+            <header class="set-head">
+              <h2 id="settings-about-h" data-i18n="set.about">Про лаунчер</h2>
+              <p data-i18n="set.aboutSub">Версія, посилання та відомості про систему.</p>
+            </header>
+            <div class="cards">
+            <div class="card glass about-card" id="settings-aboutcard">
+              <h3 data-i18n="settings.aboutTitle">Про лаунчер</h3>
+              <p class="muted" id="aboutText"></p>
+              <dl class="sys-info" id="sysInfo"></dl>
+              <p class="sponsor-row">
+                <span data-i18n="sponsor.label">Спонсор лаунчера:</span>
+                <button class="sponsor-link" id="sponsorLink" type="button" data-i18n-title="sponsor.open" title="Відкрити у браузері">
+                  github.com/WickedAtt
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>
+                </button>
+              </p>
+              <p class="legal" data-i18n="legal.notice">NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.</p>
+            </div>
+            </div>
+          </section>
+        </div>
+        <nav class="settings-nav" id="settingsNav" data-i18n-aria="set.sections" aria-label="Розділи">
+          <b class="settings-nav-title" data-i18n="set.sections">Розділи</b>
+          <ol>
+            <li><a href="#settings-game" data-target="settings-game" class="sn-main" data-i18n="set.game">Гра та продуктивність</a>
+              <ol>
+                <li><a href="#settings-ram" data-target="settings-ram" data-section="settings-game" data-i18n="settings.ram">Оперативна пам'ять</a></li>
+                <li><a href="#settings-graphics" data-target="settings-graphics" data-section="settings-game" data-i18n="settings.graphics">Пресет графіки</a></li>
+                <li><a href="#settings-autolaunch" data-target="settings-autolaunch" data-section="settings-game" data-i18n="set.navAutoLaunch">Автозапуск гри</a></li>
+              </ol>
+            </li>
+            <li><a href="#settings-appearance" data-target="settings-appearance" class="sn-main" data-i18n="set.appearance">Мова та інтерфейс</a>
+              <ol>
+                <li><a href="#settings-lang" data-target="settings-lang" data-section="settings-appearance" data-i18n="settings.lang">Мова</a></li>
+                <li><a href="#settings-theme" data-target="settings-theme" data-section="settings-appearance" data-i18n="theme.title">Кольорова палітра</a></li>
+                <li><a href="#settings-notifications" data-target="settings-notifications" data-section="settings-appearance" data-i18n="settings.notifications">Сповіщення</a></li>
+              </ol>
+            </li>
+            <li><a href="#settings-storage" data-target="settings-storage" class="sn-main" data-i18n="set.storage">Сховище та збірки</a>
+              <ol>
+                <li><a href="#settings-folder" data-target="settings-folder" data-section="settings-storage" data-i18n="set.navFolder">Папка лаунчера</a></li>
+                <li><a href="#settings-installed" data-target="settings-installed" data-section="settings-storage" data-i18n="settings.installed">Встановлені збірки</a></li>
+                <li><a href="#dangerZone" data-target="dangerZone" data-section="settings-storage" data-i18n="danger.title">Danger Zone</a></li>
+              </ol>
+            </li>
+            <li><a href="#settings-network" data-target="settings-network" class="sn-main" data-i18n="set.network">Мережа та оновлення</a>
+              <ol>
+                <li><a href="#settings-mirrors" data-target="settings-mirrors" data-section="settings-network" data-i18n="settings.network">Мережа та дзеркала</a></li>
+                <li><a href="#settings-updates" data-target="settings-updates" data-section="settings-network" data-i18n="settings.updates">Оновлення лаунчера</a></li>
+                <li><a href="#settings-sources" data-target="settings-sources" data-section="settings-network" data-i18n="settings.modSources">Джерела модів</a></li>
+              </ol>
+            </li>
+            <li><a href="#settings-about" data-target="settings-about" class="sn-main" data-i18n="set.about">Про лаунчер</a></li>
+          </ol>
+        </nav>
         </div>
       </section>
     </div>
@@ -710,6 +842,33 @@
     <h3 id="modalTitle"></h3>
     <div class="modal-text" id="modalText"></div>
     <div class="modal-actions" id="modalActions"></div>
+  </div>
+</div>
+
+<!-- Обов'язкове оновлення лаунчера: незнімне вікно (без ✕, «Пізніше» й закриття по фону).
+     Поки воно відкрите, решта інтерфейсу inert, а гарячі клавіші перезавантаження WebView2 заблоковано. -->
+<div class="req-update" id="reqUpdate" hidden>
+  <div class="req-card" role="alertdialog" aria-modal="true" aria-labelledby="reqTitle" aria-describedby="reqLead">
+    <div class="req-head">
+      <span class="modal-icon warn" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg></span>
+      <div>
+        <h3 id="reqTitle" data-i18n="update.reqTitle">Обов'язкове оновлення лаунчера</h3>
+        <p id="reqLead" data-i18n="update.reqLead">Перед тим як продовжити роботу, лаунчер має оновитися до нової версії.</p>
+      </div>
+    </div>
+    <p class="toast-ver req-ver" id="reqVer"></p>
+    <div class="md md-release selectable req-notes" id="reqNotes"></div>
+    <div class="req-progress" id="reqProgress" hidden>
+      <div class="progress-track indeterminate" id="reqTrack"><div class="progress-fill" id="reqFill"></div></div>
+      <small id="reqStatus" role="status" aria-live="polite"></small>
+    </div>
+    <p class="req-err" id="reqErr" role="alert" hidden></p>
+    <div class="req-actions">
+      <button class="btn btn-primary" id="reqGo" type="button">
+        <span class="btn-spin" aria-hidden="true"></span>
+        <span class="btn-text" id="reqGoText" data-i18n="update.reqContinue">Продовжити</span>
+      </button>
+    </div>
   </div>
 </div>
 

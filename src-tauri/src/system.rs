@@ -389,3 +389,15 @@ pub fn normalize_dir(raw: &str) -> Result<PathBuf> {
     }
     Ok(path)
 }
+
+/// Уся оперативна пам'ять ПК (МБ); 8 ГБ, якщо визначити не вдалося.
+pub fn total_ram_mb() -> u64 {
+    let mut system = sysinfo::System::new();
+    system.refresh_memory();
+    let total = system.total_memory() / 1024 / 1024;
+    if total == 0 {
+        8192
+    } else {
+        total
+    }
+}

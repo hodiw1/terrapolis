@@ -1,5 +1,5 @@
 -- ═══════════════════════════════════════════════════════════════════════════
---  Terrapolis v0.4.1 — акаунти, друзі, Rich Presence і спільні збірки (Supabase)
+--  Terrapolis v0.5.1 — акаунти, друзі, Rich Presence і спільні збірки (Supabase)
 --
 --  Виконай увесь файл у Supabase → SQL Editor (можна запускати повторно: скрипт
 --  ідемпотентний; таблиці зі старою структурою переносяться в схему
@@ -94,7 +94,8 @@ begin
                         'register_account', 'sign_out', 'rotate_token', 'update_presence', 'social_snapshot',
                         'search_users', 'send_friend_request', 'respond_friend_request',
                         'remove_friend', 'publish_pack', 'finish_pack_upload', 'unpublish_pack',
-                        'request_pack_access', 'respond_pack_request', 'get_pack_download')
+                        'request_pack_access', 'respond_pack_request', 'get_pack_download',
+                        'account_info', 'rename_account', 'delete_account_prepare', 'delete_account')
   loop
     execute format('drop function public.%I(%s) cascade', r.proname, r.args);
   end loop;
@@ -374,6 +375,104 @@ begin
          project_code = '', project_name = '', shared_pack_id = null,
          started_at = null, updated_at = now()
    where user_id = p_user;
+end;
+$$;
+
+-- v0.5.1: дані для вкладки «Акаунт → Керування акаунтом».
+create or replace function public.account_info(p_user uuid, p_token text)
+returns json
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v_result json;
+begin
+  perform public.tp_auth(p_user, p_token);
+  select json_build_object(
+    'id', u.id,
+    'username', u.username,
+    'created_at', u.created_at,
+    'friends', (select count(*) from public.friendships f
+                 where f.status = 'accepted' and p_user in (f.requester, f.addressee)),
+    'incoming', (select count(*) from public.friendships f
+                  where f.status = 'pending' and f.addressee = p_user),
+    'shared_packs', (select count(*) from public.shared_packs sp where sp.owner = p_user)
+  ) into v_result
+  from public.users u where u.id = p_user;
+  return v_result;
+end;
+$$;
+
+-- v0.5.1: зміна @username. Лише власник (tp_auth по token_hash), ім'я — лише [a-z0-9_]{3,20},
+-- унікальність без урахування регістру гарантує індекс users_username_lower.
+create or replace function public.rename_account(p_user uuid, p_token text, p_username text)
+returns json
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v_name text := lower(coalesce(p_username, ''));
+begin
+  perform public.tp_auth(p_user, p_token);
+  if v_name !~ '^[a-z0-9_]{3,20}$' then
+    raise exception 'invalid_username';
+  end if;
+  if exists (select 1 from public.users where lower(username) = v_name and id <> p_user) then
+    raise exception 'username_taken';
+  end if;
+  begin
+    update public.users set username = v_name where id = p_user;
+  exception when unique_violation then
+    raise exception 'username_taken';
+  end;
+  return json_build_object('id', p_user, 'username', v_name);
+end;
+$$;
+
+-- v0.5.1: повне видалення акаунта, крок 1. Подвійне підтвердження на сервері: окрім токена
+-- потрібен власний @username. Повертає шляхи архівів спільних збірок і видає на них
+-- 5-хвилинні квитки ЛИШЕ на видалення — лаунчер прибирає файли через Storage API
+-- (пряме видалення рядків storage.objects Supabase не дозволяє).
+create or replace function public.delete_account_prepare(p_user uuid, p_token text, p_username text)
+returns json
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v_paths json;
+begin
+  perform public.tp_auth(p_user, p_token);
+  if not exists (select 1 from public.users where id = p_user and username = lower(coalesce(p_username, ''))) then
+    raise exception 'confirm_mismatch';
+  end if;
+  insert into public.upload_tickets (path, owner, expires_at, can_write)
+  select p_user::text || '/' || sp.object_key::text || '.zip', p_user, now() + interval '5 minutes', false
+    from public.shared_packs sp where sp.owner = p_user
+  on conflict (path) do update set expires_at = excluded.expires_at, can_write = false;
+  select coalesce(json_agg(p_user::text || '/' || sp.object_key::text || '.zip'), '[]'::json)
+    into v_paths from public.shared_packs sp where sp.owner = p_user;
+  return json_build_object('paths', v_paths);
+end;
+$$;
+
+-- v0.5.1: крок 2 — видаляє користувача. Каскад прибирає presence, friendships (заявки й друзів),
+-- shared_packs (разом із pack_requests на них), власні pack_requests та upload_tickets.
+create or replace function public.delete_account(p_user uuid, p_token text, p_username text)
+returns json
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+begin
+  perform public.tp_auth(p_user, p_token);
+  delete from public.users where id = p_user and username = lower(coalesce(p_username, ''));
+  if not found then
+    raise exception 'confirm_mismatch';
+  end if;
+  return json_build_object('deleted', true);
 end;
 $$;
 
@@ -940,7 +1039,11 @@ revoke execute on function
   public.unpublish_pack(uuid, text, text),
   public.request_pack_access(uuid, text, uuid),
   public.respond_pack_request(uuid, text, uuid, boolean),
-  public.get_pack_download(uuid, text, uuid)
+  public.get_pack_download(uuid, text, uuid),
+  public.account_info(uuid, text),
+  public.rename_account(uuid, text, text),
+  public.delete_account_prepare(uuid, text, text),
+  public.delete_account(uuid, text, text)
 from public;
 
 grant execute on function
@@ -958,7 +1061,11 @@ grant execute on function
   public.unpublish_pack(uuid, text, text),
   public.request_pack_access(uuid, text, uuid),
   public.respond_pack_request(uuid, text, uuid, boolean),
-  public.get_pack_download(uuid, text, uuid)
+  public.get_pack_download(uuid, text, uuid),
+  public.account_info(uuid, text),
+  public.rename_account(uuid, text, text),
+  public.delete_account_prepare(uuid, text, text),
+  public.delete_account(uuid, text, text)
 to anon, authenticated;
 
 -- ───────────────────────────── Storage: бакет shared-packs ─────────────────────────────

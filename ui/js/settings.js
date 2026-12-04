@@ -9,7 +9,7 @@ import { setIsland } from "./island.js";
 import { settled } from "./motion.js";
 import { renderPlay, renderRamNote } from "./play.js";
 import { hideProgress } from "./progress.js";
-import { ENABLE_CURSEFORGE, S, current } from "./state.js";
+import { ENABLE_CURSEFORGE, S, current, reduceMotion } from "./state.js";
 import { applyTheme, markTheme, renderThemeGrid } from "./theme.js";
 import { confirmDialog, errHuman, openModal, showError } from "./ui.js";
 import { errText, esc, formatRam, formatSize } from "./util.js";
@@ -91,6 +91,8 @@ export async function refreshSettings() {
   el.aboutText.textContent = t("settings.about", { v: S.launcherVersion });
   el.versionText.textContent = "v" + S.launcherVersion;
   el.autoUpdate.checked = Boolean(S.settings.auto_update_launcher);
+  el.autoLaunch.checked = Boolean(S.settings.auto_launch_after_install);
+  renderSysInfo();
   paintSounds();
   if (!el.themeGrid.firstChild || el.themeGrid.dataset.lang !== lang) {
     renderThemeGrid(el.themeGrid, S.settings.theme);
@@ -113,6 +115,88 @@ export async function refreshSettings() {
     S.disk = [];
   }
   renderDisk();
+}
+/** «Про лаунчер»: версія та відомості про систему (для звітів адміністратору). */
+function renderSysInfo() {
+  const os = navigator.userAgentData?.platform || (navigator.userAgent.includes("Windows") ? "Windows" : navigator.platform || "—");
+  const rows = [
+    [t("set.sysVersion"), "v" + (S.launcherVersion || "—")],
+    [t("set.sysOs"), os],
+    [t("set.sysRam"), S.totalRam ? formatRam(S.totalRam) : "—"],
+    [t("set.sysData"), S.settings.data_dir || "—"]
+  ];
+  const html = rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd class="selectable">${esc(v)}</dd></div>`).join("");
+  if (el.sysInfo.innerHTML !== html) el.sysInfo.innerHTML = html;
+}
+
+/* ─── навігація по розділах налаштувань: плавний перехід і scroll-spy ─── */
+
+const SPY_OFFSET = 72;
+let spyFrame = 0;
+let spyHold = 0;
+let spyCurrent = "";
+
+function settingsScroller() {
+  return el.settingsMain.closest(".view");
+}
+function markNav(id) {
+  if (!id || id === spyCurrent) return;
+  spyCurrent = id;
+  const link = el.settingsNav.querySelector(`a[data-target="${CSS.escape(id)}"]`);
+  const section = link?.dataset.section || id;
+  for (const a of el.settingsNav.querySelectorAll("a[data-target]")) {
+    const on = a.dataset.target === id || a.dataset.target === section;
+    a.classList.toggle("on", on);
+    if (a.dataset.target === id) a.setAttribute("aria-current", "location");
+    else a.removeAttribute("aria-current");
+  }
+}
+/** Найнижчий заголовок / картка, верх якої вже пройшов верх області прокрутки. */
+function spyTarget() {
+  const scroller = settingsScroller();
+  const top = scroller.getBoundingClientRect().top + SPY_OFFSET;
+  const links = [...el.settingsNav.querySelectorAll("a[data-target]")];
+  if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2) return links.at(-1)?.dataset.target;
+  let best = links[0]?.dataset.target;
+  let bestTop = -Infinity;
+  for (const a of links) {
+    const node = document.getElementById(a.dataset.target);
+    const y = node?.getBoundingClientRect().top;
+    if (y !== undefined && y <= top && y >= bestTop) {
+      best = a.dataset.target;
+      bestTop = y;
+    }
+  }
+  return best;
+}
+function onSpyScroll() {
+  if (spyFrame || Date.now() < spyHold) return;
+  spyFrame = requestAnimationFrame(() => {
+    spyFrame = 0;
+    if (S.tab === "settings") markNav(spyTarget());
+  });
+}
+/** Підключається один раз (main.js): одна пара слухачів на весь час роботи. */
+export function initSettingsNav() {
+  const scroller = settingsScroller();
+  el.settingsNav.addEventListener("click", (event) => {
+    const link = event.target.closest("a[data-target]");
+    if (!link) return;
+    event.preventDefault();
+    const target = document.getElementById(link.dataset.target);
+    if (!target) return;
+    // Поки триває плавна прокрутка, пункт не «пробігає» проміжні розділи.
+    spyHold = Date.now() + 900;
+    spyCurrent = "";
+    markNav(link.dataset.target);
+    target.scrollIntoView({ behavior: reduceMotion.matches ? "auto" : "smooth", block: "start" });
+  });
+  scroller.addEventListener("scroll", onSpyScroll, { passive: true });
+  scroller.addEventListener("scrollend", () => {
+    spyHold = 0;
+    onSpyScroll();
+  });
+  markNav(el.settingsNav.querySelector("a[data-target]")?.dataset.target);
 }
 export function renderCurseForge() {
   el.cfBlock.hidden = !ENABLE_CURSEFORGE;
@@ -138,14 +222,20 @@ function renderMirrors() {
   }
   el.mirrorSource.textContent = t("mirrors.source." + info.source);
   const down = new Set(info.down || []);
+  const chip = (host) => {
+    // Ліміт api.github.com стосується лише оновлень лаунчера — дзеркала збірок лишаються «зеленими».
+    const limited = host === "api.github.com" && info.api_limited_secs > 0;
+    const state = down.has(host) ? "down" : limited ? "limited" : host === info.preferred ? "fast" : "";
+    const title = state === "down" ? t("mirrors.down") : state === "limited" ? t("mirrors.limited", { m: Math.ceil(info.api_limited_secs / 60) }) : state === "fast" ? t("mirrors.fast") : host;
+    return `<span class="mirror${state ? " " + state : ""}" title="${esc(title)}"><i></i>${esc(host)}</span>`;
+  };
   const group = (label, list) => {
     const hosts = [...new Set(list.map(hostOf))];
-    return `<div class="mirror-group"><small>${esc(label)}</small><div class="mirror-chips">${hosts
-      .map((host) => `<span class="mirror${down.has(host) ? " down" : ""}" title="${esc(down.has(host) ? t("mirrors.down") : host)}"><i></i>${esc(host)}</span>`)
-      .join("")}</div></div>`;
+    return `<div class="mirror-group"><small>${esc(label)}</small><div class="mirror-chips">${hosts.map(chip).join("")}</div></div>`;
   };
-  el.mirrorList.innerHTML = group(t("mirrors.content"), info.content) + group(t("mirrors.update"), info.update);
-  el.mirrorCustom.textContent = t("mirrors.custom", { file: info.custom_file, format: '{"content": [...], "update": [...]}' });
+  const direct = (info.direct || []).map((d) => d.base);
+  el.mirrorList.innerHTML = group(t("mirrors.content"), [...direct, ...info.content]) + group(t("mirrors.update"), info.update);
+  el.mirrorCustom.textContent = t("mirrors.custom", { file: info.custom_file, format: '{"content": [...], "update": [...], "direct": {"owner/repo": "https://…"}}' });
 }
 export async function saveSettingsPatch(patch) {
   const view = await invoke("save_settings", { patch });
@@ -296,16 +386,17 @@ export async function onChangeDir() {
 }
 /* ═══════════════════════════ DANGER ZONE ═══════════════════════════ */
 
-/** Підтвердження незворотної дії: кнопка активується лише після введення слова-підтвердження. */
-async function strictConfirm({ title, html, ok }) {
-  const word = t("danger.word");
-  const matches = () => ($("dzWord")?.value || "").trim().toLocaleUpperCase() === word.toLocaleUpperCase();
+/** Підтвердження незворотної дії: кнопка активується лише після введення слова-підтвердження
+ *  (за замовчуванням — «ВИДАЛИТИ»; для акаунта — власний @username, «@» і регістр не важливі). */
+export async function strictConfirm({ title, html, ok, word = t("danger.word"), hint = "" }) {
+  const norm = (value) => String(value || "").trim().replace(/^@/, "").toLocaleUpperCase();
+  const matches = () => norm($("dzWord")?.value) === norm(word);
   const choice = openModal({
     icon: "alert",
     tone: "danger",
     title,
     kind: "danger",
-    html: `${html}<label class="dz-confirm"><span>${t("danger.typeHint", { word: esc(word) })}</span><input type="text" id="dzWord" spellcheck="false" autocomplete="off" maxlength="32"></label>`,
+    html: `${html}<label class="dz-confirm"><span>${hint || t("danger.typeHint", { word: esc(word) })}</span><input type="text" id="dzWord" spellcheck="false" autocomplete="off" maxlength="32"></label>`,
     buttons: [
       { id: "cancel", label: t("common.cancel"), kind: "ghost" },
       {

@@ -205,12 +205,15 @@ fn part_path(dest: &Path) -> PathBuf {
     PathBuf::from(name)
 }
 
+/// `header_timeout` — скільки чекати заголовків відповіді (швидкий прохід); `None` — звичайні
+/// таймаути клієнта (повільний прохід для повільного інтернету).
 async fn try_download(
     client: &Client,
     url: &str,
     dest: &Path,
     checksum: &Checksum,
     on_bytes: &(dyn Fn(u64) + Send + Sync),
+    header_timeout: Option<Duration>,
 ) -> Result<()> {
     if !is_public_url(url) {
         return fail(format!("blocked address: {url}"));
@@ -219,7 +222,20 @@ async fn try_download(
         tokio::fs::create_dir_all(parent).await?;
     }
     let temp = part_path(dest);
-    let response = client.get(url).send().await.map_err(|error| {
+    let send = client.get(url).send();
+    let sent = match header_timeout {
+        Some(limit) => match tokio::time::timeout(limit, send).await {
+            Ok(result) => result,
+            Err(_) => {
+                return fail(format!(
+                    "timed out: no response in {} ms: {url}",
+                    limit.as_millis()
+                ))
+            }
+        },
+        None => send.await,
+    };
+    let response = sent.map_err(|error| {
         if mirrors::is_network(&error) {
             mirrors::mark_down(url);
         }
@@ -254,24 +270,39 @@ async fn try_download(
     if let (Some(expected), Some(actual)) = (checksum.expected(), hasher.finish()) {
         if !actual.eq_ignore_ascii_case(expected) {
             let _ = tokio::fs::remove_file(&temp).await;
-            return fail("контрольна сума не збігається");
+            // Дзеркало віддало іншу (застарілу чи биту) версію файлу — наступне дзеркало.
+            return fail(format!(
+                "контрольна сума не збігається (SHA-256 mismatch): {url}"
+            ));
         }
     }
     tokio::fs::rename(&temp, dest).await?;
     Ok(())
 }
 
-fn is_disk_full(message: &str) -> bool {
+/// Локальна проблема з диском чи правами: інші дзеркала не допоможуть.
+fn is_local_failure(message: &str) -> bool {
     let lower = message.to_lowercase();
     lower.contains("os error 112")
+        || lower.contains("os error 39")
         || lower.contains("not enough space")
         || lower.contains("no space left")
+        || lower.contains("os error 5)")
+        || lower.contains("os error 32)")
+        || lower.contains("os error 206)")
+        || lower.contains("access is denied")
+        || lower.contains("being used by another process")
 }
 
 /// Завантажує файл із перевіркою контрольної суми. Для файлів із GitHub-репозиторіїв
 /// (і будь-яких посилань, якщо в конфігу є проксі `{url}`) автоматично перебирає дзеркала:
 /// мережева помилка, таймаут, 403/404/429/451/5xx чи битий файл → наступне дзеркало,
 /// включно з підміною домену для посилань із manifest.json.
+///
+/// Швидкий прохід: найшвидше дзеркало сесії (sticky) першим, заголовки — не довше
+/// [`mirrors::FIRST_BYTE_TIMEOUT`]. Якщо його ще не вибрано або воно впало — паралельна гонка
+/// решти дзеркал ([`mirrors::race_order`]) і миттєве перемикання на найшвидше живе.
+/// Повільний прохід — усі дзеркала зі звичайними таймаутами (повільний інтернет).
 pub async fn download_file(
     client: &Client,
     url: &str,
@@ -279,19 +310,67 @@ pub async fn download_file(
     checksum: &Checksum,
     on_bytes: &(dyn Fn(u64) + Send + Sync),
 ) -> Result<()> {
-    let candidates = mirrors::content_candidates(url);
-    let rounds: u64 = if candidates.len() > 1 { 2 } else { 3 };
+    let candidates = mirrors::download_candidates(url);
     let mut last_error = String::new();
-    for round in 1..=rounds {
-        for candidate in &candidates {
-            match try_download(client, candidate, dest, checksum, on_bytes).await {
-                Ok(()) => {
-                    mirrors::mark_up(candidate);
+    let attempt = |candidate: String, timeout: Option<Duration>| async move {
+        try_download(client, &candidate, dest, checksum, on_bytes, timeout)
+            .await
+            .map(|()| candidate)
+    };
+
+    if candidates.len() > 1 {
+        let preferred = mirrors::preferred_host();
+        let mut queue = candidates.clone();
+        let mut raced = false;
+        if preferred.is_none() || mirrors::host_of(&queue[0]) != preferred.unwrap_or_default() {
+            // Первинний вибір: хто з дзеркал відповість на цей файл найшвидше.
+            queue = mirrors::race_order(client, &candidates).await;
+            raced = true;
+        }
+        let mut index = 0;
+        while index < queue.len() {
+            match attempt(queue[index].clone(), Some(mirrors::FIRST_BYTE_TIMEOUT)).await {
+                Ok(winner) => {
+                    mirrors::mark_up(&winner);
+                    mirrors::prefer(&winner);
                     return Ok(());
                 }
                 Err(error) => {
-                    // Диск переповнений — інші дзеркала не допоможуть.
-                    if is_disk_full(&error.0) {
+                    if is_local_failure(&error.0) {
+                        return Err(error);
+                    }
+                    last_error = error.0;
+                    if !raced {
+                        // Поточне дзеркало впало — гонка решти замість послідовних таймаутів.
+                        raced = true;
+                        let rest: Vec<String> = candidates
+                            .iter()
+                            .filter(|c| **c != queue[index])
+                            .cloned()
+                            .collect();
+                        queue.truncate(index + 1);
+                        queue.extend(mirrors::race_order(client, &rest).await);
+                    }
+                }
+            }
+            index += 1;
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+
+    let rounds: u64 = if candidates.len() > 1 { 1 } else { 3 };
+    for round in 1..=rounds {
+        for candidate in &candidates {
+            match attempt(candidate.clone(), None).await {
+                Ok(winner) => {
+                    mirrors::mark_up(&winner);
+                    if candidates.len() > 1 {
+                        mirrors::prefer(&winner);
+                    }
+                    return Ok(());
+                }
+                Err(error) => {
+                    if is_local_failure(&error.0) {
                         return Err(error);
                     }
                     last_error = error.0;

@@ -139,7 +139,16 @@ export async function copyText(text) {
     return ok;
   }
 }
+/** Структурована діагностика (diagnostics.js реєструє її з main.js — без циклу імпортів). */
+let diagnoser = null;
+export function setErrorDiagnoser(fn) {
+  diagnoser = fn;
+}
+/** Вікно помилки: спершу діагноз бекенда (причина, винуватець, кроки), інакше — звичайне. */
 export function showError(error, extra) {
+  return diagnoser ? diagnoser(error, extra) : showPlainError(error, extra);
+}
+export function showPlainError(error, extra) {
   const { text, raw } = humanError(error);
   const details = raw ? `<details class="err-details"><summary>${esc(t("err.details"))}</summary><pre>${esc(raw)}</pre></details>` : "";
   return openModal({

@@ -133,6 +133,10 @@ fn human_code(code: &str) -> String {
             "Хмара відхилила секрет акаунта — спробуй ще раз",
             "The cloud rejected the account secret — please try again",
         ),
+        "confirm_mismatch" => tr(
+            "Підтвердження не збігається з твоїм @username",
+            "The confirmation doesn't match your @username",
+        ),
         "recovery_other_user" => tr(
             "Цей код відновлення належить іншому @username",
             "This recovery code belongs to a different @username",
@@ -1090,6 +1094,168 @@ pub async fn set_invisible(app: AppHandle, state: State<'_, AppState>, enabled: 
     Ok(view)
 }
 
+// ───────────────────────────── керування акаунтом ─────────────────────────────
+
+/// Вкладка «Акаунт → Керування акаунтом»: локальні дані + те, що знає хмара.
+#[derive(Serialize)]
+pub struct AccountDetails {
+    pub account: AccountView,
+    /// Хмара відповіла (інакше лічильники й дата невідомі).
+    pub online: bool,
+    pub created_at: Option<String>,
+    pub friends: Option<u64>,
+    pub incoming: Option<u64>,
+    pub shared_packs: Option<u64>,
+    pub error: Option<String>,
+}
+
+fn count_of(value: &Value, key: &str) -> Option<u64> {
+    value.get(key).and_then(Value::as_u64)
+}
+
+#[tauri::command]
+pub async fn account_details(app: AppHandle, state: State<'_, AppState>) -> Result<AccountDetails> {
+    let (config, _) = load_ctx(&app).await?;
+    let account = account_view(&config);
+    let mut details = AccountDetails {
+        account,
+        online: false,
+        created_at: None,
+        friends: None,
+        incoming: None,
+        shared_packs: None,
+        error: None,
+    };
+    let Some(auth) = config.online_account() else {
+        return Ok(details);
+    };
+    match rpc_as(&state.client, &auth, "account_info", json!({})).await {
+        Ok(value) => {
+            set_cloud(&app, true);
+            details.online = true;
+            details.created_at = value.get("created_at").and_then(Value::as_str).map(str::to_string);
+            details.friends = count_of(&value, "friends");
+            details.incoming = count_of(&value, "incoming");
+            details.shared_packs = count_of(&value, "shared_packs");
+        }
+        Err(error) => {
+            if error.is_network() {
+                set_cloud(&app, false);
+            }
+            details.error = Some(error.to_string());
+        }
+    }
+    Ok(details)
+}
+
+/// Перевірка нового `@username` до запиту в хмару: нормалізація, формат, відмінність від поточного.
+fn prepare_rename(current: &str, raw: &str) -> Result<String> {
+    let username = normalize_username(raw);
+    validate_username(&username)?;
+    if username == normalize_username(current) {
+        return fail(tr("Це вже твій @username", "This is already your @username"));
+    }
+    Ok(username)
+}
+
+/// Зміна `@username`: `rename_account` у Supabase (лише власник за token_hash), потім config.json.
+/// Код відновлення містить ім'я, тож після зміни він теж оновлюється (токен той самий).
+#[tauri::command]
+pub async fn rename_account(app: AppHandle, state: State<'_, AppState>, username: String) -> Result<AccountView> {
+    let _tick = state.social.tick.lock().await;
+    let (config, _) = load_ctx(&app).await?;
+    let auth = require_auth(&config)?;
+    let username = prepare_rename(&config.username, &username)?;
+    let value = rpc_as(&state.client, &auth, "rename_account", json!({ "p_username": username }))
+        .await
+        .map_err(|error| {
+            if error.is_network() {
+                set_cloud(&app, false);
+            }
+            AppError(error.to_string())
+        })?;
+    let confirmed = value
+        .get("username")
+        .and_then(Value::as_str)
+        .map(normalize_username)
+        .filter(|name| *name == username)
+        .ok_or_else(|| AppError(human_code("bad_response")))?;
+    let account_id = auth.0.clone();
+    update_config(&app, &state, move |config| {
+        if config.account_id != account_id {
+            return fail(account_changed_text());
+        }
+        config.username = confirmed;
+        config.account_conflict = false;
+        Ok(account_view(config))
+    })
+    .await
+}
+
+/// Підтвердження видалення: введений `@username` збігається з власним (без урахування `@` і регістру).
+fn confirms_deletion(current: &str, typed: &str) -> bool {
+    let current = normalize_username(current);
+    !current.is_empty() && normalize_username(typed) == current
+}
+
+/// «Видалити акаунт назавжди»: архіви спільних збірок зі Storage, потім `delete_account` у Supabase
+/// (каскадом — присутність, друзі й заявки, спільні збірки та запити доступу), далі локальний
+/// акаунт без запам'ятовування на цьому ПК. Ігрові ніки, скіни й збірки на диску лишаються.
+#[tauri::command]
+pub async fn delete_account(app: AppHandle, state: State<'_, AppState>, confirm: String) -> Result<()> {
+    if state.running_game().is_some() {
+        return Err(running_error());
+    }
+    let _tick = state.social.tick.lock().await;
+    let (config, paths) = load_ctx(&app).await?;
+    if !confirms_deletion(&config.username, &confirm) {
+        return Err(AppError(human_code("confirm_mismatch")));
+    }
+    let auth = require_auth(&config)?;
+    let typed = normalize_username(&confirm);
+    let prepared = rpc_as(&state.client, &auth, "delete_account_prepare", json!({ "p_username": typed }))
+        .await
+        .map_err(|error| AppError(error.to_string()))?;
+    let own = format!("{}/", auth.0);
+    for path in prepared
+        .get("paths")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter(|path| path.starts_with(&own))
+    {
+        delete_object(&state.client, path).await;
+    }
+    rpc_as(&state.client, &auth, "delete_account", json!({ "p_username": typed }))
+        .await
+        .map_err(|error| AppError(error.to_string()))?;
+
+    // Локальні збірки, якими ділилися, стають приватними — публікувати їх більше нікому.
+    for (id, mut spec) in crate::custom::list(&paths).await {
+        if spec.is_shared() || !spec.shared_id.is_empty() {
+            spec.visibility = "private".to_string();
+            spec.shared_id.clear();
+            spec.shared_fingerprint.clear();
+            let _ = crate::custom::save(&paths, &id, &spec).await;
+        }
+    }
+    if let Ok(mut slot) = state.social.session.lock() {
+        *slot = None;
+    }
+    state.social.cloud.store(0, Ordering::SeqCst);
+    state.social.republished.store(false, Ordering::SeqCst);
+    let username = config.username.clone();
+    update_config(&app, &state, move |config| {
+        config.sign_out();
+        // Акаунта більше немає — не пропонуємо «увійти знову» з цього ПК.
+        config.remembered.retain(|r| !r.username.eq_ignore_ascii_case(&username));
+        config.invisible = false;
+        Ok(())
+    })
+    .await
+}
+
 // ───────────────────────────── друзі ─────────────────────────────
 
 fn require_auth(config: &Config) -> Result<(String, String)> {
@@ -1303,6 +1469,17 @@ mod tests {
             token_candidates(&config, "SteveUA", Some(&remembered), Some("cd".repeat(32))),
             vec!["cd".repeat(32)]
         );
+    }
+
+    #[test]
+    fn rename_and_delete_confirmation_rules() {
+        assert_eq!(prepare_rename("steve", "@New_Name").unwrap(), "new_name");
+        assert!(prepare_rename("steve", "Steve").is_err());
+        assert!(prepare_rename("steve", "ab").is_err());
+        assert!(prepare_rename("steve", "bad-name").is_err());
+        assert!(confirms_deletion("steve_ua", "@Steve_UA"));
+        assert!(!confirms_deletion("steve_ua", "steve"));
+        assert!(!confirms_deletion("", ""));
     }
 
     #[test]

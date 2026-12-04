@@ -894,34 +894,157 @@ async fn discover_instances(
     Ok(entries)
 }
 
+/// Останній резерв, коли в репозиторії немає ні `instances.json`, ні придатного `projects.json`:
+/// список папок через `api.github.com` (ліміт 60 запитів/год), далі — старий `manifest.json`.
+/// Помилка API (ліміт, 403) не робить проєкт «офлайн»: дзеркала ж відповіли.
 async fn fetch_without_index(
     client: &Client,
     binding: &ProjectBinding,
     url: &str,
 ) -> std::result::Result<ProjectIndex, FetchError> {
+    let mut api_error = None;
     if let Some((owner, repo, branch)) = github_source(url) {
         let (instances, declared) = futures_util::future::join(
             discover_instances(client, &owner, &repo, &branch),
             declared_name(client, &owner, &repo, &branch),
         )
         .await;
-        let instances = instances?;
-        if !instances.is_empty() {
-            let index = ProjectIndex {
-                name: declared.unwrap_or_else(|| binding.name.clone()),
-                description: String::new(),
-                instances,
-            };
-            return normalize(index, url);
+        match instances {
+            Ok(instances) if !instances.is_empty() => {
+                let index = ProjectIndex {
+                    name: declared.unwrap_or_else(|| binding.name.clone()),
+                    description: String::new(),
+                    instances,
+                };
+                return normalize(index, url);
+            }
+            Ok(_) => {}
+            Err(error) => api_error = Some(error),
         }
     }
     let legacy = format!("{}{}", base_of(url), LEGACY_MANIFEST_FILE);
     match fetch_legacy(client, binding, &legacy).await {
-        Err(FetchError::NotFound) => Err(no_instances()),
+        Err(FetchError::NotFound) => Err(match api_error {
+            // Репозиторія немає зовсім — «код не знайдено».
+            Some(FetchError::NotFound) => FetchError::NotFound,
+            Some(FetchError::Other(message)) => FetchError::Other(message),
+            _ => no_instances(),
+        }),
         other => other,
     }
 }
 
+/// Запис збірки в `projects.json` (формат адміністративної панелі):
+/// `{"id", "name", "description", "mc", "loader": "Forge 47.4.28", "sizeMb", "ramMb", "manifest_url"}`.
+#[derive(Deserialize, Default)]
+struct RegistryInstance {
+    #[serde(default)]
+    id: String,
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    description: String,
+    #[serde(default, alias = "manifest_url", alias = "manifestUrl")]
+    manifest: String,
+    #[serde(default, alias = "mc", alias = "minecraft")]
+    minecraft_version: String,
+    #[serde(default)]
+    loader: String,
+    #[serde(default, alias = "sizeMb")]
+    size_mb: Option<u64>,
+    #[serde(default, alias = "ramMb", alias = "recommendedRamMb")]
+    recommended_ram_mb: Option<u32>,
+    #[serde(default)]
+    server: String,
+    #[serde(default)]
+    image: String,
+}
+
+impl RegistryInstance {
+    fn into_entry(self) -> InstanceEntry {
+        let id = self.id.trim().to_lowercase();
+        // `"Forge 47.4.28"` → `forge`; `"fabric"` → `fabric`.
+        let loader = self
+            .loader
+            .split_whitespace()
+            .next()
+            .unwrap_or("")
+            .to_lowercase();
+        InstanceEntry {
+            manifest: if self.manifest.trim().is_empty() {
+                format!("instances/{id}/manifest.json")
+            } else {
+                self.manifest.trim().to_string()
+            },
+            id,
+            name: self.name,
+            description: self.description,
+            server: self.server,
+            image: self.image,
+            size_mb: self.size_mb,
+            recommended_ram_mb: self.recommended_ram_mb,
+            minecraft_version: self.minecraft_version.trim().to_string(),
+            loader,
+            backgrounds: None,
+        }
+    }
+}
+
+fn registry_instances(value: &serde_json::Value) -> Option<Vec<InstanceEntry>> {
+    let list = value.get("instances")?.as_array()?;
+    let entries: Vec<InstanceEntry> = list
+        .iter()
+        .filter_map(|item| serde_json::from_value::<RegistryInstance>(item.clone()).ok())
+        .map(RegistryInstance::into_entry)
+        .collect();
+    (!entries.is_empty()).then_some(entries)
+}
+
+/// Індекс збірок із `projects.json` у корені репозиторію проєкту — читається напряму через
+/// дзеркала контенту, без `api.github.com`. Формати: `{"instances": [...]}` або
+/// `{"projects": {"MyTeam": {"name": "...", "instances": [...]}}}` (проєкт вибирається за
+/// назвою репозиторію, а якщо він один — береться він).
+fn index_from_projects(value: &serde_json::Value, repo: &str) -> Option<ProjectIndex> {
+    let text = |value: &serde_json::Value, key: &str| -> String {
+        value
+            .get(key)
+            .and_then(|v| v.as_str())
+            .map(|s| s.trim().chars().take(140).collect())
+            .unwrap_or_default()
+    };
+    if let Some(instances) = registry_instances(value) {
+        return Some(ProjectIndex {
+            name: text(value, "name"),
+            description: text(value, "description"),
+            instances,
+        });
+    }
+    let projects = value.get("projects")?.as_object()?;
+    let wanted = name_key(strip_prefix_any_case(repo));
+    let (key, entry) = projects
+        .iter()
+        .find(|(key, entry)| {
+            name_key(key) == wanted || name_key(&text(entry, "name")) == wanted
+        })
+        .or_else(|| (projects.len() == 1).then(|| projects.iter().next()).flatten())?;
+    let instances = registry_instances(entry)?;
+    let name = text(entry, "name");
+    Some(ProjectIndex {
+        name: if name.is_empty() { key.trim().to_string() } else { name },
+        description: text(entry, "description"),
+        instances,
+    })
+}
+
+/// Адреса `projects.json` у корені того самого репозиторію, що й індекс.
+fn projects_file_url(index_url: &str) -> Option<String> {
+    let (owner, repo, branch) = github_source(index_url)?;
+    Some(raw_url(&owner, &repo, &branch, "projects.json"))
+}
+
+/// Список збірок проєкту. Порядок джерел (усі — через дзеркала контенту, з обходом кешу CDN):
+/// `instances.json` і `projects.json` паралельно → `api.github.com` (лише якщо обох немає) →
+/// старий `manifest.json`.
 pub async fn fetch_index(
     client: &Client,
     binding: &ProjectBinding,
@@ -930,10 +1053,31 @@ pub async fn fetch_index(
     if url.ends_with(LEGACY_MANIFEST_FILE) {
         return fetch_legacy(client, binding, url).await;
     }
-    match get_json::<ProjectIndex>(client, url).await {
+    let projects_url = projects_file_url(url);
+    let projects = async {
+        match &projects_url {
+            Some(projects_url) => Some(get_json::<serde_json::Value>(client, projects_url).await),
+            None => None,
+        }
+    };
+    let (index, projects) = futures_util::future::join(get_json::<ProjectIndex>(client, url), projects).await;
+    let from_projects = || -> Option<std::result::Result<ProjectIndex, FetchError>> {
+        let value = projects.as_ref()?.as_ref().ok()?;
+        let (_, repo, _) = github_source(url)?;
+        let index = index_from_projects(value, &repo)?;
+        Some(normalize(index, projects_url.as_deref()?))
+    };
+    match index {
         Ok(index) => normalize(index, url),
-        Err(FetchError::NotFound) => fetch_without_index(client, binding, url).await,
-        Err(other) => Err(other),
+        Err(FetchError::NotFound) => match from_projects() {
+            Some(Ok(index)) => Ok(index),
+            _ => fetch_without_index(client, binding, url).await,
+        },
+        // instances.json недоступний (мережа/ліміт), але projects.json прийшов — дзеркала живі.
+        Err(other) => match from_projects() {
+            Some(Ok(index)) => Ok(index),
+            _ => Err(other),
+        },
     }
 }
 
@@ -963,22 +1107,41 @@ pub async fn load_cache(paths: &Paths, binding: &ProjectBinding) -> Option<Proje
     serde_json::from_str(&text).ok()
 }
 
-/// Індекс проєкту з мережі, а якщо мережі немає — з локального кешу.
-/// Повертає (індекс, offline).
+/// Звідки взявся список збірок.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IndexOrigin {
+    /// Свіжий — з дзеркал.
+    Fresh,
+    /// Зі збереженого кешу. `reachable` — дзеркала контенту при цьому відповідали (індекс
+    /// не вдалося зібрати з іншої причини), тобто це не «офлайн».
+    Cache { reachable: bool },
+}
+
+impl IndexOrigin {
+    /// Дзеркала контенту недоступні — справжній офлайн для збірок проєкту.
+    pub fn offline(self) -> bool {
+        matches!(self, IndexOrigin::Cache { reachable: false })
+    }
+}
+
+/// Індекс проєкту з мережі, а якщо джерела недоступні — з локального кешу.
 pub async fn load_index(
     client: &Client,
     paths: &Paths,
     binding: &ProjectBinding,
-) -> Result<(ProjectIndex, bool)> {
+) -> Result<(ProjectIndex, IndexOrigin)> {
     match fetch_index(client, binding).await {
         Ok(index) => {
             let _ = save_cache(paths, binding, &index).await;
-            Ok((index, false))
+            Ok((index, IndexOrigin::Fresh))
         }
-        Err(error) => match load_cache(paths, binding).await {
-            Some(index) => Ok((index, true)),
-            None => Err(error.into_app()),
-        },
+        Err(error) => {
+            let reachable = !matches!(error, FetchError::Offline);
+            match load_cache(paths, binding).await {
+                Some(index) => Ok((index, IndexOrigin::Cache { reachable })),
+                None => Err(error.into_app()),
+            }
+        }
     }
 }
 
@@ -1153,6 +1316,50 @@ mod tests {
         );
         assert_eq!(sanitize_backgrounds(&list(&["../bg.png", "bg.png"])), vec!["bg.png"]);
         assert!(sanitize_backgrounds(&list(&["https://evil/x.png"])).is_empty());
+    }
+
+    #[test]
+    fn index_from_projects_json_without_github_api() {
+        // Формат репозиторію terrapolis-hdteam: instances.json немає, лише projects.json.
+        let text = r#"{"projects": {"HDTeam": {"instances": [
+            {"id": "fazcraft", "name": "Fazcraft Reborned", "mc": "1.20.1", "loader": "Forge 47.4.28",
+             "description": "d", "sizeMb": 436,
+             "manifest_url": "https://raw.githubusercontent.com/hodiw1/terrapolis-hdteam/main/instances/fazcraft/manifest.json"},
+            {"id": "DebtHunt", "name": "DebtHunt", "mc": "1.12.2", "loader": "Forge 14.23.5.2860", "ramMb": 4096},
+            {"id": "../evil", "name": "x"}
+        ]}}}"#;
+        let value: serde_json::Value = serde_json::from_str(text).unwrap();
+        let index = index_from_projects(&value, "terrapolis-hdteam").unwrap();
+        assert_eq!(index.name, "HDTeam");
+        let url = projects_file_url(&raw_url("hodiw1", "terrapolis-hdteam", "main", INDEX_FILE)).unwrap();
+        assert_eq!(url, "https://raw.githubusercontent.com/hodiw1/terrapolis-hdteam/main/projects.json");
+        let index = normalize(index, &url).ok().unwrap();
+        assert_eq!(index.instances.len(), 2);
+        let faz = &index.instances[0];
+        assert_eq!((faz.minecraft_version.as_str(), faz.loader.as_str(), faz.size_mb), ("1.20.1", "forge", Some(436)));
+        assert!(faz.manifest.ends_with("/instances/fazcraft/manifest.json"));
+        // Без manifest_url — instances/<id>/manifest.json від кореня репозиторію.
+        let debt = &index.instances[1];
+        assert_eq!(debt.id, "debthunt");
+        assert_eq!(debt.recommended_ram_mb, Some(4096));
+        assert_eq!(
+            debt.manifest,
+            "https://raw.githubusercontent.com/hodiw1/terrapolis-hdteam/main/instances/debthunt/manifest.json"
+        );
+        // Плаский формат і «чужий» проєкт серед кількох.
+        let flat: serde_json::Value = serde_json::from_str(r#"{"name": "X", "instances": [{"id": "a"}]}"#).unwrap();
+        assert_eq!(index_from_projects(&flat, "terrapolis-x").unwrap().instances[0].id, "a");
+        let many: serde_json::Value =
+            serde_json::from_str(r#"{"projects": {"A": {"instances": [{"id": "a"}]}, "B": {"instances": [{"id": "b"}]}}}"#).unwrap();
+        assert_eq!(index_from_projects(&many, "terrapolis-b").unwrap().instances[0].id, "b");
+        assert!(index_from_projects(&many, "terrapolis-c").is_none());
+    }
+
+    #[test]
+    fn only_unreachable_mirrors_mean_offline() {
+        assert!(!IndexOrigin::Fresh.offline());
+        assert!(!IndexOrigin::Cache { reachable: true }.offline());
+        assert!(IndexOrigin::Cache { reachable: false }.offline());
     }
 
     #[test]

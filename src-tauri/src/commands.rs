@@ -11,6 +11,7 @@ use crate::config::{
 };
 use crate::custom::{self, CustomSpec, LoaderVersion, McVersion};
 use crate::danger;
+use crate::diagnostics::{self, Diagnosis};
 use crate::error::{fail, AppError, Context, Result};
 use crate::events::{phase, status, step};
 use crate::i18n::{self, tr};
@@ -30,7 +31,7 @@ use crate::project::{self, AuthorBadge, InstanceEntry, ProjectIndex};
 use crate::server_status::{ping as ping_server, ServerStatus};
 use crate::state::AppState;
 use crate::sync::{self, SyncReport};
-use crate::system::{self, FileFilter};
+use crate::system::{self, total_ram_mb, FileFilter};
 use crate::share;
 use crate::social::{self, AccountView, PlaySession};
 use crate::t;
@@ -133,17 +134,6 @@ fn require_project(config: &Config) -> Result<ProjectBinding> {
     ))
 }
 
-fn total_ram_mb() -> u64 {
-    let mut system = sysinfo::System::new();
-    system.refresh_memory();
-    let total = system.total_memory() / 1024 / 1024;
-    if total == 0 {
-        8192
-    } else {
-        total
-    }
-}
-
 /// Безпечний максимум: уся пам'ять ПК мінус 2 ГБ для Windows і програм.
 fn max_ram_mb(total: u64) -> u32 {
     total.saturating_sub(2048).clamp(1024, 65536) as u32
@@ -166,6 +156,7 @@ pub struct SettingsView {
     pub data_dir: String,
     pub default_data_dir: String,
     pub auto_update_launcher: bool,
+    pub auto_launch_after_install: bool,
     /// Ключ CurseForge збережено в налаштуваннях.
     pub curseforge_key_set: bool,
     /// Маска збереженого ключа («abcd…wxyz») — сам ключ в інтерфейс не повертається.
@@ -197,6 +188,7 @@ fn settings_view(config: &Config, paths: &Paths, max: u32) -> SettingsView {
         data_dir: paths.data.to_string_lossy().to_string(),
         default_data_dir: paths.root.to_string_lossy().to_string(),
         auto_update_launcher: config.auto_update_launcher,
+        auto_launch_after_install: config.auto_launch_after_install,
         curseforge_key_set: !saved.is_empty(),
         curseforge_key_hint: if saved.is_empty() {
             String::new()
@@ -304,6 +296,10 @@ pub struct ProjectView {
 pub struct PlayOutcome {
     pub offline: bool,
     pub first_install: bool,
+    /// Гру запущено. `false` — збірку лише встановлено / оновлено (автозапуск вимкнено).
+    pub launched: bool,
+    /// Файли збірки щойно встановлено або оновлено до нової версії.
+    pub updated: bool,
     /// Звіт pre-launch дебагера (лише для збірок проєкту).
     pub debug: Option<DebugReport>,
 }
@@ -317,6 +313,8 @@ pub struct UpdateCheck {
     pub release: Option<ReleaseInfo>,
     /// Увімкнено автооновлення.
     pub auto: bool,
+    /// Нова версія обов'язкова (`required` у релізі): інтерфейс блокується до оновлення.
+    pub required: bool,
     pub restarting: bool,
     pub error: Option<String>,
 }
@@ -335,6 +333,8 @@ pub struct SettingsPatch {
     pub active_instance: Option<String>,
     #[serde(default)]
     pub auto_update_launcher: Option<bool>,
+    #[serde(default)]
+    pub auto_launch_after_install: Option<bool>,
     /// Порожній рядок — видалити збережений ключ.
     #[serde(default)]
     pub curseforge_api_key: Option<String>,
@@ -562,11 +562,14 @@ pub async fn check_launcher_update(
         }
     };
     check.available = updater::is_newer(&info);
+    check.required = check.available && info.required;
     if let Ok(mut slot) = state.update.lock() {
         *slot = check.available.then(|| info.clone());
     }
     check.release = Some(info.clone());
-    if !check.available || !config.auto_update_launcher || state.running_game().is_some() {
+    // Обов'язкове оновлення встановлюється з вікна «Продовжити» (незалежно від автооновлення):
+    // інакше перевірка висіла б до перезапуску, а гравець не бачив би, що відбувається.
+    if !check.available || check.required || !config.auto_update_launcher || state.running_game().is_some() {
         return Ok(check);
     }
     // Автооновлення: якщо лаунчер зайнятий іншою дією — лише покажемо сповіщення.
@@ -698,9 +701,9 @@ async fn resolve_index(
     customs: &[(String, CustomSpec)],
 ) -> Result<ResolvedIndex> {
     match project::load_index(&state.client, paths, binding).await {
-        Ok((index, offline)) => Ok(ResolvedIndex {
+        Ok((index, origin)) => Ok(ResolvedIndex {
             index,
-            offline,
+            offline: origin.offline(),
             local_only: false,
             persist: true,
         }),
@@ -726,8 +729,44 @@ pub async fn load_project(app: AppHandle, state: State<'_, AppState>) -> Result<
         return local_view(&app, &state, &config, &paths, true).await;
     };
     let customs = custom::list(&paths).await;
-    let resolved = resolve_index(&state, &paths, &binding, &customs).await?;
+    let mut resolved = resolve_index(&state, &paths, &binding, &customs).await?;
+    if resolved.offline {
+        // Список — із кешу, але дзеркала файлів можуть бути живі: маніфести збірок покажуть.
+        let (ok, _) = refresh_manifests(&state, &paths, &binding, &resolved.index).await;
+        if ok > 0 {
+            resolved.offline = false;
+        }
+    }
     assemble_view(&app, &state, &config, &paths, &binding, resolved, &customs).await
+}
+
+/// Свіжі manifest.json усіх збірок списку (паралельно, через дзеркала з обходом кешу CDN) →
+/// кеш віддалених маніфестів (звідси «є оновлення» / кнопка «ОНОВИТИ»). Повертає (вдалося, ні).
+async fn refresh_manifests(
+    state: &AppState,
+    paths: &Paths,
+    binding: &ProjectBinding,
+    index: &ProjectIndex,
+) -> (usize, usize) {
+    let results = futures_util::future::join_all(
+        index
+            .instances
+            .iter()
+            .filter(|entry| !entry.manifest.is_empty())
+            .map(|entry| async move {
+                match manifest::fetch(&state.client, &entry.manifest).await {
+                    Ok(fresh) => {
+                        let cache = project::remote_manifest_cache(paths, binding, &entry.id);
+                        let _ = manifest::save_cache(&cache, &fresh).await;
+                        true
+                    }
+                    Err(_) => false,
+                }
+            }),
+    )
+    .await;
+    let ok = results.iter().filter(|ok| **ok).count();
+    (ok, results.len() - ok)
 }
 
 /// Перший кадр лаунчера: список збірок лише з диска (кеш індексу проєкту, встановлені й власні
@@ -865,28 +904,19 @@ async fn sync_project(
         .await
         .map(|index| index.instances.into_iter().map(|entry| entry.id).collect());
     let customs = custom::list(paths).await;
-    let resolved = resolve_index(state, paths, binding, &customs).await?;
+    let mut resolved = resolve_index(state, paths, binding, &customs).await?;
 
+    // Маніфести перевіряємо завжди, навіть якщо список збірок — із кешу: контур файлів збірок
+    // не залежить ні від індексу, ні від api.github.com. Хоч один маніфест прийшов — не офлайн.
     let mut manifest_errors = 0usize;
-    if !resolved.offline {
-        let results = futures_util::future::join_all(
-            resolved
-                .index
-                .instances
-                .iter()
-                .filter(|entry| !entry.manifest.is_empty())
-                .map(|entry| async move {
-                    match manifest::fetch(&state.client, &entry.manifest).await {
-                        Ok(fresh) => {
-                            let cache = project::remote_manifest_cache(paths, binding, &entry.id);
-                            manifest::save_cache(&cache, &fresh).await.is_ok()
-                        }
-                        Err(_) => false,
-                    }
-                }),
-        )
-        .await;
-        manifest_errors = results.iter().filter(|ok| !**ok).count();
+    if !resolved.local_only {
+        let (ok, failed) = refresh_manifests(state, paths, binding, &resolved.index).await;
+        if ok > 0 {
+            resolved.offline = false;
+        }
+        if !resolved.offline {
+            manifest_errors = failed;
+        }
     }
 
     let new_instances: Vec<String> = match &before {
@@ -913,6 +943,8 @@ async fn sync_project(
 pub async fn sync_all(app: AppHandle, state: State<'_, AppState>) -> Result<SyncCheck> {
     let (config, paths) = load_ctx(&app).await?;
     let state: &AppState = &state;
+    // Ручна перевірка — з чистого аркуша: забуваємо збої хостів, 404 і вибране дзеркало.
+    mirrors::reset_health();
 
     let launcher = async {
         let mut check = UpdateCheck {
@@ -923,6 +955,7 @@ pub async fn sync_all(app: AppHandle, state: State<'_, AppState>) -> Result<Sync
         match updater::fetch_latest(&state.client, true).await {
             Ok(info) => {
                 check.available = updater::is_newer(&info);
+                check.required = check.available && info.required;
                 if let Ok(mut slot) = state.update.lock() {
                     *slot = check.available.then(|| info.clone());
                 }
@@ -990,7 +1023,7 @@ pub async fn instance_details(
         None => project::load_index(&state.client, &paths, &binding)
             .await
             .ok()
-            .map(|(index, _)| index),
+            .map(|(index, _origin)| index),
     };
     let entry = match index.as_ref().and_then(|i| project::find(i, &instance_id)).cloned() {
         Some(entry) => entry,
@@ -1059,6 +1092,9 @@ pub async fn save_settings(
         }
         if let Some(auto) = patch.auto_update_launcher {
             config.auto_update_launcher = auto;
+        }
+        if let Some(auto) = patch.auto_launch_after_install {
+            config.auto_launch_after_install = auto;
         }
         if let Some(sounds) = patch.notification_sounds {
             config.notification_sounds = sounds;
@@ -1433,15 +1469,15 @@ async fn fetch_manifest_for(
         tr("Отримання списку збірок проєкту…", "Loading the project's modpacks…"),
     );
     let (index, index_offline) = match project::load_index(&state.client, paths, binding).await {
-        Ok((index, offline)) => (Some(index), offline),
+        Ok((index, origin)) => (Some(index), origin != project::IndexOrigin::Fresh),
         Err(_) => (None, true),
     };
     if index_offline {
         status(
             app,
             tr(
-                "Джерела проєкту недоступні (усі дзеркала) — використовую локальний кеш",
-                "Project sources are unreachable (all mirrors) — using the local cache",
+                "Список збірок — із локального кешу; перевіряю manifest.json напряму через дзеркала…",
+                "Modpack list is from the local cache; checking manifest.json directly via mirrors…",
             ),
         );
     }
@@ -1544,6 +1580,22 @@ pub async fn play(
         manifest::save_cache(&instance::manifest_cache(&paths, &instance_id), &manifest).await?;
         // Дочекатися встановлення контенту, що вже йде, — гра не стартує з напівзавантаженим модом.
         drop(state.mods_lock.lock().await);
+        if first_install && !config.auto_launch_after_install {
+            // «Встановити»: лише Minecraft, завантажувач і бібліотеки — без запуску гри.
+            let game_dir = paths.instance_dir(&instance_id);
+            launch::prepare(&app, &state.client, &paths, &manifest, &game_dir, false).await?;
+            let mut st = instance::load_state(&paths, &instance_id).await;
+            st.installed = true;
+            instance::save_state(&paths, &instance_id, &st).await?;
+            status(&app, tr("Збірку встановлено — натисни «Грати»", "Modpack installed — press \"Play\""));
+            return Ok(PlayOutcome {
+                offline: false,
+                first_install,
+                launched: false,
+                updated: true,
+                debug: None,
+            });
+        }
         let session = PlaySession::for_custom(&instance_id, &spec, &profile.nickname);
         start_game(&app, &state, &paths, &config, &profile, &instance_id, &manifest, session).await?;
         // Спільна збірка: якщо вміст змінився з моменту публікації — друзі отримають свіжу копію.
@@ -1558,6 +1610,8 @@ pub async fn play(
         return Ok(PlayOutcome {
             offline: false,
             first_install,
+            launched: true,
+            updated: first_install,
             debug: None,
         });
     }
@@ -1587,6 +1641,8 @@ pub async fn play(
             "The project's sources are unreachable right now (all mirrors). A project modpack only starts with up-to-date files — try again a bit later.",
         ));
     };
+    // «Встановити» / «Оновити»: нова інсталяція або інша версія manifest.json.
+    let updated = install_or_update(first_install, &st.pack_version, &manifest.version);
     sync::sync_instance(&app, &state.client, &paths, &instance_id, &manifest, false, false).await?;
     manifest::save_cache(&installed_copy, &manifest).await?;
     let offline = false;
@@ -1595,14 +1651,37 @@ pub async fn play(
     let debug =
         pack_debugger::run(&app, &state.client, &paths, &instance_id, &manifest, offline).await?;
 
+    if updated && !config.auto_launch_after_install {
+        // Лише завантажити й перевірити: Minecraft, завантажувач і Java теж готуємо заздалегідь,
+        // щоб наступне «Грати» стартувало одразу.
+        let game_dir = paths.instance_dir(&instance_id);
+        launch::prepare(&app, &state.client, &paths, &manifest, &game_dir, false).await?;
+        status(&app, tr("Збірка готова — натисни «Грати»", "Modpack is ready — press \"Play\""));
+        return Ok(PlayOutcome {
+            offline,
+            first_install,
+            launched: false,
+            updated,
+            debug: Some(debug),
+        });
+    }
+
     let pack_name = resolved.entry.as_ref().map(|e| e.name.clone()).unwrap_or_else(|| st.name.clone());
     let session = PlaySession::for_project(&instance_id, &pack_name, &binding.code, &binding.name, &profile.nickname);
     start_game(&app, &state, &paths, &config, &profile, &instance_id, &manifest, session).await?;
     Ok(PlayOutcome {
         offline,
         first_install,
+        launched: true,
+        updated,
         debug: Some(debug),
     })
+}
+
+/// Натискання було «Встановити» чи «Оновити» (а не «Грати»): збірки ще немає або версія
+/// manifest.json відрізняється від встановленої.
+fn install_or_update(first_install: bool, installed: &str, remote: &str) -> bool {
+    first_install || (!remote.trim().is_empty() && installed.trim() != remote.trim())
 }
 
 /// Спільний хвіст запуску: пресет/мова, скін, підготовка версії й старт JVM.
@@ -1648,6 +1727,7 @@ async fn start_game(
             instance_id,
             nickname: &profile.nickname,
             ram_mb: ram,
+            recommended_ram_mb: manifest.recommended_ram_mb,
             presence: Some(session),
         },
     )
@@ -2895,12 +2975,35 @@ pub async fn crash_report(app: AppHandle, instance_id: String) -> Result<String>
             .map(|c| c.to_string())
             .unwrap_or_else(|| "-".into())
     ));
-    if let Some(hint) = &last.hint {
-        out.push_str(&format!("Diagnosis: {hint}\n"));
+    match &last.diagnosis {
+        // Повний діагноз мовою інтерфейсу: що сталося, причина, винуватець, кроки.
+        Some(diagnosis) => {
+            out.push('\n');
+            out.push_str(&diagnostics::report_text(diagnosis, i18n::is_en()));
+        }
+        None => {
+            if let Some(hint) = &last.hint {
+                out.push_str(&format!("Diagnosis: {hint}\n"));
+            }
+        }
     }
 
     let report_text = tokio::task::spawn_blocking(move || {
         let mut text = String::new();
+        if let Some(native) = diagnostics::hs_err_since(&game_dir, std::time::SystemTime::UNIX_EPOCH) {
+            let name = native
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_default();
+            text.push_str(&format!("\n--- {name} (first 60 lines) ---\n"));
+            let head: String = instance::tail_text(&native, 64 * 1024)
+                .lines()
+                .take(60)
+                .collect::<Vec<_>>()
+                .join("\n");
+            text.push_str(&head);
+            text.push('\n');
+        }
         if let Some(report) = launch::latest_crash_report(&game_dir) {
             let name = report
                 .file_name()
@@ -2925,9 +3028,56 @@ pub async fn crash_report(app: AppHandle, instance_id: String) -> Result<String>
     Ok(out)
 }
 
+/// Діагноз останнього вильоту збірки: збережений після завершення гри, а якщо його немає
+/// (стара версія лаунчера) — аналіз останніх звітів про краш і логів на диску.
+#[tauri::command]
+pub async fn diagnose_crash(app: AppHandle, instance_id: String) -> Result<Diagnosis> {
+    check_id(&instance_id)?;
+    let (config, paths) = load_ctx(&app).await?;
+    let last: LastExit =
+        tokio::fs::read_to_string(paths.instance_meta(&instance_id).join("last_exit.json"))
+            .await
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default();
+    if let Some(diagnosis) = last.diagnosis {
+        return Ok(diagnosis);
+    }
+    let manifest = manifest::load_cached(&instance::manifest_cache(&paths, &instance_id)).await;
+    let game_dir = paths.instance_dir(&instance_id);
+    let log_path = instance::game_log(&paths, &instance_id);
+    let ram_mb = if last.ram_mb > 0 { last.ram_mb } else { clamp_ram(config.ram_mb) };
+    Ok(tokio::task::spawn_blocking(move || {
+        let mut context = diagnostics::gather(&game_dir, &log_path, std::time::SystemTime::UNIX_EPOCH);
+        context.exit_code = last.code;
+        context.ram_mb = ram_mb;
+        context.total_ram_mb = total_ram_mb().min(u32::MAX as u64) as u32;
+        context.recommended_ram_mb = manifest.as_ref().and_then(|m| m.recommended_ram_mb);
+        context.java_major = manifest.as_ref().and_then(|m| m.java_major);
+        diagnostics::analyze_crash(&context)
+    })
+    .await?)
+}
+
+/// Помилка лаунчера (текст із будь-якої команди) → структурований діагноз для вікна помилки.
+#[tauri::command]
+pub async fn diagnose_error(message: String) -> Result<Diagnosis> {
+    let message: String = message.chars().take(20_000).collect();
+    Ok(AppError(message).diagnose())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn install_and_update_presses_do_not_launch_by_default() {
+        assert!(!Config::default().auto_launch_after_install);
+        assert!(install_or_update(true, "", "1.0.0"));
+        assert!(install_or_update(false, "1.0.3", "1.0.4"));
+        assert!(!install_or_update(false, "1.0.4", "1.0.4"));
+        assert!(!install_or_update(false, "1.0.4", " "));
+    }
 
     #[test]
     fn export_file_names_are_safe_for_windows() {

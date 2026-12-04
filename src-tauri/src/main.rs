@@ -9,6 +9,7 @@ mod constants;
 mod curseforge;
 mod custom;
 mod danger;
+mod diagnostics;
 mod error;
 mod events;
 mod i18n;
@@ -67,6 +68,9 @@ fn main() {
             social::onboarding_account,
             social::claim_username,
             social::logout_account,
+            social::account_details,
+            social::rename_account,
+            social::delete_account,
             social::set_invisible,
             network::network_status,
             social::social_snapshot,
@@ -120,6 +124,8 @@ fn main() {
             commands::instance_disk_usage,
             commands::delete_all_instances,
             commands::crash_report,
+            commands::diagnose_crash,
+            commands::diagnose_error,
             commands::minecraft_versions,
             commands::loader_versions,
             commands::create_custom_instance,

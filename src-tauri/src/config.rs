@@ -138,6 +138,10 @@ pub struct Config {
     /// Автоматично завантажувати й встановлювати оновлення лаунчера (інакше — лише сповіщення).
     #[serde(default)]
     pub auto_update_launcher: bool,
+    /// Запускати гру одразу після встановлення / оновлення збірки. За замовчуванням — ні:
+    /// «Встановити» / «Оновити» лише завантажують і перевіряють файли, далі кнопка «Грати».
+    #[serde(default)]
+    pub auto_launch_after_install: bool,
     /// Ключ CurseForge Core API (https://console.curseforge.com). Без нього працює лише Modrinth.
     #[serde(default)]
     pub curseforge_api_key: String,
@@ -177,6 +181,7 @@ impl Default for Config {
             ui_lang: default_ui_lang(),
             game_lang: default_game_lang(),
             auto_update_launcher: false,
+            auto_launch_after_install: false,
             curseforge_api_key: String::new(),
             theme: default_theme(),
             onboarded: false,

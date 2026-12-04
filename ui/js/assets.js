@@ -48,18 +48,21 @@ function assetKey(candidates) {
   return assetList(candidates).join("|");
 }
 const RAW_RE = /^https:\/\/raw\.githubusercontent\.com\/([\w.-]+)\/([\w.-]+)\/([\w.-]+)\/(.+)$/;
-/** Ті самі картинки з дзеркал (jsDelivr тощо) — якщо raw.githubusercontent.com заблоковано. */
+/** Ті самі картинки з дзеркал (прямі бази, jsDelivr тощо) — якщо raw.githubusercontent.com заблоковано. */
 function mirrorVariants(url) {
   const match = RAW_RE.exec(url);
   if (!match || !S.mirrors?.content) return [];
   const [, owner, repo, branch, path] = match;
-  return S.mirrors.content
-    .map((template) =>
-      template.includes("{url}")
-        ? template.replace("{url}", url)
-        : template.replace("{owner}", owner).replace("{repo}", repo).replace("{branch}", branch).replace(/\/+$/, "") + "/" + path
-    )
-    .filter((candidate) => candidate !== url && candidate.startsWith("https://"));
+  // Пряма база без плейсхолдерів (`https://terrapolis-hdteam.pages.dev`) — лише для свого репозиторію.
+  const direct = (S.mirrors.direct || [])
+    .filter((d) => d.owner.toLowerCase() === owner.toLowerCase() && d.repo.toLowerCase() === repo.toLowerCase() && d.branch === branch)
+    .map((d) => d.base.replace(/\/+$/, "") + "/" + path);
+  const templated = S.mirrors.content.map((template) =>
+    template.includes("{url}")
+      ? template.replace("{url}", url)
+      : template.replace("{owner}", owner).replace("{repo}", repo).replace("{branch}", branch).replace(/\/+$/, "") + "/" + path
+  );
+  return [...direct, ...templated].filter((candidate) => candidate !== url && candidate.startsWith("https://"));
 }
 /** Спершу всі варіанти з основного джерела, потім — з дзеркал. */
 function assetTries(list) {

@@ -1,3 +1,4 @@
+import { setAccountPane } from "./account.js";
 import { invoke } from "./api.js";
 import { $, el } from "./dom.js";
 import { renderHero } from "./hero.js";
@@ -27,6 +28,7 @@ export async function onPlay() {
   }
   if (!activeProfile()) {
     switchTab("profiles");
+    setAccountPane("skins");
     el.newNick.focus();
     return;
   }
@@ -36,10 +38,14 @@ export async function onPlay() {
   renderPlay();
   try {
     const result = await invoke("play", { instanceId: inst.id });
-    finishProgress(true, t("progress.launched"));
-    if (!S.running) S.running = inst.id;
+    // launched === false: «Встановити» / «Оновити» лише підготували збірку (автозапуск вимкнено).
+    const launched = result.launched !== false;
+    const readyText = result.first_install ? t("status.installedReady") : t("status.updatedReady");
+    finishProgress(true, launched ? t("progress.launched") : readyText);
+    if (launched && !S.running) S.running = inst.id;
     updateCalm();
     if (result.offline) setIsland("warn", t("status.offlinePlay"));
+    else if (!launched) setIsland("ok", readyText);
     else if (result.first_install) setIsland("ok", t("status.installed"));
     if (result.debug && !debugClean(result.debug)) showDebugToast(inst, result.debug);
     const fresh = current();

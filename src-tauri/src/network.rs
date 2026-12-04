@@ -51,9 +51,13 @@ impl NetworkState {
     }
 }
 
+/// Головне дзеркало файлів збірок: якщо відповідає воно, збірки проєкту працюють,
+/// навіть коли хмара Terrapolis чи сервери Mojang недоступні.
+const CONTENT_PROBE_URL: &str = "https://raw.githubusercontent.com/";
+
 /// Будь-яка HTTP-відповідь від будь-якого з джерел = мережа є.
 async fn probe(client: &Client) -> bool {
-    let checks = [SUPABASE_URL, VERSION_MANIFEST_URL].map(|url| {
+    let checks = [SUPABASE_URL, VERSION_MANIFEST_URL, CONTENT_PROBE_URL].map(|url| {
         Box::pin(async move {
             client
                 .head(url)

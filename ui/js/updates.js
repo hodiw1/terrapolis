@@ -11,7 +11,7 @@ import { megabytes } from "./progress.js";
 import { changelogDate, renderProject } from "./project.js";
 import { S } from "./state.js";
 import { dismissToast, toast } from "./toast.js";
-import { errHuman, openModal } from "./ui.js";
+import { closeModal, errHuman, openModal } from "./ui.js";
 import { errText, esc } from "./util.js";
 
 /* ═══════════════════════════ СТАРТ ═══════════════════════════ */
@@ -37,7 +37,8 @@ export async function checkUpdate({ manual = false } = {}) {
       showRestarting();
       return;
     }
-    if (result.available && result.release && (manual || !S.updateDismissed)) showUpdateToast(result);
+    if (result.required && result.release) showRequiredUpdate(result);
+    else if (result.available && result.release && (manual || !S.updateDismissed)) showUpdateToast(result);
     else if (!result.available && !result.error) dismissToast($("toast-update"));
     if (result.error) {
       if (manual && !result.available) setIsland("warn", t("update.checkFailed"));
@@ -102,7 +103,8 @@ export async function onSync() {
     if (launcher?.available && launcher.release) {
       found.push(t("sync.launcher", { v: launcher.release.version }));
       S.updateDismissed = false;
-      showUpdateToast(launcher);
+      if (launcher.required) showRequiredUpdate(launcher);
+      else showUpdateToast(launcher);
     }
     const fresh = result.new_instances || [];
     const updates = result.updates || [];
@@ -112,13 +114,15 @@ export async function onSync() {
     const notes = [];
     if (fresh.length) notes.push(t("sync.newList", { names: fresh.join(", ") }));
     if (updates.length) notes.push(t("sync.updList", { names: updates.join(", ") }));
-    if (launcher?.error) notes.push(t("sync.launcherFailed"));
+    // Два незалежні контури: збій перевірки оновлень лаунчера (ліміт api.github.com тощо) —
+    // лише примітка; він ніколи не робить збірки «недоступними» і не ховає «ОНОВИТИ».
+    if (launcher?.error) notes.push(t(/\b(403|429)\b|rate limit/i.test(launcher.error) ? "sync.launcherLimited" : "sync.launcherFailed"));
     if (result.project_error) notes.push(t("sync.projectFailed", { error: result.project_error }));
     else if (result.project?.offline) notes.push(t("sync.offline"));
     if (result.manifest_errors) notes.push(t("sync.manifestFailed", { n: result.manifest_errors }));
 
-    const failedAll = launcher?.error && (result.project_error || result.project?.offline);
-    const summary = found.length ? t("sync.found", { list: joinList(found) }) : failedAll ? t("sync.failed") : t("sync.upToDate");
+    const contentFailed = Boolean(result.project_error || result.project?.offline);
+    const summary = found.length ? t("sync.found", { list: joinList(found) }) : contentFailed ? t("sync.failed") : t("sync.upToDate");
     const tone = found.length ? "accent" : notes.length ? "warn" : "";
     toast({
       id: "sync",
@@ -213,7 +217,138 @@ function setUpdateToastState(node, downloading, error = "") {
     node.querySelector(".toast-progress-text").textContent = t("update.downloading");
   }
 }
+/* ═══ обов'язкове оновлення (`required`): незнімне вікно + блокування гарячих клавіш ═══ */
+
+/** Комбінації, якими можна обійти вікно чи перезавантажити / закрити WebView2. Перевіряємо
+ *  `code` (фізична клавіша), а не `key`: в українській розкладці Ctrl+R дає «к». */
+function isBypassKey(event) {
+  const ctrl = event.ctrlKey || event.metaKey;
+  const code = event.code;
+  const key = event.key;
+  if (key === "Escape" || key === "F5" || key === "F12") return true;
+  if (key === "BrowserBack" || key === "BrowserForward" || key === "BrowserRefresh") return true;
+  if (ctrl && (code === "KeyR" || code === "KeyW" || code === "KeyU")) return true;
+  if (ctrl && key === "F4") return true;
+  if (ctrl && event.shiftKey && (code === "KeyI" || code === "KeyJ")) return true;
+  if (event.altKey && (key === "ArrowLeft" || key === "ArrowRight")) return true;
+  return false;
+}
+function onLockedKey(event) {
+  if (!S.requiredUpdateLocked) return;
+  if (isBypassKey(event)) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    return;
+  }
+  // Tab не виходить за межі вікна (решта інтерфейсу inert, але фокус міг бути на <body>).
+  if (event.key === "Tab") {
+    const focusable = [...el.reqUpdate.querySelectorAll("button:not([disabled]), [tabindex]:not([tabindex='-1']), a[href]")];
+    if (!focusable.length) {
+      event.preventDefault();
+      return;
+    }
+    const index = focusable.indexOf(document.activeElement);
+    const next = event.shiftKey ? (index <= 0 ? focusable.length - 1 : index - 1) : index === focusable.length - 1 ? 0 : index + 1;
+    event.preventDefault();
+    focusable[next].focus();
+  }
+}
+// Один слухач на весь час роботи (фаза захоплення — раніше за будь-які інші обробники).
+window.addEventListener("keydown", onLockedKey, { capture: true });
+
+/** Елементи, які ми зробили inert (щоб повернути лише їх). */
+let lockedSiblings = [];
+function lockBackground(on) {
+  if (on) {
+    lockedSiblings = [...document.body.children].filter((node) => node !== el.reqUpdate && node.tagName !== "SCRIPT" && !node.inert);
+    for (const node of lockedSiblings) node.inert = true;
+  } else {
+    for (const node of lockedSiblings) node.inert = false;
+    lockedSiblings = [];
+  }
+}
+function setRequiredState({ busy = false, error = "", status = "" } = {}) {
+  el.reqGo.disabled = busy;
+  el.reqGo.classList.toggle("loading", busy);
+  el.reqGoText.textContent = t(error ? "update.reqRetry" : "update.reqContinue");
+  el.reqProgress.hidden = !busy;
+  el.reqErr.hidden = !error;
+  el.reqErr.textContent = error;
+  if (busy) {
+    el.reqTrack.classList.add("indeterminate");
+    el.reqFill.style.transform = "";
+    el.reqStatus.textContent = status || t("update.downloading");
+  }
+}
+/** Відкриває незнімне вікно обов'язкового оновлення (незалежно від автооновлення). */
+export function showRequiredUpdate(check) {
+  const release = check?.release;
+  if (!release) return;
+  const same = S.requiredUpdateLocked && S.requiredRelease === release.version;
+  S.requiredUpdateLocked = true;
+  S.requiredRelease = release.version;
+  S.updateDismissed = false;
+  el.reqVer.innerHTML = updateVersionLine(check).replace(/^<p class="toast-ver">|<\/p>$/g, "");
+  el.reqNotes.innerHTML = release.notes ? renderMarkdown(release.notes) : `<p>${esc(t("update.noNotes"))}</p>`;
+  if (same) return;
+  dismissToast($("toast-update"));
+  closeModal(null);
+  if (S.busy !== "update") setRequiredState();
+  el.reqUpdate.hidden = false;
+  lockBackground(true);
+  requestAnimationFrame(() => el.reqGo.focus());
+}
+function unlockRequiredUpdate() {
+  S.requiredUpdateLocked = false;
+  S.requiredRelease = null;
+  lockBackground(false);
+  el.reqUpdate.hidden = true;
+}
+/** «Продовжити»: завантаження й встановлення в тому ж вікні; при збої — «Спробувати ще раз». */
+async function onRequiredContinue() {
+  if (!S.requiredUpdateLocked || S.busy === "update") return;
+  if (S.running) {
+    setRequiredState({ error: t("update.reqGameRunning") });
+    return;
+  }
+  if (S.busy) {
+    setRequiredState({ error: t("update.reqBusy") });
+    return;
+  }
+  S.busy = "update";
+  renderPlay();
+  setRequiredState({ busy: true });
+  try {
+    const result = await invoke("install_launcher_update");
+    if (result.restarting) {
+      el.reqStatus.textContent = t("update.restarting");
+      showRestarting();
+      return;
+    }
+    // Версія вже актуальна (встановили іншим шляхом) — блокувати більше нічого.
+    unlockRequiredUpdate();
+    setIsland("ok", t("update.upToDate", { v: S.launcherVersion }));
+  } catch (error) {
+    setRequiredState({ error: errHuman(error) });
+    el.reqGo.focus();
+  } finally {
+    if (S.busy === "update") {
+      S.busy = null;
+      renderPlay();
+    }
+  }
+}
+el.reqGo.addEventListener("click", onRequiredContinue);
+
 export function onUpdateProgress(payload) {
+  if (S.requiredUpdateLocked) {
+    const percent = Math.max(0, Math.min(100, Number(payload.percent) || 0));
+    el.reqTrack.classList.remove("indeterminate");
+    el.reqFill.style.transform = `scaleX(${percent / 100})`;
+    const amount = payload.total > 1 ? ` · ${megabytes(payload.current)} / ${megabytes(payload.total)} ${t("unit.mb")}` : "";
+    el.reqStatus.textContent = `${t("update.downloading")} ${Math.floor(percent)}%${amount}`;
+    return;
+  }
   // Автооновлення почало качати нову версію: гру тепер не запускаємо — лаунчер перезапуститься.
   if (!S.busy && !S.updating) {
     S.updating = true;

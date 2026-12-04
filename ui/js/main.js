@@ -1,4 +1,4 @@
-import { RC, applyNet, closeAccountPop, onAccountPopClick, onLogout, openAccountPop, paintRecoveryCode, refreshNet, renderAccountCard, renderNet, renderPresenceDot, resetRecoveryCode, setInvisible } from "./account.js";
+import { RC, applyNet, closeAccountPop, onAccSegKey, onAccountPopClick, onDeleteAccount, onLogout, onRename, openAccountPop, setAccountPane, paintRecoveryCode, refreshNet, renderAccountCard, renderNet, renderPresenceDot, resetRecoveryCode, setInvisible } from "./account.js";
 import { onDebug, onDelete, onExport, onForget, onImport, onPlay, onRepair } from "./actions.js";
 import { invoke, listen, once } from "./api.js";
 import { preloadSound, testSound } from "./audio.js";
@@ -7,7 +7,8 @@ import { openCreateDialog } from "./create.js";
 import { el } from "./dom.js";
 import { Dropdown } from "./dropdown.js";
 import { renderAuthorBadge, toggleAuthor } from "./hero.js";
-import { DICT, applyI18n, lang, setCurrentLang, t } from "./i18n.js";
+import { applyI18n, setCurrentLang, t } from "./i18n.js";
+import { setDiagnosticActions, showCrashDiagnosis, showDiagnosedError } from "./diagnostics.js";
 import { availablePacks, closeMenu, loadProject, openFolder, openMenu, renderList, scheduleServerPing, selectInstance, stopServerPing } from "./instances.js";
 import { closeIsland, setIsland, toggleIsland } from "./island.js";
 import { whenIdle } from "./motion.js";
@@ -17,16 +18,16 @@ import { applyProfiles, nickState, onAddProfile, onProfileAction, pickSkin, rend
 import { onLauncherStatus, setProgress, setStep } from "./progress.js";
 import { onChangelogClick, onLeave, onSwitchProject, renderProject, setLoading } from "./project.js";
 import { moveNavIndicator, setLang, switchTab, updateCalm } from "./render.js";
-import { changeDataDir, onChangeDir, onDangerReset, onDangerUninstall, onDeleteAll, onThemePick, recommendedRam, renderCurseForge, renderDisk, renderPreset, renderRamHint, saveRam, saveSettingsPatch, setSounds } from "./settings.js";
+import { changeDataDir, initSettingsNav, onChangeDir, onDangerReset, onDangerUninstall, onDeleteAll, onThemePick, recommendedRam, renderCurseForge, renderDisk, renderPreset, renderRamHint, saveRam, saveSettingsPatch, setSounds } from "./settings.js";
 import { forgetSkin, renderHeads } from "./skins.js";
 import { cleanQuery, downloadFriendPack, hideFriendSearch, loadSocial, lowercaseInput, onFriendQueryInput, onFriendsClick, pauseSocial, renderFriends, sendFriend, syncFriendTicker } from "./social.js";
-import { S, current } from "./state.js";
+import { S, current, reduceMotion } from "./state.js";
 import { applyTheme } from "./theme.js";
 import { toast } from "./toast.js";
 import { hideTip } from "./tooltip.js";
-import { closeModal, confirmDialog, copyText, openModal, showError } from "./ui.js";
+import { closeModal, confirmDialog, copyText, openModal, setErrorDiagnoser, showError } from "./ui.js";
 import { checkUpdate, onSync, onUpdateProgress, startUpdateInstall } from "./updates.js";
-import { errText, esc } from "./util.js";
+import { errText, esc, formatRam } from "./util.js";
 import { openIconDialog, openVisibilityDialog } from "./visibility.js";
 
 /* ═══════════════════════════ ПОВЕДІНКА ВІКНА ═══════════════════════════ */
@@ -121,37 +122,26 @@ function registerListeners() {
   return Promise.all(subscriptions);
 }
 function showCrash(payload) {
-  const id = payload.instance || S.activeId;
-  const hintKey = payload.hint ? "crash." + payload.hint : "crash.generic";
-  const hint = DICT[lang][hintKey] ? t(hintKey) : t("crash.generic");
-  const showRam = payload.hint === "memory_low" || payload.hint === "memory_too_high";
-  openModal({
-    icon: "alert",
-    tone: "danger",
-    title: t("crash.title"),
-    html: `<p>${t("crash.lead")}</p><p>${hint}</p>`,
-    buttons: [
-      {
-        id: "copy",
-        label: t("crash.copy"),
-        kind: "ghost",
-        wide: true,
-        onClick: async (button) => {
-          try {
-            const report = await invoke("crash_report", { instanceId: id });
-            if (await copyText(report)) button.textContent = t("crash.copied");
-          } catch (error) {
-            button.textContent = errText(error);
-          }
-          return false;
-        }
-      },
-      { id: "folder", label: t("crash.folder"), kind: "ghost", onClick: () => (openFolder(id), false) },
-      showRam
-        ? { id: "ram", label: t("nav.settings"), kind: "primary", onClick: () => setTimeout(() => switchTab("settings"), 200) }
-        : { id: "repair", label: t("crash.repair"), kind: "primary", onClick: () => setTimeout(() => onRepair(id), 220) }
-    ]
+  showCrashDiagnosis(payload);
+}
+/** Дії вікна діагностики: «Полагодити», ОЗП з рекомендованим значенням, папка даних, папка збірки. */
+function registerDiagnostics() {
+  setDiagnosticActions({
+    repair: (id) => onRepair(id),
+    folder: (id) => openFolder(id),
+    settings: () => switchTab("settings"),
+    ram: (mb) => {
+      switchTab("settings");
+      if (!mb) return;
+      const value = Math.min(Math.max(mb, Number(el.ram.min)), Number(el.ram.max));
+      el.ram.value = String(value);
+      renderRamHint();
+      saveRam();
+      toast({ icon: "check", title: t("diag.ramSet", { ram: formatRam(value) }), timeout: 6000 });
+      el.ram.scrollIntoView?.({ block: "center", behavior: reduceMotion.matches ? "auto" : "smooth" });
+    }
   });
+  setErrorDiagnoser(showDiagnosedError);
 }
 function bindEvents() {
   el.topSync.addEventListener("click", onSync);
@@ -310,6 +300,19 @@ function bindEvents() {
   window.addEventListener("online", () => refreshNet(true));
   window.addEventListener("offline", () => refreshNet(true));
   el.logoutBtn.addEventListener("click", onLogout);
+  // Вкладка «Акаунт»: підрозділи «Нікнейми та скіни» / «Керування акаунтом».
+  el.accSeg.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-acc]");
+    if (button) setAccountPane(button.dataset.acc);
+  });
+  el.accSeg.addEventListener("keydown", onAccSegKey);
+  el.renameForm.addEventListener("submit", onRename);
+  el.renameInput.addEventListener("input", () => {
+    const clean = el.renameInput.value.toLowerCase().replace(/[^a-z0-9_@]/g, "");
+    if (clean !== el.renameInput.value) el.renameInput.value = clean;
+    el.renameHint.classList.remove("error");
+  });
+  el.deleteAccountBtn.addEventListener("click", onDeleteAccount);
   // Довгий статус на головній кнопці обрізається трикрапкою (панель дій — в один рядок):
   // повний текст показуємо в підказці, лише коли його справді обрізано.
   el.play.addEventListener("pointerover", () => {
@@ -450,6 +453,17 @@ function bindEvents() {
       setIsland("error", errText(error));
     }
   });
+  el.autoLaunch.addEventListener("change", async () => {
+    const on = el.autoLaunch.checked;
+    try {
+      await saveSettingsPatch({ auto_launch_after_install: on });
+      setIsland("ok", t(on ? "settings.autoLaunchOn" : "settings.autoLaunchOff"));
+    } catch (error) {
+      el.autoLaunch.checked = !on;
+      setIsland("error", errText(error));
+    }
+  });
+  initSettingsNav();
   el.checkUpdateBtn.addEventListener("click", async () => {
     setLoading(el.checkUpdateBtn, true);
     S.updateDismissed = false;
@@ -541,6 +555,7 @@ function bindEvents() {
 }
 async function init() {
   bindEvents();
+  registerDiagnostics();
   // До першого кадру — лише локальне й паралельно: підписки на події, config.json і список
   // збірок із диска. Мережа (GitHub, Supabase, пінг серверів) працює вже після показу вікна.
   const [listeners, infoResult, cachedResult] = await Promise.allSettled([registerListeners(), invoke("get_init_info"), invoke("load_project_cached")]);

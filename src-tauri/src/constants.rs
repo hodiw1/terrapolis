@@ -57,6 +57,15 @@ pub const CONTENT_MIRRORS: &[&str] = &[
     "https://fastly.jsdelivr.net/gh/{owner}/{repo}@{branch}",
 ];
 
+/// Прямі базові адреси (без плейсхолдерів) — статичні копії конкретного репозиторію, наприклад
+/// Cloudflare Pages: `("hodiw1/terrapolis-hdteam", "https://terrapolis-hdteam.pages.dev")`
+/// (ключ `owner/repo` — гілка `main`, або `owner/repo@branch`). Файл `path` репозиторію береться
+/// з `{base}/{path}`. Для файлів збірок (перевіряються SHA-256) пряма база йде першою, для
+/// метаданих — одразу після raw.githubusercontent.com (статичний хостинг оновлюється лише після деплою).
+/// Можна додати й без перезбірки лаунчера — у `mirrors.json` (`"direct": {...}`).
+/// Додавай лише хости під твоїм контролем: дзеркало може віддати manifest.json.
+pub const DIRECT_MIRRORS: &[(&str, &str)] = &[];
+
 /// Джерела інформації про нову версію лаунчера. Відповідь — або реліз GitHub
 /// (`tag_name`, `body`, `assets`), або `update.json` (`version`, `notes`, `url`, `sha256`).
 pub const UPDATE_MIRRORS: &[&str] = &[

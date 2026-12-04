@@ -10,6 +10,7 @@ use tauri::{AppHandle, Emitter};
 use tokio::process::Command;
 
 use crate::constants::LAUNCHER_NAME;
+use crate::diagnostics::{self, Diagnosis};
 use crate::error::{fail, Context, Result};
 use crate::events::{phase, status, step};
 use crate::i18n::tr;
@@ -30,7 +31,10 @@ struct GameState {
     instance: String,
     code: Option<i32>,
     crashed: bool,
+    /// Категорія діагнозу (сумісність зі старими версіями інтерфейсу).
     hint: Option<String>,
+    /// Повний діагноз: що сталося, причина, винуватець, кроки, фрагмент логу.
+    diagnosis: Option<Diagnosis>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -40,6 +44,8 @@ pub struct LastExit {
     pub hint: Option<String>,
     pub ram_mb: u32,
     pub java: String,
+    #[serde(default)]
+    pub diagnosis: Option<Diagnosis>,
 }
 
 /// Усе, що потрібно для запуску, вже завантажене й перевірене.
@@ -51,12 +57,15 @@ pub struct Prepared {
     pub natives_dir: PathBuf,
     pub assets: AssetsInfo,
     pub mc: String,
+    pub java_major: u32,
 }
 
 pub struct LaunchRequest<'a> {
     pub instance_id: &'a str,
     pub nickname: &'a str,
     pub ram_mb: u32,
+    /// Рекомендований обсяг ОЗП збірки — для порад діагностики крашу.
+    pub recommended_ram_mb: Option<u32>,
     /// Rich Presence: що бачать друзі, поки гра запущена (`None` — нічого не повідомляти).
     pub presence: Option<PlaySession>,
 }
@@ -214,71 +223,9 @@ fn spawn_game(
         .ctx(tr("не вдалося запустити Java", "failed to start Java"))
 }
 
-/// Шукає у виводі гри відомі причини вильоту, щоб показати гравцю зрозумілу підказку.
-pub fn diagnose(text: &str) -> Option<String> {
-    let checks: [(&str, &[&str]); 5] = [
-        (
-            "memory_too_high",
-            &[
-                "Could not reserve enough space",
-                "Invalid maximum heap size",
-                "Initial heap size set to a larger value",
-                "There is insufficient memory for the Java Runtime",
-            ],
-        ),
-        ("memory_low", &["java.lang.OutOfMemoryError"]),
-        (
-            "java",
-            &[
-                "UnsupportedClassVersionError",
-                "has been compiled by a more recent version",
-            ],
-        ),
-        (
-            "mods",
-            &[
-                "ModResolutionException",
-                "Incompatible mods found",
-                "Incompatible mod set",
-                "Missing or unsupported mandatory dependencies",
-                "DuplicateModsFoundException",
-                "Mod Loading has failed",
-                "Found a duplicate mod",
-                "requires version",
-            ],
-        ),
-        (
-            "graphics",
-            &[
-                "Pixel format not accelerated",
-                "GLFW error 65542",
-                "does not appear to support OpenGL",
-                "Couldn't set pixel format",
-            ],
-        ),
-    ];
-    for (hint, needles) in checks {
-        if needles.iter().any(|needle| text.contains(needle)) {
-            return Some(hint.to_string());
-        }
-    }
-    None
-}
-
-fn newest_crash_report(game_dir: &Path, since: SystemTime) -> Option<PathBuf> {
-    let entries = std::fs::read_dir(game_dir.join("crash-reports")).ok()?;
-    entries
-        .flatten()
-        .filter_map(|entry| {
-            let modified = entry.metadata().ok()?.modified().ok()?;
-            (modified >= since).then(|| (modified, entry.path()))
-        })
-        .max_by_key(|(modified, _)| *modified)
-        .map(|(_, path)| path)
-}
-
+/// Останній звіт про краш збірки (для «Скопіювати звіт»).
 pub fn latest_crash_report(game_dir: &Path) -> Option<PathBuf> {
-    newest_crash_report(game_dir, SystemTime::UNIX_EPOCH)
+    diagnostics::crash_report_since(game_dir, SystemTime::UNIX_EPOCH)
 }
 
 /// Підкладає скін активного профілю для мода CustomSkinLoader (якщо він є у збірці).
@@ -378,6 +325,7 @@ pub async fn prepare(
         natives_dir,
         assets,
         mc,
+        java_major,
     })
 }
 
@@ -449,6 +397,7 @@ pub fn spawn(
             code: None,
             crashed: false,
             hint: None,
+            diagnosis: None,
         },
     );
     status(app, tr("Гра запущена", "Game is running"));
@@ -460,6 +409,8 @@ pub fn spawn(
     let handle = app.clone();
     let meta_dir = paths.instance_meta(&instance_id);
     let ram_mb = request.ram_mb;
+    let recommended_ram_mb = request.recommended_ram_mb;
+    let java_major = prepared.java_major;
     let java = prepared.java.to_string_lossy().to_string();
     tauri::async_runtime::spawn(async move {
         let code = match child.wait().await {
@@ -472,23 +423,29 @@ pub fn spawn(
                 .lock()
                 .map(|mut map| map.remove(&instance_id).is_none())
                 .unwrap_or(false);
-        let (crashed, hint) = tokio::task::spawn_blocking(move || {
+        let diagnosis = tokio::task::spawn_blocking(move || {
             if stopped {
-                return (false, None);
+                return None;
             }
-            let report = newest_crash_report(&game_dir, started);
-            let failed = matches!(code, Some(c) if c != 0) || report.is_some();
+            // Краш цього запуску: ненульовий код, звіт crash-reports/ або hs_err_pid*.log.
+            let report = diagnostics::crash_report_since(&game_dir, started);
+            let native = diagnostics::hs_err_since(&game_dir, started);
+            let failed = matches!(code, Some(c) if c != 0) || report.is_some() || native.is_some();
             if !failed {
-                return (false, None);
+                return None;
             }
-            let mut text = instance::tail_text(&log_path, 256 * 1024);
-            if let Some(report) = report {
-                text.push_str(&instance::tail_text(&report, 64 * 1024));
-            }
-            (true, diagnose(&text))
+            let mut context = diagnostics::gather(&game_dir, &log_path, started);
+            context.exit_code = code;
+            context.ram_mb = ram_mb;
+            context.total_ram_mb = crate::system::total_ram_mb().min(u32::MAX as u64) as u32;
+            context.recommended_ram_mb = recommended_ram_mb;
+            context.java_major = Some(java_major);
+            Some(diagnostics::analyze_crash(&context))
         })
         .await
-        .unwrap_or((false, None));
+        .unwrap_or(None);
+        let crashed = diagnosis.is_some();
+        let hint = diagnosis.as_ref().map(|d| d.category.clone());
 
         let last = LastExit {
             code,
@@ -496,6 +453,7 @@ pub fn spawn(
             hint: hint.clone(),
             ram_mb,
             java,
+            diagnosis: diagnosis.clone(),
         };
         if let Ok(text) = serde_json::to_string_pretty(&last) {
             let _ = tokio::fs::write(meta_dir.join("last_exit.json"), text).await;
@@ -513,6 +471,7 @@ pub fn spawn(
                 code,
                 crashed,
                 hint,
+                diagnosis,
             },
         );
     });

@@ -3216,6 +3216,85 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
   user-select: text;
 }
 
+/* ── Діагностика помилок і крашів ── */
+.diag {
+  display: grid;
+  gap: 0.7rem;
+}
+
+.diag-summary {
+  color: var(--text);
+  font-size: 0.98rem;
+  line-height: 1.45;
+}
+
+.diag-row {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+}
+
+.diag-row > small {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+.diag-row p {
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.diag-culprit {
+  border-color: var(--danger-line);
+  background: var(--danger-soft);
+}
+
+.diag[data-severity="warning"] .diag-culprit {
+  border-color: var(--warn);
+  background: var(--warn-soft);
+}
+
+.diag-culprit code {
+  width: fit-content;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 0.86rem;
+  color: var(--text);
+}
+
+.diag-steps {
+  display: grid;
+  gap: 0.35rem;
+  padding-left: 1.2rem;
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.diag-steps li::marker {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.diag-ram {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--accent-line);
+  border-radius: var(--r-sm);
+  background: var(--accent-faint);
+  color: var(--text);
+  font-size: 0.88rem;
+}
+
+.diag-log pre {
+  max-height: 14rem;
+}
+
 .modal-actions {
   display: flex;
   flex-wrap: wrap;
@@ -3958,6 +4037,20 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 
 .mirror.down {
   color: #ff8f87;
+}
+
+/* Найшвидше дзеркало сесії — акцентна рамка; ліміт api.github.com — попередження (лише оновлення лаунчера). */
+.mirror.fast {
+  color: var(--text);
+  border-color: var(--accent-line);
+}
+
+.mirror.limited i {
+  background: var(--warn);
+}
+
+.mirror.limited {
+  color: var(--warn);
 }
 
 #mirrorCustom {
@@ -7731,4 +7824,455 @@ input[type="text"].ac-code.is-masked {
     padding-block: 0.5rem;
     gap: 0.35rem;
   }
+}
+
+/* ═══════════════ v0.5.1 — вкладка «Акаунт»: два підрозділи без скролбару ═══════════════ */
+
+/* Заголовок і перемикач в одному рядку — вкладка вміщується у вікно 1100×690. */
+.acc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.6rem 1rem;
+  max-width: 70rem;
+  margin: 0.3rem 0 0.85rem;
+}
+
+.acc-seg button {
+  padding: 0.42rem 1rem;
+}
+
+/* [hidden] сильніший за display: grid панелей. */
+.acc-pane[hidden] {
+  display: none !important;
+}
+
+/* Ліва картка скіна тягнеться до висоти правої колонки (а не навпаки), тож немає зайвої висоти. */
+.view-profiles .profiles-grid {
+  align-items: stretch;
+}
+
+.view-profiles .skin-col {
+  align-self: stretch;
+}
+
+.view-profiles .skin-col .skin-stage {
+  flex: 1;
+  min-height: 0;
+  gap: 0.5rem;
+  padding: 0.9rem 1rem;
+}
+
+.view-profiles #skinBody {
+  flex: 1 1 11rem;
+  height: auto;
+  min-height: 9rem;
+  max-height: 15rem;
+}
+
+.view-profiles .skin-stage .note {
+  padding: 0.5rem 0.7rem;
+  font-size: 0.78rem;
+}
+
+.view-profiles .profile-col {
+  gap: 0.4rem;
+}
+
+.view-profiles .profile-list {
+  gap: 0.35rem;
+  margin-top: 0.3rem;
+}
+
+.view-profiles .profile-row {
+  padding: 0.42rem 0.7rem;
+}
+
+.view-profiles .profile-row .head {
+  width: 2.25rem;
+  height: 2.25rem;
+}
+
+/* «Керування акаунтом»: інформація ліворуч, дії праворуч. */
+.acc-manage {
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+  gap: 1.1rem;
+  align-items: start;
+  max-width: 70rem;
+}
+
+.acc-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  min-width: 0;
+}
+
+.acc-manage .card {
+  gap: 0.65rem;
+  padding: 1rem 1.15rem;
+}
+
+.acc-id {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  min-width: 0;
+}
+
+.acc-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.acc-facts > div {
+  min-width: 0;
+  padding: 0.5rem 0.65rem;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+
+.acc-facts > .wide {
+  grid-column: 1 / -1;
+}
+
+.acc-facts dt {
+  font-size: 0.72rem;
+  color: var(--faint);
+}
+
+.acc-facts dd {
+  margin: 0.1rem 0 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.acc-facts dd.mono {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+
+.acc-logout {
+  align-self: flex-start;
+}
+
+.acc-logout svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.acc-manage .ac-recovery {
+  flex: none;
+}
+
+.acc-manage .ac-rec-label {
+  font-size: 1.05rem;
+}
+
+.acc-manage .ac-code {
+  min-width: 8rem;
+}
+
+.acc-danger {
+  padding: 0.6rem;
+}
+
+.acc-danger .dz-row small {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+@media (max-width: 1060px) {
+  .acc-manage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ═══════════════ v0.5.1 — Налаштування: розділи + навігація праворуч ═══════════════ */
+
+.settings-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 230px;
+  gap: 1.25rem;
+  align-items: start;
+  max-width: 74rem;
+}
+
+.settings-main {
+  min-width: 0;
+}
+
+.settings-main .cards {
+  max-width: none;
+}
+
+.set-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  scroll-margin-top: 0.6rem;
+}
+
+.set-section + .set-section {
+  margin-top: 1.6rem;
+  padding-top: 1.3rem;
+  border-top: 1px solid var(--line);
+}
+
+.set-head h2 {
+  font-size: 1.2rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.set-head p {
+  margin-top: 0.15rem;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+
+.settings-main .card {
+  scroll-margin-top: 0.6rem;
+}
+
+.settings-nav {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.85rem 0.7rem;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.settings-nav-title {
+  padding: 0 0.45rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+.settings-nav ol {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-nav ol ol {
+  margin: 1px 0 0.3rem 0.55rem;
+  padding-left: 0.35rem;
+  border-left: 1px solid var(--line);
+}
+
+.settings-nav a {
+  display: block;
+  padding: 0.32rem 0.55rem;
+  border-radius: var(--r-sm);
+  color: var(--muted);
+  font-size: 0.84rem;
+  text-decoration: none;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  transition: color var(--fast) var(--ease), background-color var(--fast) var(--ease);
+}
+
+.settings-nav a.sn-main {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.settings-nav ol ol a {
+  font-size: 0.8rem;
+}
+
+.settings-nav a:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+.settings-nav a.on {
+  color: var(--accent);
+  background: var(--accent-faint);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.settings-nav a:focus-visible {
+  outline: 2px solid var(--accent-line);
+  outline-offset: 1px;
+}
+
+.sys-info {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem;
+  margin: 0;
+}
+
+.sys-info > div {
+  min-width: 0;
+  padding: 0.45rem 0.6rem;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+
+.sys-info dt {
+  font-size: 0.72rem;
+  color: var(--faint);
+}
+
+.sys-info dd {
+  margin: 0.1rem 0 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 0.85rem;
+}
+
+/* Вузьке вікно: навігація — рядком над розділами (без підпунктів), розділи на всю ширину. */
+@media (max-width: 1040px) {
+  .settings-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .settings-nav {
+    order: -1;
+    z-index: 2;
+    flex-direction: row;
+    align-items: center;
+    overflow-x: auto;
+    padding: 0.45rem;
+  }
+
+  .settings-nav-title,
+  .settings-nav ol ol {
+    display: none;
+  }
+
+  .settings-nav > ol {
+    flex-direction: row;
+    gap: 0.25rem;
+  }
+}
+
+
+/* ═══════════════ v0.5.1 — обов'язкове оновлення лаунчера ═══════════════ */
+
+/* Над усім, включно з модалами й сповіщеннями. Без backdrop-filter: лише затемнення. */
+.req-update {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+  background: rgba(5, 6, 8, 0.82);
+  animation: fade var(--mid) var(--ease) both;
+}
+
+.req-update[hidden] {
+  display: none;
+}
+
+.req-card {
+  width: min(44rem, 100%);
+  max-height: calc(100vh - 3rem);
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: 1.5rem;
+  background: var(--surface-2);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-lg);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  animation: card-in var(--slow) var(--ease) both;
+}
+
+.req-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.9rem;
+}
+
+.req-head .modal-icon {
+  flex: none;
+}
+
+.req-head .modal-icon svg {
+  width: 1.35rem;
+  height: 1.35rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.req-head h3 {
+  font-size: 1.25rem;
+  line-height: 1.25;
+}
+
+.req-head p {
+  margin-top: 0.25rem;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.req-notes {
+  flex: 1 1 auto;
+  min-height: 4rem;
+  overflow-y: auto;
+  padding: 0.8rem 1rem;
+  border-radius: var(--r);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  scrollbar-gutter: stable;
+}
+
+.req-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.req-progress small {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.req-err {
+  padding: 0.55rem 0.75rem;
+  border-radius: var(--r-sm);
+  color: #ff8f87;
+  background: var(--danger-soft);
+  border: 1px solid var(--danger-line);
+  font-size: 0.86rem;
+}
+
+.req-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.req-actions .btn {
+  min-width: 10rem;
 }

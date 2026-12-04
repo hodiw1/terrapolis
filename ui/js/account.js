@@ -1,7 +1,7 @@
 import { invoke } from "./api.js";
 import { el } from "./dom.js";
 import { Dropdown } from "./dropdown.js";
-import { t } from "./i18n.js";
+import { lang, t } from "./i18n.js";
 import { ICONS } from "./icons.js";
 import { closeMenu, renderList } from "./instances.js";
 import { clearIslandHistory, setIsland } from "./island.js";
@@ -11,11 +11,15 @@ import { applyProfiles } from "./profiles.js";
 import { switchTab } from "./render.js";
 import { drawHead, loadSkin } from "./skins.js";
 import { renderFriendsBadge } from "./social.js";
+import { strictConfirm } from "./settings.js";
 import { S, activeProfile } from "./state.js";
 import { toast } from "./toast.js";
 import { hideTip } from "./tooltip.js";
 import { confirmDialog, errHuman, leave, showError } from "./ui.js";
 import { esc } from "./util.js";
+
+/** Формат @username, як у бекенді й SQL (`[a-z0-9_]{3,20}`, без урахування регістру). */
+const USERNAME_RE = /^[a-z0-9_]{3,20}$/;
 
 /* ═══════════════════════════ АКАУНТ ═══════════════════════════ */
 
@@ -52,7 +56,144 @@ export function renderAccountCard() {
   el.logoutBtn.disabled = Boolean(S.running);
   el.acInvisible.checked = Boolean(S.account?.invisible);
   el.acInvisible.disabled = !S.account?.username || S.invisibleBusy;
-  loadRecoveryCode();
+  el.acId.textContent = S.account?.account_id || "—";
+  el.renameInput.placeholder = S.account?.username || t("acc.usernamePh");
+  const synced = Boolean(S.account?.synced);
+  el.renameInput.disabled = !synced || ACC.renaming;
+  el.renameBtn.disabled = !synced || ACC.renaming;
+  el.deleteAccountBtn.disabled = !synced || Boolean(S.running) || ACC.deleting;
+  paintAccountFacts();
+  if (S.accPane === "manage") loadRecoveryCode();
+}
+
+/* ─── розділи вкладки «Акаунт»: «Нікнейми та скіни» / «Керування акаунтом» ─── */
+
+const ACC = { seq: 0, details: null, renaming: false, deleting: false };
+
+/** Перемикач підрозділів. Обидві панелі — в одній сітці, тож ширина не стрибає. */
+export function setAccountPane(name, focus = false) {
+  const pane = name === "manage" ? "manage" : "skins";
+  S.accPane = pane;
+  for (const button of el.accSeg.querySelectorAll("[data-acc]")) {
+    const on = button.dataset.acc === pane;
+    button.classList.toggle("on", on);
+    button.setAttribute("aria-selected", String(on));
+    button.tabIndex = on ? 0 : -1;
+    if (on && focus) button.focus();
+  }
+  el.accSkins.hidden = pane !== "skins";
+  el.accManage.hidden = pane !== "manage";
+  if (pane === "manage") {
+    renderAccountCard();
+    loadAccountDetails();
+  }
+}
+export function onAccSegKey(event) {
+  if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+  event.preventDefault();
+  setAccountPane(event.key === "ArrowLeft" || event.key === "Home" ? "skins" : "manage", true);
+}
+
+function formatDate(iso) {
+  const date = iso ? new Date(iso) : null;
+  if (!date || Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleDateString(lang === "en" ? "en-GB" : "uk-UA", { day: "numeric", month: "long", year: "numeric" });
+}
+function paintAccountFacts() {
+  const d = ACC.details;
+  // Дані хмари — лише для того самого акаунта (після виходу / входу вони застаріли).
+  const same = d && d.account?.account_id === S.account?.account_id;
+  el.acCreated.textContent = same && d.created_at ? formatDate(d.created_at) : "—";
+  el.acFriends.textContent = same && d.friends !== null && d.friends !== undefined ? String(d.friends) : "—";
+}
+/** Дата створення й кількість друзів із хмари. Запізнілу відповідь старого запиту відкидаємо. */
+export async function loadAccountDetails() {
+  const my = ++ACC.seq;
+  try {
+    const details = await invoke("account_details");
+    if (my !== ACC.seq) return;
+    ACC.details = details;
+    if (details.online) S.cloudOnline = true;
+  } catch {
+    if (my !== ACC.seq) return;
+  }
+  paintAccountFacts();
+}
+
+/** Зміна @username: перевірка формату тут, зайнятість і запис — у Supabase + config.json. */
+export async function onRename(event) {
+  event.preventDefault();
+  if (ACC.renaming) return;
+  const value = el.renameInput.value.trim().replace(/^@/, "").toLowerCase();
+  const hint = (key, bad) => {
+    el.renameHint.textContent = t(key);
+    el.renameHint.classList.toggle("error", bad);
+  };
+  if (!USERNAME_RE.test(value)) {
+    hint("acc.usernameRule", true);
+    el.renameInput.focus();
+    return;
+  }
+  if (value === S.account?.username) {
+    hint("acc.usernameSame", true);
+    return;
+  }
+  ACC.renaming = true;
+  el.renameBtn.classList.add("loading");
+  renderAccountCard();
+  try {
+    S.account = await invoke("rename_account", { username: value });
+    el.renameInput.value = "";
+    hint("acc.usernameRule", false);
+    resetRecoveryCode();
+    loadRecoveryCode();
+    setIsland("ok", t("acc.renamed", { user: S.account.username }));
+    renderAccountPop();
+  } catch (error) {
+    el.renameHint.textContent = errHuman(error);
+    el.renameHint.classList.add("error");
+  } finally {
+    ACC.renaming = false;
+    el.renameBtn.classList.remove("loading");
+    renderAccountCard();
+  }
+}
+
+/** «Видалити акаунт назавжди»: попередження → введення власного @username → RPC → онбординг. */
+export async function onDeleteAccount() {
+  if (ACC.deleting) return;
+  if (S.running) {
+    setIsland("warn", t("account.closeGame"));
+    return;
+  }
+  if (S.busy || S.updating) {
+    setIsland("warn", t("play.wait"));
+    return;
+  }
+  const user = S.account?.username || "";
+  if (!user) return;
+  const ok = await strictConfirm({
+    title: t("acc.deleteConfirmTitle"),
+    html: `<p>${esc(t("acc.deleteConfirmText"))}</p>`,
+    ok: t("acc.deleteGo").replace("…", ""),
+    word: user,
+    hint: t("acc.deleteTypeHint", { user: esc(user) })
+  });
+  if (!ok || ACC.deleting || S.running) return;
+  ACC.deleting = true;
+  renderAccountCard();
+  setIsland("busy", t("acc.deleting"));
+  try {
+    await invoke("delete_account", { confirm: user });
+  } catch (error) {
+    setIsland("error", errHuman(error));
+    showError(error);
+    return;
+  } finally {
+    ACC.deleting = false;
+  }
+  ACC.details = null;
+  finishSignOut("acc.deleted");
 }
 /* мережа лаунчера: «Онлайн / Офлайн» у верхній панелі */
 
@@ -239,9 +380,12 @@ export async function onAccountPopClick(event) {
   }
   closeAccountPop();
   const act = button.dataset.act;
-  if (act === "account") switchTab("profiles");
-  else if (act === "add-nick") {
+  if (act === "account") {
     switchTab("profiles");
+    setAccountPane("manage");
+  } else if (act === "add-nick") {
+    switchTab("profiles");
+    setAccountPane("skins");
     requestAnimationFrame(() => el.newNick.focus());
   } else if (act === "friends") switchTab("friends");
   else if (act === "logout") onLogout();
@@ -277,7 +421,13 @@ export async function onLogout() {
   } finally {
     loggingOut = false;
   }
+  finishSignOut("account.loggedOut");
+}
+/** Спільний хвіст виходу й видалення: локальний стан акаунта → майстер першого запуску. */
+function finishSignOut(toastKey) {
   S.account = { account_id: "", username: "", synced: false, conflict: false, needs_username: false, suggested: "" };
+  ACC.seq++;
+  ACC.details = null;
   // Локальні ігрові ніки та скіни лишаються (вихід очищає лише сесію акаунта) —
   // майстер підставить активний нік, тож повторний вхід не додасть зайвого ніка.
   resetRecoveryCode();
@@ -289,5 +439,5 @@ export async function onLogout() {
   el.obUser.value = "";
   el.obNick.value = "";
   showOnboarding();
-  toast({ icon: "logout", title: t("account.loggedOut"), timeout: 4000 });
+  toast({ icon: "logout", title: t(toastKey), timeout: 4000 });
 }

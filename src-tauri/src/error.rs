@@ -11,6 +11,14 @@ impl<E: std::fmt::Display> From<E> for AppError {
     }
 }
 
+impl AppError {
+    /// Першопричина помилки простою мовою (UKR / ENG) з покроковим рішенням —
+    /// див. [`crate::diagnostics::analyze_error`].
+    pub fn diagnose(&self) -> crate::diagnostics::Diagnosis {
+        crate::diagnostics::analyze_error(&self.0)
+    }
+}
+
 impl Serialize for AppError {
     fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
         serializer.serialize_str(&self.0)

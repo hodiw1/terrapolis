@@ -48,6 +48,40 @@ pub struct ReleaseInfo {
     pub setup_sha256: String,
     /// Звідки отримано інформацію (для діагностики).
     pub source: String,
+    /// Обов'язкове оновлення: `"required": true` в update.json або маркер `[required]` /
+    /// `<!-- required -->` в описі релізу (сам маркер із `notes` прибрано).
+    pub required: bool,
+}
+
+/// Маркери обов'язкового оновлення в описі релізу (без урахування регістру).
+const REQUIRED_MARKERS: [&str; 2] = ["[required]", "<!-- required -->"];
+
+/// Шукає маркери обов'язкового оновлення й повертає (`required`, текст без маркерів).
+/// Порожні рядки, що лишилися на місці маркера, стискаються.
+pub fn take_required_marker(notes: &str) -> (bool, String) {
+    let mut text = notes.to_string();
+    let mut found = false;
+    for marker in REQUIRED_MARKERS {
+        // ASCII-нижній регістр зберігає байтові позиції, тож різати оригінал безпечно.
+        while let Some(at) = text.to_ascii_lowercase().find(marker) {
+            found = true;
+            text.replace_range(at..at + marker.len(), "");
+        }
+    }
+    if !found {
+        return (false, notes.to_string());
+    }
+    let mut out: Vec<&str> = Vec::new();
+    for line in text.lines().map(str::trim_end) {
+        if line.trim().is_empty() && out.last().map_or(true, |last| last.trim().is_empty()) {
+            continue;
+        }
+        out.push(line);
+    }
+    while out.last().is_some_and(|line| line.trim().is_empty()) {
+        out.pop();
+    }
+    (true, out.join("\n"))
 }
 
 pub enum UpdateOutcome {
@@ -199,7 +233,7 @@ fn from_github(value: &Value) -> Option<ReleaseInfo> {
         tag,
         name: text_of(value, &["name"]),
         date: text_of(value, &["published_at", "created_at"]),
-        notes: clip(&text_of(value, &["body"])),
+        notes: String::new(),
         url,
         size,
         sha256,
@@ -207,6 +241,13 @@ fn from_github(value: &Value) -> Option<ReleaseInfo> {
         setup_size,
         setup_sha256,
         source: String::new(),
+        required: false,
+    })
+    .map(|mut info| {
+        let (required, notes) = take_required_marker(&text_of(value, &["body"]));
+        info.required = required;
+        info.notes = clip(&notes);
+        info
     })
 }
 
@@ -225,7 +266,7 @@ fn from_update_json(value: &Value) -> Option<ReleaseInfo> {
         version,
         name: text_of(value, &["name", "title"]),
         date: text_of(value, &["date", "published_at", "pub_date"]),
-        notes: clip(&text_of(value, &["notes", "body", "changelog"])),
+        notes: String::new(),
         url: text_of(value, &["url", "download_url"]),
         size: value.get("size").and_then(Value::as_u64).unwrap_or(0),
         sha256: text_of(value, &["sha256"]).to_lowercase(),
@@ -233,6 +274,13 @@ fn from_update_json(value: &Value) -> Option<ReleaseInfo> {
         setup_size: value.get("setup_size").and_then(Value::as_u64).unwrap_or(0),
         setup_sha256: text_of(value, &["setup_sha256"]).to_lowercase(),
         source: String::new(),
+        required: false,
+    })
+    .map(|mut info| {
+        let (marked, notes) = take_required_marker(&text_of(value, &["notes", "body", "changelog"]));
+        info.required = marked || value.get("required").and_then(Value::as_bool) == Some(true);
+        info.notes = clip(&notes);
+        info
     })
 }
 
@@ -263,8 +311,12 @@ fn parse_release(text: &str) -> std::result::Result<ReleaseInfo, String> {
     Ok(info)
 }
 
-/// Остання версія лаунчера: перше джерело з UPDATE_MIRRORS, що відповіло коректно.
+/// Остання версія лаунчера: перше джерело з UPDATE_MIRRORS, що відповіло коректно, а якщо
+/// `api.github.com` вичерпав ліміт (403/429) і `update.json` немає — безлімітний запасний шлях
+/// через переадресацію `github.com/<owner>/<repo>/releases/latest` ([`fetch_by_redirect`]).
 /// `fresh = true` (кнопка «Синхронізувати») додає `?t=<час>`, щоб обійти кеш CDN дзеркал.
+///
+/// Це окремий контур: його помилка ніколи не впливає на дзеркала й стан збірок.
 pub async fn fetch_latest(client: &Client, fresh: bool) -> Result<ReleaseInfo> {
     let urls = mirrors::update_candidates();
     let request = Request {
@@ -272,13 +324,104 @@ pub async fn fetch_latest(client: &Client, fresh: bool) -> Result<ReleaseInfo> {
         bust: fresh,
         accept: Some("application/vnd.github+json"),
     };
-    match mirrors::fetch_list(client, &urls, &request, parse_release).await {
+    let primary = if urls.is_empty() {
+        Err(mirrors::FetchError::Other("no update sources".to_string()))
+    } else {
+        mirrors::fetch_list(client, &urls, &request, parse_release).await
+    };
+    match primary {
         Ok((mut info, source)) => {
             info.source = source;
             Ok(info)
         }
-        Err(error) => Err(error.into_plain("launcher update")),
+        Err(error) => match fetch_by_redirect(client).await {
+            Some(info) => Ok(info),
+            None => Err(error.into_plain("launcher update")),
+        },
     }
+}
+
+const REDIRECT_TIMEOUT: Duration = Duration::from_secs(8);
+const ASSET_TIMEOUT: Duration = Duration::from_secs(6);
+
+/// Клієнт без автоматичних переадресацій: потрібен сам заголовок `Location`.
+fn no_redirect_client() -> Option<&'static Client> {
+    static CLIENT: std::sync::OnceLock<Option<Client>> = std::sync::OnceLock::new();
+    CLIENT
+        .get_or_init(|| {
+            Client::builder()
+                .user_agent(format!("{}/{}", crate::constants::LAUNCHER_NAME, current_version()))
+                .connect_timeout(Duration::from_secs(5))
+                .redirect(reqwest::redirect::Policy::none())
+                .build()
+                .ok()
+        })
+        .as_ref()
+}
+
+/// `Location: https://github.com/o/r/releases/tag/v0.5.0` → `v0.5.0`.
+fn tag_from_location(location: &str) -> Option<String> {
+    let (_, rest) = location.split_once("/releases/tag/")?;
+    let tag = rest.split(['?', '#', '/']).next()?.replace("%2B", "+").replace("%2b", "+");
+    let ok = !tag.is_empty()
+        && tag.len() <= 64
+        && tag.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '+'));
+    ok.then_some(tag)
+}
+
+/// Розмір файлу релізу (HEAD; сама переадресація на CDN GitHub лімітів API не має).
+/// `None` — такого файлу в релізі немає.
+async fn asset_size(client: &Client, url: &str) -> Option<u64> {
+    let response = client.head(url).timeout(ASSET_TIMEOUT).send().await.ok()?;
+    response
+        .status()
+        .is_success()
+        .then(|| response.content_length().unwrap_or(0))
+}
+
+/// Безлімітний запасний шлях: тег останнього релізу з переадресації `releases/latest`,
+/// файли — за іменами з `.github/workflows/release.yml`. Без опису змін і SHA-256
+/// (перевіряється, що завантажено справжній .exe).
+async fn fetch_by_redirect(client: &Client) -> Option<ReleaseInfo> {
+    let owner = crate::constants::GITHUB_OWNER;
+    let repo = crate::constants::GITHUB_REPO;
+    let url = format!("https://github.com/{owner}/{repo}/releases/latest");
+    let response = no_redirect_client()?
+        .get(&url)
+        .timeout(REDIRECT_TIMEOUT)
+        .send()
+        .await
+        .ok()?;
+    if !response.status().is_redirection() {
+        return None;
+    }
+    let location = response
+        .headers()
+        .get(reqwest::header::LOCATION)?
+        .to_str()
+        .ok()?
+        .to_string();
+    let tag = tag_from_location(&location)?;
+    parse_version(&tag)?;
+    let base = format!("https://github.com/{owner}/{repo}/releases/download/{tag}/");
+    let portable_url = format!("{base}{PORTABLE_ASSET}");
+    let setup_url = format!("{base}{INSTALLER_ASSET}");
+    let (portable, setup) = futures_util::future::join(
+        asset_size(client, &portable_url),
+        asset_size(client, &setup_url),
+    )
+    .await;
+    Some(ReleaseInfo {
+        version: clean_version(&tag),
+        name: tag.clone(),
+        tag,
+        url: if portable.is_some() { portable_url } else { String::new() },
+        size: portable.unwrap_or(0),
+        setup_url: if setup.is_some() { setup_url } else { String::new() },
+        setup_size: setup.unwrap_or(0),
+        source: url,
+        ..ReleaseInfo::default()
+    })
 }
 
 pub fn is_newer(info: &ReleaseInfo) -> bool {
@@ -462,6 +605,58 @@ mod tests {
         assert_eq!(info.notes, "## New\n- a");
         assert_eq!(info.sha256.len(), 64);
         assert!(info.url.ends_with("launcher.exe"));
+    }
+
+    #[test]
+    fn required_markers_in_release_body_are_detected_and_stripped() {
+        let text = r###"{"tag_name":"v0.6.0","name":"Security","body":"[REQUIRED]\n\n## Fixes\n- token leak","assets":[]}"###;
+        let info = parse_release(text).unwrap();
+        assert!(info.required);
+        assert_eq!(info.notes, "## Fixes\n- token leak");
+
+        let text = r###"{"tag_name":"v0.6.0","body":"## Fixes\n- a\n\n<!-- Required -->","assets":[]}"###;
+        let info = parse_release(text).unwrap();
+        assert!(info.required);
+        assert_eq!(info.notes, "## Fixes\n- a");
+
+        let text = r###"{"tag_name":"v0.6.0","body":"## New\n- a","assets":[]}"###;
+        assert!(!parse_release(text).unwrap().required);
+
+        let (required, notes) = take_required_marker("Optional [requirement] note");
+        assert!(!required);
+        assert_eq!(notes, "Optional [requirement] note");
+    }
+
+    #[test]
+    fn required_flag_in_update_json() {
+        let text = r#"{"version":"0.6.0","required":true,"notes":"fixes","url":"https://mirror.example/l.exe"}"#;
+        let info = parse_release(text).unwrap();
+        assert!(info.required);
+        assert_eq!(info.notes, "fixes");
+
+        let text = r#"{"version":"0.6.0","required":false,"notes":"fixes <!-- required -->"}"#;
+        let info = parse_release(text).unwrap();
+        assert!(info.required);
+        assert_eq!(info.notes, "fixes");
+
+        let text = r#"{"version":"0.6.0","notes":"fixes"}"#;
+        assert!(!parse_release(text).unwrap().required);
+    }
+
+    #[test]
+    fn latest_tag_from_redirect_location() {
+        assert_eq!(
+            tag_from_location("https://github.com/hodiw1/terrapolis/releases/tag/v0.5.0").as_deref(),
+            Some("v0.5.0")
+        );
+        assert_eq!(
+            tag_from_location("https://github.com/o/r/releases/tag/v1.2.3%2Bbuild?x=1").as_deref(),
+            Some("v1.2.3+build")
+        );
+        // Немає релізів — GitHub веде на сторінку списку без тегу.
+        assert!(tag_from_location("https://github.com/o/r/releases").is_none());
+        assert!(tag_from_location("https://github.com/o/r/releases/tag/<script>").is_none());
+        assert!(parse_version("v0.5.0").is_some());
     }
 
     #[test]

@@ -170,6 +170,16 @@ export async function onStopConfirm() {
     renderPlay();
   }
 }
+/**
+ * Є нова версія збірки проєкту (встановлена ≠ віддалена) і дзеркала файлів збірок доступні →
+ * головна кнопка завжди «ОНОВИТИ». Помилка перевірки оновлень самого лаунчера (ліміт
+ * api.github.com тощо) — окремий контур і сюди не впливає: `S.view.offline` бекенд ставить
+ * лише тоді, коли не відповіло жодне дзеркало збірок.
+ */
+export function hasPackUpdate(inst) {
+  if (!inst || inst.custom || !inst.installed || S.view?.offline) return false;
+  return Boolean(inst.update_available || (inst.remote_version && inst.remote_version !== inst.local_version));
+}
 function renderPlayButton() {
   const inst = current();
   const play = el.play;
@@ -213,7 +223,7 @@ function renderPlayButton() {
     mode = "install";
     const size = formatSize(inst.size_bytes);
     sub = S.view?.offline && !inst.custom ? t("play.subNeedNet") : size ? t("play.subInstall", { size: "~" + size }) : "";
-  } else if (inst.update_available && !S.view?.offline) {
+  } else if (hasPackUpdate(inst)) {
     label = t("play.update");
     mode = "update";
     sub = t("play.subUpdate", { v: inst.remote_version });
