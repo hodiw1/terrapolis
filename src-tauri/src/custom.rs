@@ -12,8 +12,9 @@ use crate::error::{fail, Result};
 use crate::i18n::tr;
 use crate::loaders::LoaderKind;
 use crate::manifest::{is_safe_token, LoaderSpec, Manifest};
+use crate::mods::{self, load_records, ContentKind, ModRecord};
 use crate::paths::Paths;
-use crate::util::fetch_json;
+use crate::util::{fetch_json, verify_file, Checksum};
 
 pub(crate) const VERSION_MANIFEST_URL: &str =
     "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
@@ -56,9 +57,93 @@ pub const VISIBILITIES: [&str; 3] = ["private", "public", "on_request"];
 /// Мод для показу скінів без ліцензійного акаунта Mojang (slug на Modrinth).
 pub const SKIN_MOD_PROJECT: &str = "customskinloader";
 
-/// CustomSkinLoader — це мод, тож потрібен завантажувач (Fabric, Forge, NeoForge або Quilt).
-pub fn supports_skin_mod(loader: &str) -> bool {
+/// Моди для спільної гри по LAN з вимкненням online-mode (slug на Modrinth), у порядку спроб:
+/// жоден не покриває все, тож ставиться перший, що має файл під версію гри й завантажувач.
+/// `lan-server-properties` — Forge/NeoForge; `lan-properties` — Forge/NeoForge без бібліотек і Fabric
+/// з Fabric API; `custom-lan` і `offlinelan` — Fabric/Quilt.
+pub const LAN_MOD_PROJECTS: [&str; 4] = ["lan-server-properties", "lan-properties", "custom-lan", "offlinelan"];
+/// Каскад для конкретної збірки. `lan-properties` пропускаємо там, де Modrinth пропонує файл,
+/// який не запуститься: Forge 1.12 (потрібен Mixin, а в jar і залежностях його немає) та NeoForge
+/// до 1.21.1 (jar вимагає NeoForge 21.1.200+).
+pub fn lan_mod_projects(minecraft_version: &str, loader: &str) -> Vec<&'static str> {
+    let mc = minecraft_version;
+    let broken = match loader {
+        "forge" => mc == "1.12" || mc.starts_with("1.12."),
+        "neoforge" => mc == "1.21" || mc.starts_with("1.20."),
+        _ => false,
+    };
+    LAN_MOD_PROJECTS
+        .into_iter()
+        .filter(|project| !(broken && *project == "lan-properties"))
+        .collect()
+}
+
+/// Локальний LAN-мод для Minecraft 1.12.2 (Forge), якого немає на Modrinth.
+const LAN_MOD_FILE: &str = "lanserverproperties-1.0.jar";
+/// Копіюємо лише відомий файл: сусідня збірка могла прийти від друга чи з чужого архіву.
+const LAN_MOD_SHA1: &str = "2afe8181d301fefffad17b06ef54b79ad8158a40";
+
+/// Моди з модалки створення потребують завантажувача (Fabric, Forge, NeoForge або Quilt).
+pub fn supports_mods(loader: &str) -> bool {
     matches!(loader, "fabric" | "forge" | "neoforge" | "quilt")
+}
+
+/// `lanserverproperties-1.0.jar` — це Forge-мод для 1.12.2; в інших збірках він не запрацює.
+fn lan_fallback_fits(minecraft_version: &str, loader: &str) -> bool {
+    minecraft_version == "1.12.2" && loader == "forge"
+}
+
+/// Копія LAN-мода з `mods/` інших збірок (у debug-збірці — ще й з `manifest-builder/assets`).
+async fn find_local_lan_mod(paths: &Paths) -> Option<std::path::PathBuf> {
+    let mut candidates = Vec::new();
+    if cfg!(debug_assertions) {
+        let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../manifest-builder/assets");
+        candidates.push(assets.join(LAN_MOD_FILE));
+    }
+    if let Ok(mut entries) = tokio::fs::read_dir(&paths.instances).await {
+        while let Ok(Some(entry)) = entries.next_entry().await {
+            candidates.push(entry.path().join("mods").join(LAN_MOD_FILE));
+        }
+    }
+    let checksum = Checksum::Sha1(LAN_MOD_SHA1.to_string());
+    candidates.into_iter().find(|path| verify_file(path, &checksum))
+}
+
+/// Шлях без Modrinth: копіює локальний LAN-мод у нову збірку, якщо він їй підходить.
+pub async fn copy_local_lan_mod(paths: &Paths, id: &str, spec: &CustomSpec) -> bool {
+    if !lan_fallback_fits(&spec.minecraft_version, &spec.loader) {
+        return false;
+    }
+    let Some(source) = find_local_lan_mod(paths).await else {
+        return false;
+    };
+    let mods = paths.instance_dir(id).join("mods");
+    tokio::fs::create_dir_all(&mods).await.is_ok()
+        && tokio::fs::copy(source, mods.join(LAN_MOD_FILE)).await.is_ok()
+}
+
+/// Пробує проєкти по черзі й зупиняється на першому, який вдалося встановити.
+pub async fn first_installed<'a, F, Fut>(projects: &[&'a str], mut install: F) -> Option<&'a str>
+where
+    F: FnMut(&'a str) -> Fut,
+    Fut: std::future::Future<Output = bool>,
+{
+    for &project in projects {
+        if install(project).await {
+            return Some(project);
+        }
+    }
+    None
+}
+
+/// Прибирає моди, яких не було в записах до невдалої спроби: мод без своєї бібліотеки
+/// не дав би грі запуститися. Раніше встановлені моди лишаються.
+pub async fn discard_new_mods(paths: &Paths, id: &str, before: &[ModRecord]) {
+    for record in load_records(paths, id, ContentKind::Mod).await {
+        if !before.iter().any(|old| old.filename == record.filename) {
+            let _ = mods::remove(paths, id, ContentKind::Mod, &record.filename).await;
+        }
+    }
 }
 
 fn default_visibility() -> String {
@@ -494,13 +579,98 @@ mod tests {
     }
 
     #[test]
-    fn skin_mod_needs_a_loader() {
+    fn optional_mods_need_a_loader() {
         for loader in ["fabric", "forge", "neoforge", "quilt"] {
-            assert!(supports_skin_mod(loader), "{loader}");
+            assert!(supports_mods(loader), "{loader}");
         }
-        assert!(!supports_skin_mod("vanilla"));
-        assert!(!supports_skin_mod(""));
+        assert!(!supports_mods("vanilla"));
+        assert!(!supports_mods(""));
         assert!(crate::mods::check_api_id(SKIN_MOD_PROJECT).is_ok());
+        for project in LAN_MOD_PROJECTS {
+            assert!(mods::check_api_id(project).is_ok(), "{project}");
+        }
+    }
+
+    /// Каскад із «Modrinth», де файл є лише в `available`: результат і порядок спроб.
+    async fn cascade(available: &[&str]) -> (Option<&'static str>, Vec<&'static str>) {
+        let mut tried = Vec::new();
+        let chosen = first_installed(&LAN_MOD_PROJECTS, |project| {
+            tried.push(project);
+            std::future::ready(available.contains(&project))
+        })
+        .await;
+        (chosen, tried)
+    }
+
+    #[tokio::test]
+    async fn lan_cascade_takes_the_first_compatible_project() {
+        let all = LAN_MOD_PROJECTS;
+        let [main, properties, custom_lan, offline] = all;
+        assert_eq!(all, ["lan-server-properties", "lan-properties", "custom-lan", "offlinelan"]);
+        assert_eq!(cascade(&all).await, (Some(main), vec![main]));
+        assert_eq!(cascade(&[custom_lan, properties]).await, (Some(properties), vec![main, properties]));
+        assert_eq!(cascade(&[offline, custom_lan]).await, (Some(custom_lan), vec![main, properties, custom_lan]));
+        assert_eq!(cascade(&[offline]).await, (Some(offline), all.to_vec()));
+        assert_eq!(cascade(&[]).await, (None, all.to_vec()));
+    }
+
+    #[test]
+    fn lan_properties_is_skipped_where_its_jar_cannot_load() {
+        for (mc, loader) in [("1.12.2", "forge"), ("1.20.1", "neoforge"), ("1.20.4", "neoforge"), ("1.21", "neoforge")] {
+            let projects = lan_mod_projects(mc, loader);
+            assert_eq!(projects, ["lan-server-properties", "custom-lan", "offlinelan"], "{loader} {mc}");
+        }
+        for (mc, loader) in [("1.20.1", "forge"), ("1.21.8", "forge"), ("1.21.1", "neoforge"), ("1.21.4", "neoforge"), ("1.20.1", "fabric")] {
+            assert_eq!(lan_mod_projects(mc, loader), LAN_MOD_PROJECTS, "{loader} {mc}");
+        }
+    }
+
+    #[tokio::test]
+    async fn failed_attempt_leaves_only_earlier_mods() {
+        let root = std::env::temp_dir().join(format!("tp-undo-{}", new_id()));
+        let paths = Paths::build(root.clone(), root.clone());
+        let dir = paths.instance_dir("pack").join("mods");
+        std::fs::create_dir_all(&dir).unwrap();
+        let record = |filename: &str| ModRecord {
+            filename: filename.to_string(),
+            ..Default::default()
+        };
+        for name in ["skin.jar", "lan.jar"] {
+            std::fs::write(dir.join(name), b"jar").unwrap();
+        }
+        let before = [record("skin.jar")];
+        mods::save_records(&paths, "pack", ContentKind::Mod, &[record("skin.jar"), record("lan.jar")])
+            .await
+            .unwrap();
+
+        discard_new_mods(&paths, "pack", &before).await;
+
+        let left = load_records(&paths, "pack", ContentKind::Mod).await;
+        let (skin, lan) = (dir.join("skin.jar").is_file(), dir.join("lan.jar").is_file());
+        let _ = std::fs::remove_dir_all(&root);
+        assert!(skin && !lan);
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].filename, "skin.jar");
+    }
+
+    #[test]
+    fn lan_fallback_is_only_for_forge_1_12_2() {
+        assert!(lan_fallback_fits("1.12.2", "forge"));
+        assert!(!lan_fallback_fits("1.12.2", "vanilla"));
+        assert!(!lan_fallback_fits("1.20.1", "forge"));
+        assert!(!lan_fallback_fits("1.21.1", "fabric"));
+    }
+
+    #[tokio::test]
+    async fn lan_fallback_ignores_a_file_with_a_foreign_hash() {
+        let root = std::env::temp_dir().join(format!("tp-lan-{}", new_id()));
+        let paths = Paths::build(root.clone(), root.clone());
+        let mods = paths.instance_dir("other").join("mods");
+        std::fs::create_dir_all(&mods).unwrap();
+        std::fs::write(mods.join(LAN_MOD_FILE), b"not the real mod").unwrap();
+        let found = find_local_lan_mod(&paths).await;
+        let _ = std::fs::remove_dir_all(&root);
+        assert!(found.is_none_or(|path| !path.starts_with(&root)));
     }
 
     #[test]

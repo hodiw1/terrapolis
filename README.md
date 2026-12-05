@@ -7,7 +7,7 @@
 *Lightweight and fast desktop game launcher: manage modpacks, customize mods, play with friends, and join community projects*
 
 <p>
-  <img src="https://img.shields.io/badge/Release-v0.5.2-22c55e?style=for-the-badge&logo=github&logoColor=white" alt="Release v0.5.2" />
+  <img src="https://img.shields.io/badge/Release-v0.5.3-22c55e?style=for-the-badge&logo=github&logoColor=white" alt="Release v0.5.3" />
   <img src="https://img.shields.io/badge/Core-Rust-dea584?style=for-the-badge&logo=rust&logoColor=black" alt="Rust" />
   <img src="https://img.shields.io/badge/Engine-Tauri_v2-24C8DB?style=for-the-badge&logo=tauri&logoColor=white" alt="Tauri v2" />
   <img src="https://img.shields.io/badge/UI-WebView2-0078D7?style=for-the-badge&logo=microsoftedge&logoColor=white" alt="WebView2" />
@@ -55,7 +55,7 @@
 ### 📥 Встановлення
 
 1. Перейдіть у розділ **[Releases](../../releases)** цього репозиторію.
-2. Відкрийте актуальний випуск **`v0.5.2`**.
+2. Відкрийте актуальний випуск **`v0.5.3`**.
 3. У блоці **Assets** завантажте інсталятор **`terrapolis-installer.exe`** або портативну версію **`terrapolis-portable.exe`**.
 4. Запустіть лаунчер, пройдіть початкове налаштування профілю та обирайте збірку або підключайте проєкт спільноти.
 
@@ -104,7 +104,7 @@ By relying on the native Windows **WebView2** runtime and a compiled **Rust** ba
 ### 📥 Installation
 
 1. Go to the **[Releases](../../releases)** page of this repository.
-2. Open the latest **`v0.5.2`** release.
+2. Open the latest **`v0.5.3`** release.
 3. Under **Assets**, download either the Windows installer **`terrapolis-installer.exe`** or the standalone portable executable **`terrapolis-portable.exe`**.
 4. Launch Terrapolis, complete the initial profile setup, and create a modpack or connect to a community project.
 

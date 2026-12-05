@@ -2768,21 +2768,23 @@ pub async fn uninstall_launcher(app: AppHandle, state: State<'_, AppState>) -> R
     Ok(())
 }
 
-/// Нова власна збірка + стан моду на скіни (`installed` | `unavailable` | `null` — не просили).
+/// Нова власна збірка + стан модів на скіни й LAN (`installed` | `unavailable` | `null` — не просили).
 #[derive(Serialize)]
 pub struct CreatedCustom {
     #[serde(flatten)]
     pub instance: InstanceView,
     pub skin_mod: Option<&'static str>,
+    pub lan_mod: Option<&'static str>,
 }
 
-/// Скільки чекати Modrinth під час створення збірки (далі — м'яке «недоступно»).
-const SKIN_MOD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+/// Скільки чекати Modrinth на один перемикач, з усіма запасними проєктами
+/// (далі — м'яке «недоступно»).
+const OPTIONAL_MOD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
 
-/// Ставить CustomSkinLoader у `instances/<id>/mods/` (найсвіжіший реліз для цієї версії
-/// Minecraft і завантажувача з Modrinth, SHA-512 перевіряється під час завантаження).
-/// Помилка тут ніколи не скасовує створення збірки — лише повертає `false`.
-async fn install_skin_mod(state: &AppState, paths: &Paths, id: &str, spec: &CustomSpec) -> bool {
+/// Ставить у `instances/<id>/mods/` перший із `projects`, що має файл для цієї версії Minecraft
+/// і завантажувача, разом з обов'язковими бібліотеками (з Modrinth, SHA-512 перевіряється під
+/// час завантаження). Помилка тут ніколи не скасовує створення збірки — лише повертає `false`.
+async fn install_optional_mod(state: &AppState, paths: &Paths, id: &str, spec: &CustomSpec, projects: &[&str]) -> bool {
     let Ok(target) = Target::new(&spec.minecraft_version, &spec.loader) else {
         return false;
     };
@@ -2792,11 +2794,22 @@ async fn install_skin_mod(state: &AppState, paths: &Paths, id: &str, spec: &Cust
         key: None,
     };
     let _lock = state.mods_lock.lock().await;
-    let job = mods::install(&api, paths, id, &target, custom::SKIN_MOD_PROJECT, None);
-    match tokio::time::timeout(SKIN_MOD_TIMEOUT, job).await {
-        Ok(Ok(report)) => !report.installed.is_empty(),
-        _ => false,
-    }
+    let deadline = tokio::time::Instant::now() + OPTIONAL_MOD_TIMEOUT;
+    let (api, target) = (&api, &target);
+    custom::first_installed(projects, move |project| async move {
+        let before = mods::load_records(paths, id, ContentKind::Mod).await;
+        let job = mods::install(api, paths, id, target, project, None);
+        let complete = matches!(
+            tokio::time::timeout_at(deadline, job).await,
+            Ok(Ok(report)) if !report.installed.is_empty() && report.missing.is_empty()
+        );
+        if !complete {
+            custom::discard_new_mods(paths, id, &before).await;
+        }
+        complete
+    })
+    .await
+    .is_some()
 }
 
 #[tauri::command]
@@ -2806,6 +2819,7 @@ pub async fn create_custom_instance(
     spec: CustomSpec,
     icon: Option<Vec<u8>>,
     include_skin_mod: bool,
+    include_lan_mod: bool,
 ) -> Result<CreatedCustom> {
     let (_, paths) = load_ctx(&app).await?;
     // Іконку перевіряємо до створення: погана картинка не лишає напівстворену збірку.
@@ -2824,19 +2838,29 @@ pub async fn create_custom_instance(
     })
     .await?;
     let spec = custom::load(&paths, &id).await.ctx("custom.json")?;
-    // Мод на скіни — лише для завантажувачів; для Vanilla прапорець ігнорується.
-    let skin_mod = if include_skin_mod && custom::supports_skin_mod(&spec.loader) {
-        Some(if install_skin_mod(&state, &paths, &id, &spec).await {
-            "installed"
-        } else {
-            "unavailable"
-        })
+    // Додаткові моди — лише для завантажувачів; для Vanilla прапорці ігноруються.
+    let modded = custom::supports_mods(&spec.loader);
+    let outcome = |installed: bool| if installed { "installed" } else { "unavailable" };
+    let skin_mod = if include_skin_mod && modded {
+        Some(outcome(install_optional_mod(&state, &paths, &id, &spec, &[custom::SKIN_MOD_PROJECT]).await))
+    } else {
+        None
+    };
+    let lan_mod = if include_lan_mod && modded {
+        // Forge 1.12.2 — спершу локальна копія; для решти версій — каскад проєктів Modrinth.
+        let installed = custom::copy_local_lan_mod(&paths, &id, &spec).await
+            || {
+                let projects = custom::lan_mod_projects(&spec.minecraft_version, &spec.loader);
+                install_optional_mod(&state, &paths, &id, &spec, &projects).await
+            };
+        Some(outcome(installed))
     } else {
         None
     };
     Ok(CreatedCustom {
         instance: custom_view(&paths, &id, &spec).await,
         skin_mod,
+        lan_mod,
     })
 }
 
