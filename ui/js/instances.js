@@ -13,6 +13,33 @@ import { hideTip } from "./tooltip.js";
 import { errHuman, leave } from "./ui.js";
 import { errText, esc, formatSize, loaderIcon } from "./util.js";
 
+/** Бейдж Інспектора: помилки чи попередження в модах власної збірки. */
+function healthTag(inst) {
+  const health = S.health[inst.id];
+  if (!health || (!health.errors && !health.warnings)) return "";
+  const n = health.errors || health.warnings;
+  const cls = health.errors ? "bad" : "warn";
+  return `<span class="tag ${cls}" title="${esc(t("ins.badgeTitle"))}">${esc(plural(n, health.errors ? "plural.problems" : "plural.warnings"))}</span>`;
+}
+const healthQueued = new Set();
+/** Тиха перевірка модів власних збірок (Інспектор кешує результат, доки файли не змінилися). */
+function scheduleHealth(items) {
+  for (const inst of items) {
+    if (!inst.custom || !inst.installed || !inst.loader || inst.loader === "vanilla") continue;
+    const key = `${inst.id}:${inst.mods_count ?? ""}`;
+    if (healthQueued.has(key) || S.health[inst.id]?.key === key) continue;
+    healthQueued.add(key);
+    whenIdle(() =>
+      invoke("inspect_custom_instance", { instanceId: inst.id })
+        .then((report) => {
+          S.health[inst.id] = { errors: report.errors, warnings: report.warnings, key };
+          renderList();
+          renderHero();
+        })
+        .catch(() => {})
+    );
+  }
+}
 function statusTag(inst) {
   if (S.running === inst.id) return `<span class="tag run">${t("inst.running")}</span>`;
   if (inst.update_available) return `<span class="tag upd">${t("inst.update")}</span>`;
@@ -32,6 +59,7 @@ export function renderList() {
     return;
   }
   const items = S.view.instances;
+  scheduleHealth(items);
   el.instCount.textContent = String(items.length);
 
   // Той самий набір збірок — оновлюємо картки на місці: так вибір іншої збірки
@@ -127,7 +155,7 @@ function cardInner(inst) {
   const more = `<button class="more" type="button" data-more="${esc(inst.id)}" aria-label="${esc(t("inst.more"))}" title="${esc(t("inst.more"))}">${ICONS.more}</button>`;
   return `<span class="inst-art" data-art="${esc(inst.id)}"></span>
       ${icon}
-      <span class="inst-info"><b>${esc(inst.name)}</b><span class="inst-sub">${statusTag(inst)}${inst.loader ? loaderIcon(inst.loader) : ""}<small>${esc(details)}</small></span></span>
+      <span class="inst-info"><b>${esc(inst.name)}</b><span class="inst-sub">${statusTag(inst)}${healthTag(inst)}${inst.loader ? loaderIcon(inst.loader) : ""}<small>${esc(details)}</small></span></span>
       <span class="inst-side">${more}</span>`;
 }
 /** Значок власної збірки: обрана гравцем іконка або значок завантажувача. */
@@ -351,6 +379,15 @@ export function openMenu(button, id) {
   const target = S.view?.instances.find((i) => i.id === id);
   const item = (act) => el.instMenu.querySelector(`[data-act="${act}"]`);
   const vanilla = !target?.loader || target.loader === "vanilla";
+  // Інструменти власної збірки з модами: Інспектор, оновлення, «Гра з другом»; відеокарта — для будь-якої власної.
+  const tools = Boolean(target?.custom && !vanilla);
+  for (const act of ["inspect", "updates"]) {
+    item(act).hidden = !tools;
+    item(act).disabled = locked || !target?.installed;
+  }
+  item("coop").hidden = !tools;
+  item("coop").disabled = locked;
+  item("gpu").hidden = !target?.custom;
   item("folder").disabled = !target?.installed && !target?.custom;
   // Контент: власна збірка — повний каталог (ванільна — ресурс-паки); збірка проєкту — перегляд модів.
   item("mods").hidden = vanilla && !target?.custom;

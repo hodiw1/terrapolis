@@ -1,4 +1,6 @@
 mod debugger;
+mod merge;
+mod settings;
 
 use std::collections::HashMap;
 use std::io::Read;
@@ -26,6 +28,8 @@ const LAST_PORT: u16 = 8099;
 static PORT: std::sync::OnceLock<u16> = std::sync::OnceLock::new();
 /// Папка (у корені репозиторію, в .gitignore) для файлів понад 100 МБ, винесених у GitHub Releases.
 const RELEASE_CACHE: &str = ".release-files";
+/// Копії локальних manifest.json перед синхронізацією.
+const BACKUP_DIR: &str = ".mb-backup";
 /// Кореневі папки в pack/. `saves/` — стартові світи: лаунчер докачує лише відсутні файли
 /// й ніколи не перезаписує світ гравця.
 const MANAGED_DIRS: [&str; 5] = ["mods", "config", "resourcepacks", "shaderpacks", "saves"];
@@ -158,6 +162,9 @@ struct Meta {
     /// Адреса сервера збірки `host[:port]` (необов'язково).
     #[serde(default)]
     server_address: String,
+    /// Теги збірки для каталогу (необов'язково).
+    #[serde(default)]
+    tags: Vec<String>,
 }
 
 /// Іконка автора — поруч із manifest.json (як icon.png і bg.png).
@@ -168,25 +175,48 @@ const BACKGROUNDS: [&str; 5] = ["bg.png", "bg.jpg", "background.png", "backgroun
 
 /// Зображення збірки поруч із manifest.json.
 struct MediaKind {
-    /// Імена, які читаємо (перше наявне); пишемо `save_png` / `save_jpg`.
+    /// Імена, які читаємо (перше наявне).
     names: &'static [&'static str],
-    save_png: &'static str,
-    save_jpg: Option<&'static str>,
+    /// Ключ у `images` маніфесту та `projects.json`.
+    key: &'static str,
+    /// Лаунчер читає лише PNG (icon.png, autor.png): JPG і WebP конвертуються, сторона — до `max_side`.
+    /// `None` — файл зберігається як є (фон: .png / .jpg / .webp).
+    png_side: Option<u32>,
     limit: usize,
 }
 
 fn media_kind(kind: &str) -> Option<MediaKind> {
     match kind {
-        "icon" => Some(MediaKind { names: &["icon.png"], save_png: "icon.png", save_jpg: None, limit: 1024 * 1024 }),
-        "author" => Some(MediaKind { names: &[AUTHOR_ICON], save_png: AUTHOR_ICON, save_jpg: None, limit: 512 * 1024 }),
-        "background" => Some(MediaKind {
-            names: &BACKGROUNDS,
-            save_png: "background.png",
-            save_jpg: Some("background.jpg"),
-            limit: 8 * 1024 * 1024,
-        }),
+        "icon" => Some(MediaKind { names: &["icon.png"], key: "icon", png_side: Some(512), limit: 8 * 1024 * 1024 }),
+        "author" => Some(MediaKind { names: &[AUTHOR_ICON], key: "author_icon", png_side: Some(256), limit: 8 * 1024 * 1024 }),
+        "background" => Some(MediaKind { names: &BACKGROUNDS, key: "background", png_side: None, limit: 8 * 1024 * 1024 }),
         _ => None,
     }
+}
+
+/// Перекодовує зображення в PNG, зменшуючи до `side` пікселів по більшій стороні.
+fn to_png(bytes: &[u8], side: u32) -> Result<Vec<u8>, String> {
+    let image = image::load_from_memory(bytes).map_err(|e| format!("не вдалося прочитати зображення: {e}"))?;
+    let image = if image.width() > side || image.height() > side {
+        image.resize(side, side, image::imageops::FilterType::Lanczos3)
+    } else {
+        image
+    };
+    let mut out = std::io::Cursor::new(Vec::new());
+    image.write_to(&mut out, image::ImageFormat::Png).map_err(|e| format!("не вдалося зберегти PNG: {e}"))?;
+    Ok(out.into_inner())
+}
+
+/// Картинки збірки, що лежать поруч із manifest.json: ключ → https-посилання на GitHub.
+fn images_on_disk(base: &FsPath, dir_url: &str) -> serde_json::Map<String, Value> {
+    let mut out = serde_json::Map::new();
+    for kind in ["icon", "author", "background"] {
+        let Some(media) = media_kind(kind) else { continue };
+        if let Some(name) = media.names.iter().find(|name| base.join(name).is_file()) {
+            out.insert(media.key.to_string(), json!(format!("{dir_url}/{}", encode_segment(name))));
+        }
+    }
+    out
 }
 
 /// Тіло «Застосувати та опублікувати»: метадані + необов'язковий опис змін для коміту.
@@ -238,13 +268,6 @@ fn commit_subject(name: &str, fallback: &str, version: &str) -> String {
     format!("{name} | v{version}")
 }
 
-#[derive(Serialize)]
-struct LoaderOut {
-    #[serde(rename = "type")]
-    kind: String,
-    version: String,
-}
-
 #[derive(Serialize, Deserialize)]
 struct FileOut {
     path: String,
@@ -257,25 +280,6 @@ struct FileOut {
 #[derive(Deserialize)]
 struct PreviousManifest {
     #[serde(default)]
-    files: Vec<FileOut>,
-}
-
-#[derive(Serialize)]
-struct ManifestOut {
-    name: String,
-    version: String,
-    minecraft_version: String,
-    loader: LoaderOut,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    java_major: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    recommended_ram_mb: Option<u32>,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    author: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    description: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    server_address: String,
     files: Vec<FileOut>,
 }
 
@@ -616,10 +620,7 @@ async fn git(root: &FsPath, args: &[&str]) -> Result<String, String> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     hide(&mut command);
-    let output = command
-        .output()
-        .await
-        .map_err(|e| format!("не вдалося запустити git: {e}"))?;
+    let output = command.output().await.map_err(git_missing)?;
     let stdout = String::from_utf8_lossy(&output.stdout).to_string();
     let stderr = String::from_utf8_lossy(&output.stderr).to_string();
     let text = format!("{}\n{}", stdout.trim(), stderr.trim())
@@ -634,16 +635,17 @@ async fn git(root: &FsPath, args: &[&str]) -> Result<String, String> {
     }
 }
 
-async fn read_token(root: &FsPath) -> Option<String> {
-    let text = tokio::fs::read_to_string(root.join(".admin-token"))
-        .await
-        .ok()?;
-    let token = text.trim().to_string();
-    if token.is_empty() {
-        None
+fn git_missing(error: std::io::Error) -> String {
+    if error.kind() == std::io::ErrorKind::NotFound {
+        "Git не знайдено — встанови Git for Windows (https://git-scm.com) і перезапусти manifest-builder".to_string()
     } else {
-        Some(token)
+        format!("не вдалося запустити git: {error}")
     }
+}
+
+/// GitHub-токен автора — лише в налаштуваннях його профілю (див. `settings.rs`), не в репозиторії.
+fn read_token() -> Option<String> {
+    settings::token()
 }
 
 /// Лише stdout: попередження git у stderr не мають потрапити в URL чи шлях.
@@ -651,10 +653,7 @@ async fn git_stdout(dir: &FsPath, args: &[&str]) -> Result<String, String> {
     let mut command = Command::new("git");
     command.args(args).current_dir(dir).stdin(Stdio::null());
     hide(&mut command);
-    let output = command
-        .output()
-        .await
-        .map_err(|e| format!("не вдалося запустити git: {e}"))?;
+    let output = command.output().await.map_err(git_missing)?;
     if !output.status.success() {
         return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
     }
@@ -719,7 +718,7 @@ async fn remote_op(root: &FsPath, remote: &RepoInfo, op: &str) -> Result<String,
         Ok(text) => return Ok(text),
         Err(error) => error,
     };
-    let Some(token) = read_token(root).await else {
+    let Some(token) = read_token() else {
         return Err(first);
     };
     let url = format!(
@@ -894,17 +893,73 @@ fn hash_file(path: &FsPath) -> Result<String, String> {
     Ok(hex::encode(hasher.finalize()))
 }
 
-fn raw_base(remote: &RepoInfo, instance: Option<&str>) -> String {
-    let prefix = match instance {
-        Some(name) => format!("instances/{}/pack", encode_segment(name)),
-        None => "pack".to_string(),
-    };
-    format!(
-        "https://raw.githubusercontent.com/{}/{}/{}/{prefix}",
+/// https-адреса папки збірки (де manifest.json) на GitHub.
+fn raw_dir(remote: &RepoInfo, instance: Option<&str>) -> String {
+    let root = format!(
+        "https://raw.githubusercontent.com/{}/{}/{}",
         remote.owner,
         remote.repo,
         encode_path(&remote.branch)
-    )
+    );
+    match instance {
+        Some(name) => format!("{root}/instances/{}", encode_segment(name)),
+        None => root,
+    }
+}
+
+fn raw_base(remote: &RepoInfo, instance: Option<&str>) -> String {
+    format!("{}/pack", raw_dir(remote, instance))
+}
+
+fn loader_label(kind: &str, version: &str) -> String {
+    let name = match kind {
+        "forge" => "Forge",
+        "neoforge" => "NeoForge",
+        "fabric" => "Fabric",
+        "quilt" => "Quilt",
+        _ => "Vanilla",
+    };
+    if version.is_empty() || name == "Vanilla" {
+        name.to_string()
+    } else {
+        format!("{name} {version}")
+    }
+}
+
+fn image_url(images: &serde_json::Map<String, Value>, key: &str) -> String {
+    images.get(key).and_then(Value::as_str).unwrap_or("").to_string()
+}
+
+/// Підтягує актуальний projects.json з GitHub (`git fetch` + `FETCH_HEAD`), оновлює чи додає
+/// запис збірки й записує файл у корінь репозиторію (він потрапляє в коміт разом із маніфестом).
+async fn update_registry(t: &Target, entry: &merge::RegistryEntry) -> Result<String, String> {
+    let path = t.root.join("projects.json");
+    let local = match tokio::fs::read_to_string(&path).await {
+        Ok(text) => Some(
+            serde_json::from_str::<Value>(&text)
+                .map_err(|e| format!("локальний projects.json пошкоджений, виправ його: {e}"))?,
+        ),
+        Err(_) => None,
+    };
+    let (current, source) = match remote_op(&t.root, &t.remote, "fetch").await {
+        Ok(_) => match git_stdout(&t.root, &["show", "FETCH_HEAD:projects.json"]).await {
+            Ok(text) => (
+                Some(
+                    serde_json::from_str::<Value>(&text)
+                        .map_err(|e| format!("projects.json на GitHub пошкоджений, виправ його: {e}"))?,
+                ),
+                "з GitHub",
+            ),
+            // На GitHub файлу ще немає.
+            Err(_) => (local, if path.is_file() { "локальний" } else { "новий" }),
+        },
+        Err(_) => (local, "локальний (GitHub недоступний)"),
+    };
+    let next = merge::upsert_project(current.as_ref(), &t.remote.repo, entry);
+    let mut text = serde_json::to_string_pretty(&next).map_err(|e| e.to_string())?;
+    text.push_str("\n");
+    tokio::fs::write(&path, text).await.map_err(|e| e.to_string())?;
+    Ok(format!("projects.json оновлено ({source}): запис «{}»", entry.id))
 }
 
 /// Записи поточного manifest.json на файли з GitHub Releases, яких немає в pack/.
@@ -1008,7 +1063,28 @@ fn validate_meta(meta: &Meta) -> Result<(), String> {
     if !valid_server_address(meta.server_address.trim()) {
         return Err("адреса сервера: host або host:port (латиниця, цифри, . і -)".to_string());
     }
+    if meta.tags.len() > 10 {
+        return Err("теги: не більше 10".to_string());
+    }
+    for tag in &meta.tags {
+        let tag = tag.trim();
+        if tag.is_empty() || tag.chars().count() > 24 || tag.chars().any(|c| c.is_control() || c == ',') {
+            return Err("тег: від 1 до 24 символів, без ком і переносів рядка".to_string());
+        }
+    }
     Ok(())
+}
+
+/// Теги без дублікатів і зайвих пробілів (порядок як у формі).
+fn clean_tags(tags: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for tag in tags {
+        let tag = tag.trim().to_string();
+        if !tag.is_empty() && !out.iter().any(|t| t.eq_ignore_ascii_case(&tag)) {
+            out.push(tag);
+        }
+    }
+    out
 }
 
 /// `play.example.net`, `1.2.3.4:25565` або порожньо.
@@ -1073,7 +1149,54 @@ async fn read_meta(base: &FsPath) -> Meta {
         author: text("/author", ""),
         description: text("/description", ""),
         server_address: text("/server_address", ""),
+        tags: value
+            .get("tags")
+            .and_then(Value::as_array)
+            .map(|items| items.iter().filter_map(Value::as_str).map(str::to_string).collect())
+            .unwrap_or_default(),
     }
+}
+
+async fn read_manifest_value(base: &FsPath) -> Option<Value> {
+    let text = tokio::fs::read_to_string(base.join("manifest.json")).await.ok()?;
+    serde_json::from_str(&text).ok()
+}
+
+async fn write_json(path: &FsPath, value: &Value) -> Result<(), String> {
+    let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
+    let temp = path.with_extension("json.part");
+    tokio::fs::write(&temp, text).await.map_err(|e| e.to_string())?;
+    tokio::fs::rename(&temp, path).await.map_err(|e| e.to_string())
+}
+
+/// Записує в manifest.json актуальні шляхи картинок (після завантаження чи видалення).
+async fn sync_manifest_images(t: &Target) -> Result<(), String> {
+    let Some(manifest) = read_manifest_value(&t.base).await else {
+        return Ok(());
+    };
+    let images = images_on_disk(&t.base, &raw_dir(&t.remote, t.instance.as_deref()));
+    let next = merge::apply_fields(Some(&manifest), vec![("images", Value::Object(images))]);
+    if next != manifest {
+        write_json(&t.base.join("manifest.json"), &next).await?;
+    }
+    Ok(())
+}
+
+/// Технічні дані (`files`: шляхи, SHA-256, розміри) зі сканування pack/; метадані не чіпаються.
+async fn refresh_files(t: &Target) -> Result<bool, String> {
+    let Some(manifest) = read_manifest_value(&t.base).await else {
+        return Ok(false);
+    };
+    let (base, url) = (t.base.clone(), raw_base(&t.remote, t.instance.as_deref()));
+    let Ok(Ok(files)) = tokio::task::spawn_blocking(move || scan_pack(&base, &url)).await else {
+        return Ok(false);
+    };
+    let next = merge::with_files(&manifest, serde_json::to_value(files).map_err(|e| e.to_string())?);
+    if next == manifest {
+        return Ok(false);
+    }
+    write_json(&t.base.join("manifest.json"), &next).await?;
+    Ok(true)
 }
 
 /// Host / Origin лише нашого локального порту: захист від DNS-rebinding і запитів з інших сайтів.
@@ -1135,6 +1258,9 @@ async fn info(State(state): State<Shared>) -> ApiResult {
                 "ok": false,
                 "error": error,
                 "version": env!("CARGO_PKG_VERSION"),
+                "has_token": read_token().is_some(),
+                "recent": settings::recent_repos().iter().map(|p| p.display().to_string()).collect::<Vec<_>>(),
+                "packs_dir": settings::packs_dir().display().to_string(),
             })))
         }
         Err(_) => return Err(fail("внутрішня помилка стану")),
@@ -1163,7 +1289,153 @@ async fn info(State(state): State<Shared>) -> ApiResult {
         "instance": repo.instance,
         "instances": instances,
         "version": env!("CARGO_PKG_VERSION"),
+        "has_token": read_token().is_some(),
+        "recent": settings::recent_repos().iter().map(|p| p.display().to_string()).collect::<Vec<_>>(),
+        "packs_dir": settings::packs_dir().display().to_string(),
     })))
+}
+
+#[derive(Deserialize)]
+struct ConnectBody {
+    /// `owner/repo`, посилання на GitHub або лише назва (тоді власник — з токена).
+    #[serde(default)]
+    repo: String,
+    /// Папка вже клонованого репозиторію на цьому ПК.
+    #[serde(default)]
+    path: String,
+    #[serde(default)]
+    token: String,
+}
+
+fn valid_repo_part(part: &str) -> bool {
+    !part.is_empty() && part.len() <= 100 && part.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')) && part != "." && part != ".."
+}
+
+/// `owner/repo` з того, що ввів автор.
+fn parse_repo_input(input: &str, login: Option<&str>) -> Result<(String, String), String> {
+    let input = input.trim();
+    if let Some(found) = parse_github_url(input) {
+        return Ok(found);
+    }
+    let input = input.trim_end_matches('/');
+    let input = input.strip_suffix(".git").unwrap_or(input);
+    let (owner, repo) = match input.split_once('/') {
+        Some((owner, repo)) => (owner.to_string(), repo.to_string()),
+        None => (
+            login.ok_or("вкажи репозиторій як власник/назва, наприклад myname/terrapolis-myteam")?.to_string(),
+            input.to_string(),
+        ),
+    };
+    if valid_repo_part(&owner) && valid_repo_part(&repo) {
+        Ok((owner, repo))
+    } else {
+        Err("некоректна назва репозиторію: очікується власник/назва (латиниця, цифри, -, _ і .)".to_string())
+    }
+}
+
+/// Перевіряє доступ токена до репозиторію: `(owner, repo)` з правильним регістром.
+async fn github_repo(client: &reqwest::Client, token: &str, owner: &str, repo: &str) -> Result<(String, String), String> {
+    let response = client
+        .get(format!("https://api.github.com/repos/{owner}/{repo}"))
+        .header("Authorization", format!("Bearer {token}"))
+        .header("User-Agent", "manifest-builder")
+        .header("Accept", "application/vnd.github+json")
+        .send()
+        .await
+        .map_err(|e| format!("немає зв'язку з GitHub: {e}"))?;
+    if response.status() == StatusCode::NOT_FOUND {
+        return Err(format!("репозиторій {owner}/{repo} не знайдено або токен не має до нього доступу"));
+    }
+    if !response.status().is_success() {
+        return Err(format!("GitHub відповів {}", response.status()));
+    }
+    let value: Value = response.json().await.map_err(|e| e.to_string())?;
+    if value.pointer("/permissions/push").and_then(Value::as_bool) == Some(false) {
+        return Err(format!("токен не має права запису в {owner}/{repo} (потрібно Contents: Read and write)"));
+    }
+    let full = value.get("full_name").and_then(Value::as_str).unwrap_or_default();
+    Ok(full
+        .split_once('/')
+        .map(|(o, r)| (o.to_string(), r.to_string()))
+        .unwrap_or_else(|| (owner.to_string(), repo.to_string())))
+}
+
+/// Чи дивиться origin цієї папки на `owner/repo`.
+async fn origin_is(dir: &FsPath, owner: &str, repo: &str) -> bool {
+    match git_stdout(dir, &["remote", "get-url", "origin"]).await.ok().and_then(|url| parse_github_url(&url)) {
+        Some((o, r)) => o.eq_ignore_ascii_case(owner) && r.eq_ignore_ascii_case(repo),
+        None => false,
+    }
+}
+
+/// Клонує `owner/repo` у `Документи\Terrapolis Packs` (або бере вже клонований).
+async fn clone_repo(owner: &str, repo: &str, token: &str) -> Result<PathBuf, String> {
+    let parent = settings::packs_dir();
+    tokio::fs::create_dir_all(&parent).await.map_err(|e| format!("{}: {e}", parent.display()))?;
+    for name in [repo.to_string(), format!("{owner}-{repo}")] {
+        let dir = parent.join(&name);
+        if dir.join(".git").exists() {
+            if origin_is(&dir, owner, repo).await {
+                return Ok(dir);
+            }
+            continue;
+        }
+        if dir.exists() {
+            continue;
+        }
+        let url = format!("https://x-access-token:{token}@github.com/{owner}/{repo}.git");
+        git(&parent, &["clone", &url, &name]).await.map_err(|e| mask_secrets(&e.replace(token, "***")))?;
+        // Токен не лишається в .git/config: push/pull підставляють його з налаштувань.
+        git(&dir, &["remote", "set-url", "origin", &format!("https://github.com/{owner}/{repo}.git")]).await?;
+        return Ok(dir);
+    }
+    Err(format!("у {} вже є інші папки {repo} — вкажи шлях до потрібної вручну", parent.display()))
+}
+
+/// Підключає репозиторій збірок автора: за назвою (клонує) або за шляхом до наявної копії.
+async fn connect(State(state): State<Shared>, Json(body): Json<ConnectBody>) -> ApiResult {
+    let _guard = state.lock.lock().await;
+    let token_in = body.token.trim();
+    let mut login = None;
+    if !token_in.is_empty() {
+        if token_in.len() > 255 || token_in.chars().any(char::is_whitespace) {
+            return Err(fail("токен порожній або містить пробіли"));
+        }
+        login = Some(github_login(&state.client, token_in).await.map_err(fail)?);
+        settings::set_token(Some(token_in)).map_err(fail)?;
+    }
+    let root = if !body.path.trim().is_empty() {
+        let dir = PathBuf::from(body.path.trim());
+        if !dir.is_dir() {
+            return Err(fail("папку не знайдено"));
+        }
+        find_root(&dir).await.map_err(fail)?
+    } else {
+        let token = read_token().ok_or_else(|| fail("спершу вкажи GitHub Token"))?;
+        if login.is_none() {
+            login = github_login(&state.client, &token).await.ok();
+        }
+        let (owner, repo) = parse_repo_input(&body.repo, login.as_deref()).map_err(fail)?;
+        let (owner, repo) = github_repo(&state.client, &token, &owner, &repo).await.map_err(fail)?;
+        clone_repo(&owner, &repo, &token).await.map_err(fail)?
+    };
+    // Порожній репозиторій стає проєктом із кількома збірками.
+    if !root.join("instances").is_dir() && !root.join("pack").is_dir() {
+        tokio::fs::create_dir_all(root.join("instances")).await.map_err(fail)?;
+    }
+    let remote = detect_remote(&root).await.map_err(fail)?;
+    let (multi, instance) = pick_instance(&root, None).map_err(fail)?;
+    if let Some(name) = &instance {
+        for dir in MANAGED_DIRS {
+            let _ = tokio::fs::create_dir_all(root.join("instances").join(name).join("pack").join(dir)).await;
+        }
+    }
+    settings::migrate_legacy_token(&root);
+    ensure_ignored(&root, settings::LEGACY_TOKEN).await;
+    settings::remember_repo(&root);
+    let shown = root.display().to_string();
+    state.set_repo(Repo { root, remote: remote.clone(), multi, instance });
+    Ok(Json(json!({ "root": shown, "owner": remote.owner, "repo": remote.repo })))
 }
 
 #[derive(Deserialize)]
@@ -1248,8 +1520,7 @@ async fn create_instance(State(state): State<Shared>, Json(body): Json<CreateBod
 }
 
 async fn auth_status(State(state): State<Shared>) -> ApiResult {
-    let t = state.repo()?;
-    let Some(token) = read_token(&t.root).await else {
+    let Some(token) = read_token() else {
         return Ok(Json(json!({ "logged_in": false })));
     };
     match github_login(&state.client, &token).await {
@@ -1259,7 +1530,6 @@ async fn auth_status(State(state): State<Shared>) -> ApiResult {
 }
 
 async fn auth_login(State(state): State<Shared>, Json(body): Json<TokenBody>) -> ApiResult {
-    let t = state.repo()?;
     let token = body.token.trim().to_string();
     if token.is_empty() || token.chars().any(|c| c.is_whitespace()) {
         return Err(fail("токен порожній або містить пробіли"));
@@ -1270,30 +1540,126 @@ async fn auth_login(State(state): State<Shared>, Json(body): Json<TokenBody>) ->
     let login = github_login(&state.client, &token)
         .await
         .map_err(|e| fail(e))?;
-    tokio::fs::write(t.root.join(".admin-token"), &token)
-        .await
-        .map_err(|e| fail(e))?;
+    settings::set_token(Some(&token)).map_err(fail)?;
     Ok(Json(json!({ "login": login })))
 }
 
 async fn auth_logout(State(state): State<Shared>) -> ApiResult {
-    let t = state.repo()?;
-    let _ = tokio::fs::remove_file(t.root.join(".admin-token")).await;
+    settings::set_token(None).map_err(fail)?;
+    if let Ok(repo) = state.repo() {
+        let _ = tokio::fs::remove_file(repo.root.join(settings::LEGACY_TOKEN)).await;
+    }
     Ok(Json(json!({ "ok": true })))
 }
 
+/// manifest.json усіх збірок репозиторію (відносні шляхи з `/`).
+fn manifest_paths(root: &FsPath, multi: bool) -> Vec<String> {
+    if !multi {
+        return vec!["manifest.json".to_string()];
+    }
+    list_instances(root)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|id| format!("instances/{id}/manifest.json"))
+        .collect()
+}
+
+/// Копія локального manifest.json перед синхронізацією (`.mb-backup/<час>/…`, у .gitignore).
+fn backup_manifest(root: &FsPath, stamp: u128, relative: &str, text: &str) {
+    let path = root.join(BACKUP_DIR).join(stamp.to_string()).join(relative);
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let _ = std::fs::write(path, text);
+    // Лишаємо 10 останніх копій.
+    if let Ok(entries) = std::fs::read_dir(root.join(BACKUP_DIR)) {
+        let mut dirs: Vec<PathBuf> = entries.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+        dirs.sort();
+        let extra = dirs.len().saturating_sub(10);
+        for old in dirs.into_iter().take(extra) {
+            let _ = std::fs::remove_dir_all(old);
+        }
+    }
+}
+
+struct LocalManifest {
+    relative: String,
+    text: String,
+    local: Value,
+    head: Option<Value>,
+}
+
+/// Синхронізація з GitHub без втрати даних: локальні правки manifest.json відкладаються,
+/// виконується `git pull`, потім метадані зливаються (заповнені поля зберігаються),
+/// а технічні дані (`files`) перераховуються зі сканування pack/.
 async fn sync(State(state): State<Shared>) -> ApiResult {
-    let t = state.repo()?;
+    let repo = state.repo()?;
     let _guard = state.lock.lock().await;
-    let output = remote_op(&t.root, &t.remote, "pull")
-        .await
-        .map_err(|e| fail(format!("git pull: {e}")))?;
-    let message = if output.is_empty() {
-        "Готово".to_string()
-    } else {
-        output
+    ensure_ignored(&repo.root, &format!("{BACKUP_DIR}/")).await;
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or_default();
+
+    let mut saved: Vec<LocalManifest> = Vec::new();
+    for relative in manifest_paths(&repo.root, repo.multi) {
+        let path = repo.root.join(&relative);
+        let Ok(text) = tokio::fs::read_to_string(&path).await else { continue };
+        // Пошкоджений файл не чіпаємо: git сам повідомить про конфлікт.
+        let Ok(local) = serde_json::from_str::<Value>(&text) else { continue };
+        let status = git_stdout(&repo.root, &["status", "--porcelain", "--", &relative]).await.unwrap_or_default();
+        if status.trim().is_empty() {
+            continue;
+        }
+        let head = git_stdout(&repo.root, &["show", &format!("HEAD:{relative}")])
+            .await
+            .ok()
+            .and_then(|text| serde_json::from_str::<Value>(&text).ok());
+        backup_manifest(&repo.root, stamp, &relative, &text);
+        // Відкладаємо локальну версію, щоб pull не зупинився на «local changes would be overwritten».
+        let aside = if status.trim_start().starts_with("??") {
+            tokio::fs::remove_file(&path).await.map_err(|e| e.to_string())
+        } else {
+            git(&repo.root, &["checkout", "--", &relative]).await.map(|_| ())
+        };
+        if let Err(error) = aside {
+            for item in &saved {
+                let _ = tokio::fs::write(repo.root.join(&item.relative), &item.text).await;
+            }
+            return Err(fail(format!("{relative}: {error}")));
+        }
+        saved.push(LocalManifest { relative, text, local, head });
+    }
+
+    let pulled = remote_op(&repo.root, &repo.remote, "pull").await;
+    let mut preserved = Vec::new();
+    for item in &saved {
+        let path = repo.root.join(&item.relative);
+        if pulled.is_err() {
+            // pull не вдався — повертаємо все як було.
+            let _ = tokio::fs::write(&path, &item.text).await;
+            continue;
+        }
+        let remote = tokio::fs::read_to_string(&path)
+            .await
+            .ok()
+            .and_then(|text| serde_json::from_str::<Value>(&text).ok());
+        if let Some(merged) = merge::merge_after_pull(item.head.as_ref(), Some(&item.local), remote.as_ref()) {
+            if let Some(parent) = path.parent() {
+                let _ = tokio::fs::create_dir_all(parent).await;
+            }
+            write_json(&path, &merged).await.map_err(fail)?;
+        }
+        preserved.push(item.relative.clone());
+    }
+    let output = pulled.map_err(|e| fail(format!("git pull: {e}")))?;
+
+    let files_updated = match state.target() {
+        Ok(t) => refresh_files(&t).await.unwrap_or(false),
+        Err(_) => false,
     };
-    Ok(Json(json!({ "message": message })))
+    let message = if output.is_empty() { "Готово".to_string() } else { output };
+    Ok(Json(json!({ "message": message, "preserved": preserved, "files_updated": files_updated })))
 }
 
 async fn get_meta(State(state): State<Shared>) -> ApiResult {
@@ -1304,6 +1670,7 @@ async fn get_meta(State(state): State<Shared>) -> ApiResult {
     value["has_icon"] = json!(t.base.join("icon.png").is_file());
     value["background"] = json!(BACKGROUNDS.iter().find(|name| t.base.join(name).is_file()));
     value["frames"] = json!(count_frames(&t.base));
+    value["images"] = json!(images_on_disk(&t.base, &raw_dir(&t.remote, t.instance.as_deref())));
     Ok(Json(value))
 }
 
@@ -1317,6 +1684,8 @@ fn image_type(bytes: &[u8]) -> Option<&'static str> {
         Some("png")
     } else if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
         Some("jpg")
+    } else if bytes.len() > 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        Some("webp")
     } else {
         None
     }
@@ -1340,8 +1709,9 @@ async fn get_media(State(state): State<Shared>, Path(kind): Path<String>) -> Res
     StatusCode::NOT_FOUND.into_response()
 }
 
-/// Завантажує зображення (лише справжній PNG, для фону також JPEG) поруч із manifest.json.
-/// Для фону прибирає інші запасні імена, інакше лаунчер показав би старий файл.
+/// Завантажує зображення (PNG, JPG або WebP) поруч із manifest.json і прописує його в маніфест.
+/// Іконки лаунчер читає лише як PNG — JPG/WebP конвертуються. Для фону прибирає інші
+/// запасні імена, інакше лаунчер показав би старий файл. Файл потрапляє в коміт під час публікації.
 async fn upload_media(State(state): State<Shared>, Path(kind): Path<String>, mut multipart: Multipart) -> ApiResult {
     let t = state.target()?;
     let media = media_kind(&kind).ok_or_else(|| fail("невідомий тип зображення"))?;
@@ -1354,11 +1724,29 @@ async fn upload_media(State(state): State<Shared>, Path(kind): Path<String>, mut
     if bytes.len() > media.limit {
         return Err(fail(format!("файл завеликий (до {} КБ)", media.limit / 1024)));
     }
-    let name = match (image_type(&bytes), media.save_jpg) {
-        (Some("png"), _) => media.save_png,
-        (Some("jpg"), Some(jpg)) => jpg,
-        _ if media.save_jpg.is_some() => return Err(fail("потрібен файл .png або .jpg")),
-        _ => return Err(fail("потрібен файл .png")),
+    let Some(format) = image_type(&bytes) else {
+        return Err(fail("потрібен файл .png, .jpg або .webp"));
+    };
+    let (name, bytes) = match media.png_side {
+        Some(side) => {
+            let data = if format == "png" && bytes.len() <= 1024 * 1024 && image::load_from_memory(&bytes)
+                .is_ok_and(|img| img.width() <= side && img.height() <= side)
+            {
+                bytes.to_vec()
+            } else {
+                to_png(&bytes, side).map_err(fail)?
+            };
+            (media.names[0], data)
+        }
+        None => {
+            image::load_from_memory(&bytes).map_err(|e| fail(format!("пошкоджене зображення: {e}")))?;
+            let name = match format {
+                "png" => "background.png",
+                "jpg" => "background.jpg",
+                _ => "background.webp",
+            };
+            (name, bytes.to_vec())
+        }
     };
     let _guard = state.lock.lock().await;
     let target = t.base.join(name);
@@ -1368,7 +1756,9 @@ async fn upload_media(State(state): State<Shared>, Path(kind): Path<String>, mut
     for other in media.names.iter().filter(|other| **other != name) {
         let _ = tokio::fs::remove_file(t.base.join(other)).await;
     }
-    Ok(Json(json!({ "saved": name })))
+    sync_manifest_images(&t).await.map_err(fail)?;
+    let url = format!("{}/{}", raw_dir(&t.remote, t.instance.as_deref()), encode_segment(name));
+    Ok(Json(json!({ "saved": name, "url": url })))
 }
 
 async fn delete_media(State(state): State<Shared>, Path(kind): Path<String>) -> ApiResult {
@@ -1378,6 +1768,7 @@ async fn delete_media(State(state): State<Shared>, Path(kind): Path<String>) -> 
     for name in media.names {
         let _ = tokio::fs::remove_file(t.base.join(name)).await;
     }
+    sync_manifest_images(&t).await.map_err(fail)?;
     Ok(Json(json!({ "deleted": kind })))
 }
 
@@ -1856,30 +2247,58 @@ async fn publish(State(state): State<Shared>, Json(body): Json<PublishBody>) -> 
         .map_err(|e| fail(e))?
         .map_err(|e| fail(e))?;
     let count = files.len();
+    let total_bytes: u64 = files.iter().map(|f| f.size).sum();
 
-    let manifest = ManifestOut {
-        name: meta.name.trim().to_string(),
-        version: version.clone(),
-        minecraft_version: meta.minecraft_version.trim().to_string(),
-        loader: LoaderOut {
-            kind: meta.loader_type.clone(),
-            version: meta.loader_version.trim().to_string(),
-        },
-        java_major: meta.java_major,
-        recommended_ram_mb: meta.recommended_ram_mb,
-        author: meta.author.trim().to_string(),
-        description: meta.description.trim().to_string(),
-        server_address: meta.server_address.trim().to_string(),
-        files,
-    };
-    let text = serde_json::to_string_pretty(&manifest).map_err(|e| fail(e))?;
-    tokio::fs::write(t.base.join("manifest.json"), text)
-        .await
-        .map_err(|e| fail(e))?;
+    // Оновлюються лише поля форми, картинки й файли: невідомі ключі маніфесту зберігаються.
+    let dir_url = raw_dir(&t.remote, t.instance.as_deref());
+    let images = images_on_disk(&t.base, &dir_url);
+    let tags = clean_tags(&meta.tags);
+    let existing = read_manifest_value(&t.base).await;
+    let manifest = merge::apply_fields(
+        existing.as_ref(),
+        vec![
+            ("name", json!(meta.name.trim())),
+            ("version", json!(version)),
+            ("minecraft_version", json!(meta.minecraft_version.trim())),
+            ("loader", json!({ "type": meta.loader_type, "version": meta.loader_version.trim() })),
+            ("java_major", json!(meta.java_major)),
+            ("recommended_ram_mb", json!(meta.recommended_ram_mb)),
+            ("author", json!(meta.author.trim())),
+            ("description", json!(meta.description.trim())),
+            ("server_address", json!(meta.server_address.trim())),
+            ("tags", json!(tags)),
+            ("images", Value::Object(images.clone())),
+        ],
+    );
+    let manifest = merge::with_files(&manifest, serde_json::to_value(&files).map_err(fail)?);
+    write_json(&t.base.join("manifest.json"), &manifest).await.map_err(fail)?;
 
     let mut log = vec![format!(
         "manifest.json оновлено: версія {version}, файлів {count}"
     )];
+
+    // Реєстр збірок проєкту: актуальний projects.json з GitHub + запис цієї збірки.
+    let entry = merge::RegistryEntry {
+        id: t.instance.clone().unwrap_or_else(|| t.remote.repo.to_lowercase()),
+        name: meta.name.trim().to_string(),
+        description: meta.description.trim().to_string(),
+        version: version.clone(),
+        minecraft_version: meta.minecraft_version.trim().to_string(),
+        loader: loader_label(&meta.loader_type, meta.loader_version.trim()),
+        size_mb: total_bytes.div_ceil(1024 * 1024),
+        ram_mb: meta.recommended_ram_mb,
+        manifest_url: format!("{dir_url}/manifest.json"),
+        image: image_url(&images, "background"),
+        icon: image_url(&images, "icon"),
+        author: meta.author.trim().to_string(),
+        author_icon: image_url(&images, "author_icon"),
+        server: meta.server_address.trim().to_string(),
+        tags,
+    };
+    match update_registry(&t, &entry).await {
+        Ok(line) => log.push(line),
+        Err(error) => log.push(format!("projects.json не оновлено: {error}")),
+    }
 
     // Лише ця збірка: незавершені зміни інших збірок не потрапляють у коміт.
     let mut paths: Vec<String> = vec![".gitattributes".to_string()];
@@ -2008,9 +2427,9 @@ fn is_pack_repo(dir: &FsPath) -> bool {
 }
 
 /// Автопошук репозиторію збірок (запуск подвійним кліком чи без аргументів):
-/// 1) стартові папки та їхні предки; 2) `terrapolis-hdteam` поруч із ними;
-/// 3) будь-який сусідній git-репозиторій з `instances/`.
-fn discover_root(starts: &[PathBuf]) -> Option<PathBuf> {
+/// 1) стартові папки та їхні предки; 2) недавні репозиторії з налаштувань;
+/// 3) сусідні `terrapolis-*` з `instances/` чи `pack/`; 4) будь-який сусідній git-репозиторій з `instances/`.
+fn discover_root(starts: &[PathBuf], recent: &[PathBuf]) -> Option<PathBuf> {
     let mut ancestors: Vec<PathBuf> = Vec::new();
     for start in starts {
         for dir in start.ancestors().take(8) {
@@ -2022,22 +2441,29 @@ fn discover_root(starts: &[PathBuf]) -> Option<PathBuf> {
     if let Some(found) = ancestors.iter().find(|dir| is_pack_repo(dir)) {
         return Some(found.clone());
     }
+    if let Some(found) = recent.iter().find(|dir| is_pack_repo(dir)) {
+        return Some(found.clone());
+    }
+    let siblings = |dir: &PathBuf| -> Vec<PathBuf> {
+        let mut found: Vec<PathBuf> = std::fs::read_dir(dir)
+            .map(|entries| entries.flatten().map(|entry| entry.path()).filter(|path| path.is_dir()).collect())
+            .unwrap_or_default();
+        found.sort();
+        found
+    };
     for dir in &ancestors {
-        let named = dir.join("terrapolis-hdteam");
-        if is_pack_repo(&named) {
-            return Some(named);
+        let named = siblings(dir).into_iter().find(|path| {
+            let name = path.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+            name.starts_with("terrapolis-") && is_pack_repo(path)
+        });
+        if named.is_some() {
+            return named;
         }
     }
     for dir in &ancestors {
-        let Ok(entries) = std::fs::read_dir(dir) else { continue };
-        let mut found: Vec<PathBuf> = entries
-            .flatten()
-            .map(|entry| entry.path())
-            .filter(|path| path.is_dir() && path.join(".git").exists() && path.join("instances").is_dir())
-            .collect();
-        found.sort();
-        if let Some(first) = found.into_iter().next() {
-            return Some(first);
+        let any = siblings(dir).into_iter().find(|path| path.join(".git").exists() && path.join("instances").is_dir());
+        if any.is_some() {
+            return any;
         }
     }
     None
@@ -2074,9 +2500,10 @@ async fn open_repo(args: &Args) -> Result<Repo, String> {
             if let Some(exe_dir) = std::env::current_exe().ok().and_then(|exe| exe.parent().map(FsPath::to_path_buf)) {
                 starts.push(exe_dir);
             }
-            let found = discover_root(&starts).ok_or_else(|| {
-                "не знайдено репозиторій збірок (git-репозиторій з instances/ або pack/). Запусти manifest-builder з його папки, \
-                 поклади поруч terrapolis-hdteam або вкажи шлях: manifest-builder <папка>"
+            starts.push(settings::packs_dir().join("."));
+            let found = discover_root(&starts, &settings::recent_repos()).ok_or_else(|| {
+                "репозиторій збірок ще не підключено — вкажи свій репозиторій GitHub і токен у панелі \
+                 (або запусти manifest-builder <папка-репозиторію>)"
                     .to_string()
             })?;
             find_root(&found).await.unwrap_or(found)
@@ -2190,7 +2617,9 @@ async fn main() {
                     let _ = tokio::fs::create_dir_all(base.join("pack").join(dir)).await;
                 }
             }
-            ensure_ignored(&repo.root, ".admin-token").await;
+            ensure_ignored(&repo.root, settings::LEGACY_TOKEN).await;
+            settings::migrate_legacy_token(&repo.root);
+            settings::remember_repo(&repo.root);
             if let Err(error) = ensure_gitattributes(&repo.root).await {
                 eprintln!("попередження: не вдалося оновити .gitattributes: {error}");
             }
@@ -2223,6 +2652,7 @@ async fn main() {
     let app = Router::new()
         .route("/", get(index))
         .route("/api/info", get(info))
+        .route("/api/connect", post(connect))
         .route("/api/instance", post(select_instance))
         .route("/api/instances", post(create_instance))
         .route("/api/auth", get(auth_status).post(auth_login).delete(auth_logout))
@@ -2364,12 +2794,14 @@ mod tests {
         std::fs::create_dir_all(packs.join("instances").join("fazcraft")).unwrap();
         std::fs::create_dir_all(other.join(".git")).unwrap();
         std::fs::create_dir_all(other.join("instances")).unwrap();
-        // terrapolis-hdteam має перевагу над іншими сусідніми репозиторіями з instances/.
-        assert_eq!(discover_root(&[exe_dir.clone()]), Some(packs.clone()));
+        // Будь-який terrapolis-* має перевагу над іншими сусідніми репозиторіями з instances/.
+        assert_eq!(discover_root(&[exe_dir.clone()], &[]), Some(packs.clone()));
         // Запуск із самого репозиторію чи його підпапки.
-        assert_eq!(discover_root(&[packs.join("instances").join("fazcraft")]), Some(packs.clone()));
+        assert_eq!(discover_root(&[packs.join("instances").join("fazcraft")], &[]), Some(packs.clone()));
+        // Недавній репозиторій із налаштувань — перед сусідами.
+        assert_eq!(discover_root(&[exe_dir.clone()], &[other.clone()]), Some(other.clone()));
         std::fs::remove_dir_all(&packs).unwrap();
-        assert_eq!(discover_root(&[exe_dir.clone()]), Some(other.clone()));
+        assert_eq!(discover_root(&[exe_dir.clone()], &[]), Some(other.clone()));
         assert_eq!(pick_instance(&other, None).unwrap(), (true, None));
         std::fs::create_dir_all(other.join("instances").join("beta")).unwrap();
         std::fs::create_dir_all(other.join("instances").join("alpha")).unwrap();
@@ -2447,5 +2879,118 @@ mod tests {
         assert_eq!(mask_secrets("token ghp_abcdefghijklmnop1234 leaked"), "token *** leaked");
         assert_eq!(mask_secrets("see https://github.com/o/r"), "see https://github.com/o/r");
         assert_eq!(mask_secrets("ghp_ short"), "ghp_ short");
+    }
+    #[test]
+    fn repo_names_from_author_input() {
+        assert_eq!(parse_repo_input("me/terrapolis-team", None).unwrap(), ("me".into(), "terrapolis-team".into()));
+        assert_eq!(parse_repo_input("https://github.com/me/packs.git", None).unwrap(), ("me".into(), "packs".into()));
+        assert_eq!(parse_repo_input("packs", Some("me")).unwrap(), ("me".into(), "packs".into()));
+        assert!(parse_repo_input("packs", None).is_err());
+        assert!(parse_repo_input("me/../x", None).is_err());
+        assert!(parse_repo_input("a/b/c", None).is_err());
+        assert_eq!(loader_label("forge", "47.4.28"), "Forge 47.4.28");
+        assert_eq!(loader_label("vanilla", ""), "Vanilla");
+    }
+
+    #[test]
+    fn images_are_detected_and_converted_to_png() {
+        let mut jpg = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::new_rgb8(600, 300).write_to(&mut jpg, image::ImageFormat::Jpeg).unwrap();
+        let jpg = jpg.into_inner();
+        assert_eq!(image_type(&jpg), Some("jpg"));
+        let png = to_png(&jpg, 256).unwrap();
+        assert_eq!(image_type(&png), Some("png"));
+        let decoded = image::load_from_memory(&png).unwrap();
+        assert_eq!((decoded.width(), decoded.height()), (256, 128));
+        let mut webp = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::new_rgba8(8, 8).write_to(&mut webp, image::ImageFormat::WebP).unwrap();
+        assert_eq!(image_type(webp.get_ref()), Some("webp"));
+        assert!(to_png(webp.get_ref(), 256).is_ok());
+        assert_eq!(image_type(b"GIF89a......"), None);
+
+        let base = std::env::temp_dir().join(format!("mb-images-{}", std::process::id()));
+        std::fs::create_dir_all(&base).unwrap();
+        std::fs::write(base.join(AUTHOR_ICON), &png).unwrap();
+        std::fs::write(base.join("background.webp"), webp.get_ref()).unwrap();
+        let images = images_on_disk(&base, "https://raw/x");
+        assert_eq!(images["author_icon"], "https://raw/x/autor.png");
+        assert_eq!(images["background"], "https://raw/x/background.webp");
+        assert!(images.get("icon").is_none());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    fn git_ok(dir: &FsPath, args: &[&str]) {
+        let status = std::process::Command::new("git")
+            .args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.autocrlf=false"])
+            .args(args)
+            .current_dir(dir)
+            .output()
+            .expect("git");
+        assert!(status.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&status.stderr));
+    }
+
+    #[tokio::test]
+    async fn sync_keeps_local_metadata_and_refreshes_files() {
+        let root = std::env::temp_dir().join(format!("mb-sync-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        git_ok(&root, &["init", "--bare", "-b", "main", "remote.git"]);
+        git_ok(&root, &["clone", "remote.git", "a"]);
+        let a = root.join("a");
+        let pack = a.join("instances/p/pack/mods");
+        std::fs::create_dir_all(&pack).unwrap();
+        std::fs::write(pack.join("x.jar"), b"x").unwrap();
+        let manifest = json!({"name": "P", "version": "1.0.0", "minecraft_version": "1.20.1",
+            "loader": {"type": "fabric", "version": "0.16.5"}, "description": "", "files": []});
+        std::fs::write(a.join("instances/p/manifest.json"), serde_json::to_string_pretty(&manifest).unwrap()).unwrap();
+        git_ok(&a, &["checkout", "-B", "main"]);
+        git_ok(&a, &["add", "-A"]);
+        git_ok(&a, &["commit", "-m", "init"]);
+        git_ok(&a, &["push", "origin", "main"]);
+
+        // Інший автор публікує нову версію з новим модом.
+        git_ok(&root, &["clone", "remote.git", "b"]);
+        let b = root.join("b");
+        std::fs::write(b.join("instances/p/pack/mods/y.jar"), b"yy").unwrap();
+        let mut theirs = manifest.clone();
+        theirs["version"] = json!("1.0.1");
+        std::fs::write(b.join("instances/p/manifest.json"), serde_json::to_string_pretty(&theirs).unwrap()).unwrap();
+        git_ok(&b, &["add", "-A"]);
+        git_ok(&b, &["commit", "-m", "v1.0.1"]);
+        git_ok(&b, &["push", "origin", "main"]);
+
+        // Локально (ще не опубліковано): опис, автор, теги, картинка.
+        let mut mine = manifest.clone();
+        mine["description"] = json!("Мій опис");
+        mine["author"] = json!("Me");
+        mine["tags"] = json!(["rpg"]);
+        mine["images"] = json!({"author_icon": "https://raw/autor.png"});
+        std::fs::write(a.join("instances/p/manifest.json"), serde_json::to_string_pretty(&mine).unwrap()).unwrap();
+
+        let state: Shared = Arc::new(AppState {
+            repo: std::sync::RwLock::new(Ok(Repo {
+                root: a.clone(),
+                remote: RepoInfo { owner: "o".into(), repo: "terrapolis-test".into(), branch: "main".into() },
+                multi: true,
+                instance: Some("p".into()),
+            })),
+            client: reqwest::Client::new(),
+            lock: tokio::sync::Mutex::new(()),
+        });
+        let result = sync(State(state)).await.map_err(|(_, body)| body.0.to_string()).unwrap();
+        assert_eq!(result.0["preserved"], json!(["instances/p/manifest.json"]));
+        assert_eq!(result.0["files_updated"], true);
+
+        let merged: Value = serde_json::from_str(&std::fs::read_to_string(a.join("instances/p/manifest.json")).unwrap()).unwrap();
+        assert_eq!(merged["description"], "Мій опис");
+        assert_eq!(merged["author"], "Me");
+        assert_eq!(merged["tags"], json!(["rpg"]));
+        assert_eq!(merged["images"]["author_icon"], "https://raw/autor.png");
+        assert_eq!(merged["version"], "1.0.1");
+        let paths: Vec<&str> = merged["files"].as_array().unwrap().iter().map(|f| f["path"].as_str().unwrap()).collect();
+        assert_eq!(paths, ["mods/x.jar", "mods/y.jar"]);
+        assert_eq!(merged["files"][1]["size"], 2);
+        assert!(a.join(BACKUP_DIR).is_dir(), "локальна копія збережена");
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

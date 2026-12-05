@@ -50,6 +50,9 @@ pub struct CustomSpec {
     /// Не показувати `@username` гравця в бейджі «Автор» (тоді — «Автор невідомий»).
     #[serde(default)]
     pub hide_author: bool,
+    /// Відеокарта лише для цієї збірки (порожньо — як у налаштуваннях лаунчера).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub gpu_preference: String,
 }
 
 pub const VISIBILITIES: [&str; 3] = ["private", "public", "on_request"];

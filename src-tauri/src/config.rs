@@ -157,6 +157,13 @@ pub struct Config {
     /// Звук сповіщень (`ui/notif.mp3`) разом зі спливаючими повідомленнями.
     #[serde(default = "default_true")]
     pub notification_sounds: bool,
+    /// Відеокарта для гри: `auto` | `discrete` | `integrated` (див. [`crate::hardware`]).
+    #[serde(default = "default_gpu")]
+    pub gpu_preference: String,
+}
+
+fn default_gpu() -> String {
+    "auto".to_string()
 }
 
 impl Default for Config {
@@ -187,6 +194,7 @@ impl Default for Config {
             onboarded: false,
             invisible: false,
             notification_sounds: true,
+            gpu_preference: default_gpu(),
         }
     }
 }
@@ -333,6 +341,7 @@ impl Config {
             onboarded: self.onboarded,
             invisible: self.invisible,
             notification_sounds: self.notification_sounds,
+            gpu_preference: self.gpu_preference.clone(),
             ..Config::default()
         }
     }

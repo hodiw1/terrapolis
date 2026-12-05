@@ -64,6 +64,8 @@ pub struct LaunchRequest<'a> {
     pub instance_id: &'a str,
     pub nickname: &'a str,
     pub ram_mb: u32,
+    /// `auto` | `discrete` | `integrated` — записується для `javaw.exe` перед запуском.
+    pub gpu_preference: &'a str,
     /// Рекомендований обсяг ОЗП збірки — для порад діагностики крашу.
     pub recommended_ram_mb: Option<u32>,
     /// Rich Presence: що бачать друзі, поки гра запущена (`None` — нічого не повідомляти).
@@ -207,6 +209,10 @@ fn spawn_game(
     let log = std::fs::File::create(log_path)?;
     let log_err = log.try_clone()?;
 
+    // Windows читає вибір відеокарти в момент старту процесу — записуємо його саме тут.
+    if let Err(error) = crate::hardware::apply_gpu_preference(&a.java, request.gpu_preference) {
+        eprintln!("gpu preference: {}", error.0);
+    }
     let mut command = Command::new(&a.java);
     command
         .args(&jvm)

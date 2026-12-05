@@ -1,9 +1,8 @@
 import { RC, applyNet, closeAccountPop, onAccSegKey, onAccountPopClick, onDeleteAccount, onLogout, onRename, openAccountPop, setAccountPane, paintRecoveryCode, refreshNet, renderAccountCard, renderNet, renderPresenceDot, resetRecoveryCode, setInvisible } from "./account.js";
-import { onDebug, onDelete, onExport, onForget, onImport, onPlay, onRepair } from "./actions.js";
+import { onDebug, onDelete, onForget, onImport, onPlay, onRepair } from "./actions.js";
 import { invoke, listen, once } from "./api.js";
 import { preloadSound, testSound } from "./audio.js";
 import { modCategoryCache, onModpackProgress, openContentDialog } from "./catalog.js";
-import { openCreateDialog } from "./create.js";
 import { el } from "./dom.js";
 import { Dropdown } from "./dropdown.js";
 import { renderAuthorBadge, toggleAuthor } from "./hero.js";
@@ -26,6 +25,7 @@ import { applyTheme } from "./theme.js";
 import { toast } from "./toast.js";
 import { hideTip } from "./tooltip.js";
 import { closeModal, confirmDialog, copyText, openModal, setErrorDiagnoser, showError } from "./ui.js";
+import { initTools, onExportChoose, openCoopWizard, openCreateChooser, openGpuDialog, openImportHub, openInspector, openModUpdates } from "./tools.js";
 import { checkUpdate, onSync, onUpdateProgress, startUpdateInstall } from "./updates.js";
 import { errText, esc, formatRam } from "./util.js";
 import { openIconDialog, openVisibilityDialog } from "./visibility.js";
@@ -187,11 +187,11 @@ function bindEvents() {
       return;
     }
     if (event.target.closest('[data-act="create"]')) {
-      openCreateDialog();
+      openCreateChooser();
       return;
     }
     if (event.target.closest('[data-act="import-new"]')) {
-      onImport("");
+      openImportHub();
       return;
     }
     if (event.target.closest('[data-act="modpacks"]')) {
@@ -230,7 +230,11 @@ function bindEvents() {
     else if (act === "visibility") openVisibilityDialog(id);
     else if (act === "icon") openIconDialog(id);
     else if (act === "author") toggleAuthor(id);
-    else if (act === "export") onExport(id);
+    else if (act === "export") onExportChoose(id);
+    else if (act === "inspect") openInspector(id);
+    else if (act === "updates") openModUpdates(id);
+    else if (act === "coop") openCoopWizard(id);
+    else if (act === "gpu") openGpuDialog(id);
     else if (act === "forget") onForget(id);
     else if (act === "delete") onDelete(id);
   });
@@ -241,6 +245,8 @@ function bindEvents() {
   el.stopNo.addEventListener("click", onStopCancel);
   el.repairBtn.addEventListener("click", () => onRepair());
   el.modsBtn.addEventListener("click", () => openContentDialog());
+  el.coopBtn.addEventListener("click", () => openCoopWizard(S.activeId));
+  initTools();
   el.folderBtn.addEventListener("click", () => openFolder());
   el.importBtn.addEventListener("click", () => onImport(S.activeId));
   el.deleteBtn.addEventListener("click", () => onDelete(S.activeId));

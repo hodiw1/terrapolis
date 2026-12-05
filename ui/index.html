@@ -258,6 +258,7 @@
               <span class="badge badge-accent" id="badgeLoader" hidden></span>
               <span class="badge badge-author" id="badgeAuthor" hidden data-i18n-title="author.title" title="Автор збірки"><span class="ba-ico" id="badgeAuthorIco" aria-hidden="true"></span><span id="badgeAuthorName"></span></span>
               <span class="badge badge-server" id="badgeServer" hidden><i></i><span id="serverText"></span></span>
+              <button class="badge badge-health" id="healthBadge" type="button" hidden data-i18n-title="ins.badgeTitle" title="Відкрити Інспектор збірки"><i></i><span id="healthText"></span></button>
               <span class="badge badge-offline" id="badgeOffline" hidden><i></i><span data-i18n="home.offlineBadge">Офлайн-режим</span></span>
             </div>
             <h1 id="instName">—</h1>
@@ -292,6 +293,10 @@
               <button class="icon-btn icon-btn-accent" id="modsBtn" type="button" hidden data-i18n-title="home.modsTitle" title="Моди, ресурс-паки й шейдери цієї збірки">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.7z"/><path d="M3.3 7 12 12l8.7-5M12 22V12"/></svg>
                 <span data-i18n="home.mods">Контент</span>
+              </button>
+              <button class="icon-btn" id="coopBtn" type="button" hidden data-i18n-title="coop.btnTitle" title="Майстер «Гра з другом»: LAN або інтернет, вхід без ліцензії, голосовий чат">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M15.5 4.6a3.5 3.5 0 0 1 0 6.8M18 14.4c2.1.8 3.5 2.8 3.5 5.6"/></svg>
+                <span data-i18n="coop.btn">З другом</span>
               </button>
               <button class="icon-btn" id="repairBtn" type="button" data-i18n-title="home.repairTitle" title="Перевірити та відновити пошкоджені файли збірки">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/></svg>
@@ -581,6 +586,17 @@
               <button class="btn btn-ghost btn-sm" id="applyPreset" type="button"></button>
             </div>
 
+            <div class="card glass" id="settings-gpu">
+              <h3 data-i18n="gpu.title">Відеокарта для гри</h3>
+              <div class="seg" id="gpuSeg" role="radiogroup">
+                <button type="button" role="radio" data-gpu="auto" data-i18n="gpu.auto">Авто</button>
+                <button type="button" role="radio" data-gpu="discrete" data-i18n="gpu.discrete">Дискретна</button>
+                <button type="button" role="radio" data-gpu="integrated" data-i18n="gpu.integrated">Вбудована</button>
+              </div>
+              <p class="hint" id="gpuFound"></p>
+              <p class="hint" data-i18n="gpu.hint">Windows запускатиме Java гри на обраній відеокарті. «Авто» — як вирішить система. Для окремої збірки можна змінити в її меню.</p>
+            </div>
+
             <div class="card glass" id="settings-autolaunch">
               <h3 data-i18n="settings.autoLaunchTitle">Після встановлення збірки</h3>
               <label class="toggle-row" for="autoLaunch">
@@ -759,6 +775,15 @@
               </p>
               <p class="legal" data-i18n="legal.notice">NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.</p>
             </div>
+
+            <div class="card glass" id="settings-pc">
+              <div class="row-between">
+                <h3 data-i18n="pc.title">Відомості про цей ПК</h3>
+                <button class="btn btn-ghost btn-sm" id="pcCopy" type="button" disabled data-i18n="pc.copy">Скопіювати характеристики</button>
+              </div>
+              <dl class="sys-info pc-specs" id="pcSpecs"><dd class="muted" data-i18n="pc.loading">Збираємо відомості…</dd></dl>
+              <p class="hint privacy" data-i18n="pc.privacy">Ці дані не збираються та нікуди не передаються автоматично — вони відображаються локально лише для зручності та полегшення роботи адміністраторів під час діагностики несправностей.</p>
+            </div>
             </div>
           </section>
         </div>
@@ -769,6 +794,7 @@
               <ol>
                 <li><a href="#settings-ram" data-target="settings-ram" data-section="settings-game" data-i18n="settings.ram">Оперативна пам'ять</a></li>
                 <li><a href="#settings-graphics" data-target="settings-graphics" data-section="settings-game" data-i18n="settings.graphics">Пресет графіки</a></li>
+                <li><a href="#settings-gpu" data-target="settings-gpu" data-section="settings-game" data-i18n="gpu.nav">Відеокарта</a></li>
                 <li><a href="#settings-autolaunch" data-target="settings-autolaunch" data-section="settings-game" data-i18n="set.navAutoLaunch">Автозапуск гри</a></li>
               </ol>
             </li>
@@ -793,7 +819,12 @@
                 <li><a href="#settings-sources" data-target="settings-sources" data-section="settings-network" data-i18n="settings.modSources">Джерела модів</a></li>
               </ol>
             </li>
-            <li><a href="#settings-about" data-target="settings-about" class="sn-main" data-i18n="set.about">Про лаунчер</a></li>
+            <li><a href="#settings-about" data-target="settings-about" class="sn-main" data-i18n="set.about">Про лаунчер</a>
+              <ol>
+                <li><a href="#settings-aboutcard" data-target="settings-aboutcard" data-section="settings-about" data-i18n="settings.aboutTitle">Про лаунчер</a></li>
+                <li><a href="#settings-pc" data-target="settings-pc" data-section="settings-about" data-i18n="pc.nav">Відомості про ПК</a></li>
+              </ol>
+            </li>
           </ol>
         </nav>
         </div>
@@ -808,11 +839,15 @@
   <button type="button" role="menuitem" data-act="mods"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.7z"/><path d="M3.3 7 12 12l8.7-5M12 22V12"/></svg><span data-i18n="menu.mods">Контент збірки</span></button>
   <button type="button" role="menuitem" data-act="repair"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/></svg><span data-i18n="menu.repair">Перевірити файли</span></button>
   <button type="button" role="menuitem" data-act="debug"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v4M14 3v4"/><rect x="6" y="7" width="12" height="13" rx="6"/><path d="M12 11v5M3 13h3M18 13h3M4 7l2.5 2M20 7l-2.5 2M4 20l2.5-2M20 20l-2.5-2"/></svg><span data-i18n="menu.debug">Перевірити збірку (Дебагер)</span></button>
+  <button type="button" role="menuitem" data-act="inspect"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l2 2 4-4"/><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/></svg><span data-i18n="menu.inspect">Інспектор збірки…</span></button>
+  <button type="button" role="menuitem" data-act="updates"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 4v5h-5"/></svg><span data-i18n="menu.updates">Оновити моди…</span></button>
+  <button type="button" role="menuitem" data-act="coop"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M15.5 4.6a3.5 3.5 0 0 1 0 6.8M18 14.4c2.1.8 3.5 2.8 3.5 5.6"/></svg><span data-i18n="menu.coop">Гра з другом…</span></button>
+  <button type="button" role="menuitem" data-act="gpu"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="9" cy="12" r="2.5"/><circle cx="16" cy="12" r="2.5"/><path d="M6 18v2M18 18v2"/></svg><span data-i18n="menu.gpu">Відеокарта…</span></button>
   <button type="button" role="menuitem" data-act="import"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v4H3z"/><path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8"/><path d="M12 11v6M9.5 14.5 12 17l2.5-2.5"/></svg><span data-i18n="menu.import">Імпортувати з .zip…</span></button>
   <button type="button" role="menuitem" data-act="visibility"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M15.5 4.6a3.5 3.5 0 0 1 0 6.8M18 14.4c2.1.8 3.5 2.8 3.5 5.6"/></svg><span data-i18n="menu.visibility">Видимість для друзів…</span></button>
   <button type="button" role="menuitem" data-act="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-9 9"/></svg><span data-i18n="menu.icon">Іконка збірки…</span></button>
   <button type="button" role="menuitem" data-act="author"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg><span id="menuAuthorText" data-i18n="menu.hideAuthor">Приховати мене як автора</span></button>
-  <button type="button" role="menuitem" data-act="export"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v4H3z"/><path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8"/><path d="M12 17v-6M9.5 13.5 12 11l2.5 2.5"/></svg><span data-i18n="menu.export">Експортувати в .zip…</span></button>
+  <button type="button" role="menuitem" data-act="export"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v4H3z"/><path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8"/><path d="M12 17v-6M9.5 13.5 12 11l2.5 2.5"/></svg><span data-i18n="menu.export">Експортувати / поділитися…</span></button>
   <hr>
   <button type="button" role="menuitem" data-act="forget" class="danger" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/><path d="m3 3 18 18"/></svg><span data-i18n="menu.forget">Забути збірку…</span></button>
   <button type="button" role="menuitem" data-act="delete" class="danger"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg><span data-i18n="menu.delete">Видалити збірку…</span></button>

@@ -659,6 +659,32 @@ async fn install_archive(
     run_plan(app, api.client, paths, archive, plan).await
 }
 
+/// Локальний `.mrpack` (експортований з Terrapolis, Modrinth App чи Prism) як нова власна
+/// збірка: той самий план і ті самі перевірки шляхів, хостів і хешів, що й для Modrinth.
+pub async fn install_local_mrpack(app: &AppHandle, client: &Client, paths: &Paths, archive: &Path) -> Result<ModpackReport> {
+    status(app, tr("Перевірка вмісту збірки…", "Checking the modpack contents…"));
+    let path = archive.to_path_buf();
+    let index: MrIndex = tokio::task::spawn_blocking(move || read_json(&path, "modrinth.index.json")).await??;
+    let title = archive
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| "Modpack".into());
+    let file = ResolvedFile {
+        project_id: String::new(),
+        title,
+        icon_url: None,
+        version_id: String::new(),
+        version_number: "1.0".into(),
+        url: String::new(),
+        filename: String::new(),
+        checksum: Checksum::None,
+        dependencies: Vec::new(),
+    };
+    let mut plan = plan_mrpack(index, &file)?;
+    plan.spec.origin = plan.spec.origin.replacen("Modrinth", ".mrpack", 1);
+    run_plan(app, client, paths, archive, plan).await
+}
+
 /// Спільний хвіст встановлення: нова власна збірка, файли з CDN, overrides/ з архіву.
 /// Будь-яка помилка прибирає напівстворену збірку.
 async fn run_plan(app: &AppHandle, client: &Client, paths: &Paths, archive: &Path, plan: Plan) -> Result<ModpackReport> {

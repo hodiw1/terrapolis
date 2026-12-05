@@ -14,6 +14,7 @@ use crate::danger;
 use crate::diagnostics::{self, Diagnosis};
 use crate::error::{fail, AppError, Context, Result};
 use crate::events::{phase, status, step};
+use crate::hardware;
 use crate::i18n::{self, tr};
 use crate::import_pack::{self, ImportReport};
 use crate::instance::{self, DiskInstance, DiskUsage};
@@ -89,7 +90,7 @@ pub(crate) fn running_error() -> AppError {
 }
 
 /// HWND вікна лаунчера для нативних діалогів (як `isize`, щоб передати в окремий потік).
-fn window_handle(window: &WebviewWindow) -> Option<isize> {
+pub(crate) fn window_handle(window: &WebviewWindow) -> Option<isize> {
     #[cfg(windows)]
     {
         window.hwnd().ok().map(|hwnd| hwnd.0 as isize)
@@ -101,7 +102,7 @@ fn window_handle(window: &WebviewWindow) -> Option<isize> {
     }
 }
 
-fn check_id(id: &str) -> Result<()> {
+pub(crate) fn check_id(id: &str) -> Result<()> {
     if project::is_safe_id(id) {
         Ok(())
     } else {
@@ -166,6 +167,7 @@ pub struct SettingsView {
     /// Акцентна палітра інтерфейсу.
     pub theme: String,
     pub notification_sounds: bool,
+    pub gpu_preference: String,
 }
 
 fn mask_key(key: &str) -> String {
@@ -198,6 +200,7 @@ fn settings_view(config: &Config, paths: &Paths, max: u32) -> SettingsView {
         curseforge_key_env: saved.is_empty() && config.curseforge_key().is_some(),
         theme: config.theme.clone(),
         notification_sounds: config.notification_sounds,
+        gpu_preference: config.gpu_preference.clone(),
     }
 }
 
@@ -273,6 +276,8 @@ pub struct InstanceView {
     pub author: AuthorBadge,
     /// Власна збірка: гравець приховав свій @username («Автор невідомий»).
     pub hide_author: bool,
+    /// Власна збірка: відеокарта лише для неї (`""` — як у налаштуваннях лаунчера).
+    pub gpu_preference: String,
 }
 
 #[derive(Serialize)]
@@ -342,6 +347,8 @@ pub struct SettingsPatch {
     pub theme: Option<String>,
     #[serde(default)]
     pub notification_sounds: Option<bool>,
+    #[serde(default)]
+    pub gpu_preference: Option<String>,
 }
 
 async fn build_view(
@@ -422,6 +429,7 @@ async fn build_view(
         icon: String::new(),
         author,
         hide_author: false,
+        gpu_preference: String::new(),
     }
 }
 
@@ -457,6 +465,7 @@ pub(crate) async fn custom_view(paths: &Paths, id: &str, spec: &CustomSpec) -> I
             ..AuthorBadge::default()
         },
         hide_author: spec.hide_author,
+        gpu_preference: spec.gpu_preference.clone(),
     }
 }
 
@@ -1085,6 +1094,11 @@ pub async fn save_settings(
             return fail("unknown theme");
         }
     }
+    if let Some(gpu) = &patch.gpu_preference {
+        if !hardware::GPU_PREFERENCES.contains(&gpu.as_str()) {
+            return fail("unknown gpu preference");
+        }
+    }
 
     let game_lang_changed = update_config(&app, &state, |config| {
         if let Some(theme) = patch.theme.clone() {
@@ -1098,6 +1112,9 @@ pub async fn save_settings(
         }
         if let Some(sounds) = patch.notification_sounds {
             config.notification_sounds = sounds;
+        }
+        if let Some(gpu) = patch.gpu_preference.clone() {
+            config.gpu_preference = gpu;
         }
         if let Some(key) = &patch.curseforge_api_key {
             config.curseforge_api_key = key.trim().to_string();
@@ -1716,6 +1733,12 @@ async fn start_game(
     .await;
 
     let ram = clamp_ram(config.ram_mb);
+    // Власна збірка може мати свою відеокарту; інакше — загальний вибір лаунчера.
+    let gpu_preference = custom::load(paths, instance_id)
+        .await
+        .map(|spec| spec.gpu_preference)
+        .filter(|gpu| hardware::GPU_PREFERENCES.contains(&gpu.as_str()))
+        .unwrap_or_else(|| config.gpu_preference.clone());
     let prepared = launch::prepare(app, &state.client, paths, manifest, &game_dir, false).await?;
     launch::spawn(
         app,
@@ -1727,6 +1750,7 @@ async fn start_game(
             instance_id,
             nickname: &profile.nickname,
             ram_mb: ram,
+            gpu_preference: &gpu_preference,
             recommended_ram_mb: manifest.recommended_ram_mb,
             presence: Some(session),
         },
@@ -1850,10 +1874,10 @@ pub async fn debug_instance(
 pub async fn pick_zip(window: WebviewWindow) -> Result<Option<String>> {
     system::pick_file(
         window_handle(&window),
-        tr("Обери .zip архів збірки", "Choose the modpack .zip archive"),
+        tr("Обери архів збірки (.zip або .mrpack)", "Choose the modpack archive (.zip or .mrpack)"),
         FileFilter {
             label: tr("Архів збірки", "Modpack archive").to_string(),
-            extensions: &["zip"],
+            extensions: &["zip", "mrpack"],
         },
     )
     .await
@@ -1875,6 +1899,31 @@ pub async fn import_local_pack(
     paths.ensure_shared_dirs().await?;
 
     let zip = PathBuf::from(zip_path.trim());
+    // .mrpack (Modrinth App, Prism, легкий пакет друга з Terrapolis) — завжди нова збірка.
+    let is_mrpack = zip.extension().is_some_and(|e| e.eq_ignore_ascii_case("mrpack"));
+    if is_mrpack && zip.is_absolute() && zip.is_file() {
+        if instance_id.as_deref().is_some_and(|id| !id.trim().is_empty()) {
+            return fail(tr(
+                ".mrpack встановлюється лише як нова збірка",
+                "A .mrpack can only be installed as a new modpack",
+            ));
+        }
+        let installed = modpack::install_local_mrpack(&app, &state.client, &paths, &zip).await?;
+        let chosen = installed.instance_id.clone();
+        update_config(&app, &state, move |config| {
+            config.active_instance = chosen;
+            Ok(())
+        })
+        .await?;
+        return Ok(ImportReport {
+            instance_id: installed.instance_id,
+            name: installed.name,
+            created: true,
+            files: installed.files + installed.overrides,
+            skipped: installed.skipped,
+            ..ImportReport::default()
+        });
+    }
     let is_zip = zip
         .extension()
         .and_then(|e| e.to_str())
@@ -2396,7 +2445,7 @@ fn api_for<'a>(state: &'a AppState, source: Option<&str>, key: Option<&'a str>) 
     })
 }
 
-fn ensure_not_running(state: &AppState, instance_id: &str) -> Result<()> {
+pub(crate) fn ensure_not_running(state: &AppState, instance_id: &str) -> Result<()> {
     if state.running_game().as_deref() == Some(instance_id) {
         return Err(running_error());
     }
@@ -2788,14 +2837,27 @@ async fn install_optional_mod(state: &AppState, paths: &Paths, id: &str, spec: &
     let Ok(target) = Target::new(&spec.minecraft_version, &spec.loader) else {
         return false;
     };
+    let deadline = tokio::time::Instant::now() + OPTIONAL_MOD_TIMEOUT;
+    install_first(state, paths, id, &target, projects, deadline).await.is_some()
+}
+
+/// Перший сумісний проєкт із `projects` (мод — разом з обов'язковими бібліотеками; якщо якоїсь
+/// бракує, спроба відкочується й береться наступний). Повертає slug встановленого.
+pub(crate) async fn install_first<'a>(
+    state: &AppState,
+    paths: &Paths,
+    id: &str,
+    target: &Target,
+    projects: &[&'a str],
+    deadline: tokio::time::Instant,
+) -> Option<&'a str> {
     let api = Api {
         client: &state.client,
         source: Source::Modrinth,
         key: None,
     };
     let _lock = state.mods_lock.lock().await;
-    let deadline = tokio::time::Instant::now() + OPTIONAL_MOD_TIMEOUT;
-    let (api, target) = (&api, &target);
+    let api = &api;
     custom::first_installed(projects, move |project| async move {
         let before = mods::load_records(paths, id, ContentKind::Mod).await;
         let job = mods::install(api, paths, id, target, project, None);
@@ -2809,7 +2871,6 @@ async fn install_optional_mod(state: &AppState, paths: &Paths, id: &str, spec: &
         complete
     })
     .await
-    .is_some()
 }
 
 #[tauri::command]
@@ -3011,6 +3072,24 @@ pub async fn crash_report(app: AppHandle, instance_id: String) -> Result<String>
             }
         }
     }
+
+    // Характеристики ПК — лише локально, у звіті, який гравець копіює сам.
+    let specs = hardware::specs().await;
+    let gpu = custom::load(&paths, &instance_id)
+        .await
+        .map(|spec| spec.gpu_preference)
+        .filter(|gpu| !gpu.is_empty())
+        .unwrap_or_else(|| config.gpu_preference.clone());
+    let loader = manifest
+        .as_ref()
+        .map(|m| format!("{} {}", m.loader.kind, m.loader.version))
+        .unwrap_or_default();
+    let ram = if last.ram_mb > 0 { last.ram_mb } else { clamp_ram(config.ram_mb) };
+    out.push_str("\n");
+    out.push_str(&hardware::report_section(
+        &specs,
+        &hardware::ReportContext { ram_mb: ram, gpu_preference: &gpu, instance: &st.name, loader: &loader, java: &last.java },
+    ));
 
     let report_text = tokio::task::spawn_blocking(move || {
         let mut text = String::new();

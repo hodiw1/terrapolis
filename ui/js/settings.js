@@ -94,6 +94,7 @@ export async function refreshSettings() {
   el.autoLaunch.checked = Boolean(S.settings.auto_launch_after_install);
   renderSysInfo();
   paintSounds();
+  document.dispatchEvent(new Event("settings:refresh"));
   if (!el.themeGrid.firstChild || el.themeGrid.dataset.lang !== lang) {
     renderThemeGrid(el.themeGrid, S.settings.theme);
     el.themeGrid.dataset.lang = lang;

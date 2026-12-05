@@ -1,4 +1,4 @@
-name: Release launcher
+name: Release launcher and manifest-builder
 
 on:
   push:
@@ -15,7 +15,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Check tag matches Cargo.toml and tauri.conf.json versions
+      - name: Check tag matches Cargo.toml, tauri.conf.json and manifest-builder versions
         shell: pwsh
         run: |
           $tag = "${{ github.ref_name }}".TrimStart('v', 'V')
@@ -28,6 +28,12 @@ jobs:
           }
           if ($tag -ne $conf) {
             Write-Error "Тег ($tag) не збігається з версією в src-tauri/tauri.conf.json ($conf)"
+            exit 1
+          }
+          $line = Select-String -Path "manifest-builder/Cargo.toml" -Pattern '^version\s*=\s*"(.+)"' | Select-Object -First 1
+          $builder = $line.Matches[0].Groups[1].Value
+          if ($tag -ne $builder) {
+            Write-Error "Тег ($tag) не збігається з версією в manifest-builder/Cargo.toml ($builder)"
             exit 1
           }
 
@@ -48,6 +54,13 @@ jobs:
         working-directory: src-tauri
         run: npx --yes @tauri-apps/cli@2 build --bundles nsis
 
+      # Окремий .exe для сторонніх авторів збірок (той самий release-профіль workspace).
+      - name: Build manifest-builder.exe
+        run: cargo build --release --locked -p manifest-builder
+
+      - name: Test manifest-builder
+        run: cargo test --locked -p manifest-builder
+
       - name: Rename release files
         shell: pwsh
         run: |
@@ -66,9 +79,16 @@ jobs:
             exit 1
           }
 
+          $builder = Join-Path $release "manifest-builder.exe"
+          if (-not (Test-Path $builder)) {
+            Write-Error "Не знайдено manifest-builder.exe: $builder"
+            exit 1
+          }
+
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           Copy-Item $portable "dist/terrapolis-portable.exe" -Force
           Copy-Item $setup[0].FullName "dist/terrapolis-installer.exe" -Force
+          Copy-Item $builder "dist/manifest-builder.exe" -Force
           Get-ChildItem dist | ForEach-Object {
             "{0}  {1:N0} B  sha256:{2}" -f $_.Name, $_.Length, (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
           }
@@ -84,3 +104,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: dist/terrapolis-installer.exe
+
+      # Третій файл релізу: адмін-панель для авторів збірок.
+      - name: Publish release (manifest-builder)
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/manifest-builder.exe

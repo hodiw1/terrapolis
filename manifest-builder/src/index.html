@@ -174,6 +174,10 @@ label.field > span { font-size: 0.82rem; color: var(--muted); }
 .media-frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .media-frame.square img { object-fit: contain; image-rendering: pixelated; }
 .media-actions { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.media-url { font-size: 0.75rem; color: var(--faint); overflow-wrap: anywhere; }
+.badge-btn { cursor: pointer; }
+.recent { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+.recent .btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 
 /* ── списки ── */
 .toolbar { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; }
@@ -306,7 +310,7 @@ dialog p { color: var(--muted); font-size: 0.9rem; }
       <select id="instSelect" data-i18n-aria="inst.select"></select>
       <button class="btn btn-sm" id="newInstBtn" type="button" data-i18n="inst.new">+ Нова збірка</button>
     </div>
-    <span class="badge" id="repoBadge" hidden></span>
+    <button class="badge badge-btn" id="repoBadge" type="button" hidden data-i18n-title="top.repo" title="Змінити репозиторій"></button>
     <div class="spacer"></div>
     <div class="status busy" id="status" role="status" aria-live="polite"><span class="dot"></span><span id="statusText">…</span></div>
     <button class="btn btn-sm" id="syncBtn" type="button" data-i18n="top.sync">Синхронізувати</button>
@@ -322,6 +326,7 @@ dialog p { color: var(--muted); font-size: 0.9rem; }
     <p id="blankText"></p>
     <pre id="blankError" hidden></pre>
     <button class="btn btn-primary" id="blankCreate" type="button" hidden data-i18n="inst.createFirst">Створити збірку</button>
+    <button class="btn btn-primary" id="blankConnect" type="button" hidden data-i18n="blank.connect">Підключити репозиторій</button>
   </div>
 
   <div class="body" id="workspace" hidden>
@@ -369,6 +374,7 @@ dialog p { color: var(--muted); font-size: 0.9rem; }
             <label class="field"><span data-i18n="meta.ram">Рекомендована RAM, МБ</span><input type="number" id="metaRam" min="1024" max="65536" step="256" data-i18n-ph="meta.notSet" placeholder="не вказано"></label>
             <label class="field"><span data-i18n="meta.java">Java (major)</span><input type="number" id="metaJava" min="8" max="40" data-i18n-ph="meta.auto" placeholder="авто"></label>
             <label class="field"><span data-i18n="meta.author">Автор</span><input type="text" id="metaAuthor" maxlength="40" autocomplete="off"></label>
+            <label class="field span-3"><span data-i18n="meta.tags">Теги (через кому)</span><input type="text" id="metaTags" maxlength="300" autocomplete="off" data-i18n-ph="meta.tagsPh" placeholder="rpg, магія, виживання"></label>
             <label class="field span-3"><span data-i18n="meta.server">Адреса сервера</span><input type="text" id="metaServer" maxlength="128" autocomplete="off" spellcheck="false" placeholder="play.example.net:25565"></label>
             <label class="field span-3"><span data-i18n="meta.description">Опис збірки</span><textarea id="metaDescription" rows="3" maxlength="500"></textarea></label>
           </div>
@@ -376,21 +382,25 @@ dialog p { color: var(--muted); font-size: 0.9rem; }
         </div>
         <div class="card">
           <h3 data-i18n="media.title">Зображення збірки</h3>
+          <p class="hint" style="margin-bottom:0.7rem" data-i18n="media.formats"></p>
           <div class="media">
             <div class="media-item">
               <span data-i18n="media.icon">Іконка (icon.png)</span>
               <div class="media-frame square" id="frame-icon"></div>
               <div class="media-actions" data-media="icon"></div>
+              <span class="media-url mono" id="url-icon"></span>
             </div>
             <div class="media-item">
               <span data-i18n="media.author">Іконка автора (autor.png)</span>
               <div class="media-frame square" id="frame-author"></div>
               <div class="media-actions" data-media="author"></div>
+              <span class="media-url mono" id="url-author"></span>
             </div>
             <div class="media-item">
               <span data-i18n="media.background">Фон (background.png / .jpg)</span>
               <div class="media-frame wide" id="frame-background"></div>
               <div class="media-actions" data-media="background"></div>
+              <span class="media-url mono" id="url-background"></span>
               <span class="hint warn" id="framesNote" hidden></span>
             </div>
           </div>
@@ -477,7 +487,7 @@ dialog p { color: var(--muted); font-size: 0.9rem; }
 </div>
 
 <input type="file" id="fileInput" multiple hidden>
-<input type="file" id="mediaInput" accept=".png,.jpg,.jpeg,image/png,image/jpeg" hidden>
+<input type="file" id="mediaInput" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" hidden>
 
 <dialog id="authDialog">
   <form id="authForm">
@@ -488,6 +498,23 @@ dialog p { color: var(--muted); font-size: 0.9rem; }
     <div class="dlg-actions">
       <button type="button" class="btn" data-close data-i18n="common.cancel">Скасувати</button>
       <button type="submit" class="btn btn-primary" data-i18n="auth.submit">Увійти</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="connectDialog" class="wide">
+  <form id="connectForm">
+    <h2 data-i18n="conn.title">Репозиторій збірок</h2>
+    <p id="connText"></p>
+    <label class="field"><span data-i18n="conn.repo">Репозиторій GitHub (власник/назва)</span><input type="text" id="connRepo" maxlength="200" autocomplete="off" spellcheck="false" placeholder="myname/terrapolis-myteam"></label>
+    <label class="field"><span data-i18n="conn.token">GitHub Token</span><input type="password" id="connToken" autocomplete="off" spellcheck="false" placeholder="ghp_… / github_pat_…"></label>
+    <span class="hint" id="connTokenHint" hidden data-i18n="conn.tokenSaved"></span>
+    <label class="field"><span data-i18n="conn.path">…або папка вже клонованого репозиторію</span><input type="text" id="connPath" maxlength="400" autocomplete="off" spellcheck="false" placeholder="D:\packs\terrapolis-myteam"></label>
+    <div class="recent" id="connRecent"></div>
+    <span class="error-text" id="connError"></span>
+    <div class="dlg-actions">
+      <button type="button" class="btn" data-close data-i18n="common.cancel">Скасувати</button>
+      <button type="submit" class="btn btn-primary" id="connGo"><span class="spin"></span><span data-i18n="conn.go">Підключити</span></button>
     </div>
   </form>
 </dialog>
@@ -524,6 +551,24 @@ dialog p { color: var(--muted); font-size: 0.9rem; }
 /* ═══════════════ локалізація UKR / ENG ═══════════════ */
 const I18N = {
   uk: {
+    "meta.tags": "Теги (через кому)",
+    "meta.tagsPh": "rpg, магія, виживання",
+    "media.formats": "PNG, JPG або WebP. Іконки конвертуються в PNG, файл кладеться в папку збірки, шлях прописується в manifest.json, а під час публікації файл потрапляє в коміт.",
+    "media.savedUrl": "Зображення збережено: {name} → {url}",
+    "sync.preserved": "Локальні метадані збережено під час синхронізації: {list}",
+    "sync.files": "Список файлів, SHA-256 і розміри в manifest.json оновлено",
+    "top.repo": "Змінити репозиторій",
+    "conn.title": "Репозиторій збірок",
+    "conn.text": "Вкажи свій репозиторій проєкту на GitHub (наприклад, <span class=\"mono\">myname/terrapolis-myteam</span>) і Personal access token із доступом <span class=\"mono\">Contents: Read and write</span>. Репозиторій клонується в <span class=\"mono\">{dir}</span>. Токен зберігається лише на цьому ПК, у профілі користувача, і ніколи не потрапляє в репозиторій.",
+    "conn.repo": "Репозиторій GitHub (власник/назва)",
+    "conn.token": "GitHub Token",
+    "conn.tokenSaved": "Токен уже збережено на цьому ПК — поле можна лишити порожнім.",
+    "conn.path": "…або папка вже клонованого репозиторію",
+    "conn.recent": "Недавні:",
+    "conn.go": "Підключити",
+    "conn.need": "Вкажи репозиторій або папку",
+    "conn.done": "Підключено: {repo}",
+    "blank.connect": "Підключити репозиторій",
     "inst.select": "Збірка",
     "inst.new": "+ Нова збірка",
     "inst.createFirst": "Створити збірку",
@@ -541,7 +586,7 @@ const I18N = {
     "auth.login": "Увійти через GitHub",
     "auth.logout": "@{login} · Вийти",
     "auth.title": "Вхід через GitHub",
-    "auth.text": "Створи <b>Personal access token</b> з доступом <span class=\"mono\">Contents: Read and write</span> до репозиторію збірок. Токен зберігається локально в <span class=\"mono\">.admin-token</span> (в .gitignore).",
+    "auth.text": "Створи <b>Personal access token</b> з доступом <span class=\"mono\">Contents: Read and write</span> до свого репозиторію збірок. Токен зберігається лише на цьому ПК, у профілі користувача (не в репозиторії).",
     "auth.submit": "Увійти",
     "auth.done": "Вхід виконано: {login}",
     "auth.out": "Токен GitHub видалено",
@@ -581,11 +626,11 @@ const I18N = {
     "meta.description": "Опис збірки",
     "meta.notSet": "не вказано",
     "meta.auto": "авто",
-    "meta.saveHint": "Метадані зберігаються в manifest.json під час публікації.",
+    "meta.saveHint": "Метадані зберігаються в manifest.json під час публікації. Синхронізація з GitHub не стирає незбережені поля.",
     "media.title": "Зображення збірки",
     "media.icon": "Іконка (icon.png)",
-    "media.author": "Іконка автора (autor.png)",
-    "media.background": "Фон (background.png / .jpg)",
+    "media.author": "Аватар автора (autor.png)",
+    "media.background": "Обкладинка / фон (background.*)",
     "media.none": "Немає",
     "media.upload": "Завантажити",
     "media.replace": "Замінити",
@@ -665,12 +710,30 @@ const I18N = {
     "status.synced": "Синхронізовано з GitHub",
     "status.local": "Працюю з локальною копією: {error}",
     "status.loadFailed": "Помилка читання даних: {error}",
-    "blank.noRepo": "Репозиторій збірок не знайдено",
-    "blank.noRepoText": "Запусти manifest-builder з папки репозиторію, поклади поруч terrapolis-hdteam або вкажи шлях: manifest-builder <папка> [--instance <id>].",
+    "blank.noRepo": "Репозиторій збірок не підключено",
+    "blank.noRepoText": "Підключи свій репозиторій проєкту на GitHub — manifest-builder клонує його й працюватиме з ним. Також можна запустити: manifest-builder <папка> [--instance <id>].",
     "blank.noInstances": "У репозиторії ще немає збірок",
     "blank.noInstancesText": "Створи першу збірку — з’явиться папка instances/<id>/ з pack/ і manifest.json."
   },
   en: {
+    "meta.tags": "Tags (comma-separated)",
+    "meta.tagsPh": "rpg, magic, survival",
+    "media.formats": "PNG, JPG or WebP. Icons are converted to PNG, the file goes into the modpack folder, its URL is written to manifest.json and it is committed on publish.",
+    "media.savedUrl": "Image saved: {name} → {url}",
+    "sync.preserved": "Local metadata kept during sync: {list}",
+    "sync.files": "File list, SHA-256 hashes and sizes in manifest.json updated",
+    "top.repo": "Change repository",
+    "conn.title": "Modpack repository",
+    "conn.text": "Enter your project repository on GitHub (e.g. <span class=\"mono\">myname/terrapolis-myteam</span>) and a Personal access token with <span class=\"mono\">Contents: Read and write</span> access. The repository is cloned to <span class=\"mono\">{dir}</span>. The token is stored only on this PC, in your user profile, and never goes into the repository.",
+    "conn.repo": "GitHub repository (owner/name)",
+    "conn.token": "GitHub Token",
+    "conn.tokenSaved": "A token is already saved on this PC — you can leave this empty.",
+    "conn.path": "…or a folder with an already cloned repository",
+    "conn.recent": "Recent:",
+    "conn.go": "Connect",
+    "conn.need": "Enter a repository or a folder",
+    "conn.done": "Connected: {repo}",
+    "blank.connect": "Connect a repository",
     "inst.select": "Modpack",
     "inst.new": "+ New modpack",
     "inst.createFirst": "Create a modpack",
@@ -688,7 +751,7 @@ const I18N = {
     "auth.login": "Sign in with GitHub",
     "auth.logout": "@{login} · Sign out",
     "auth.title": "Sign in with GitHub",
-    "auth.text": "Create a <b>Personal access token</b> with <span class=\"mono\">Contents: Read and write</span> access to the modpack repository. The token is stored locally in <span class=\"mono\">.admin-token</span> (gitignored).",
+    "auth.text": "Create a <b>Personal access token</b> with <span class=\"mono\">Contents: Read and write</span> access to your modpack repository. The token is stored only on this PC, in your user profile (never in the repository).",
     "auth.submit": "Sign in",
     "auth.done": "Signed in: {login}",
     "auth.out": "GitHub token removed",
@@ -728,11 +791,11 @@ const I18N = {
     "meta.description": "Modpack description",
     "meta.notSet": "not set",
     "meta.auto": "auto",
-    "meta.saveHint": "Metadata is saved to manifest.json when you publish.",
+    "meta.saveHint": "Metadata is saved to manifest.json when you publish. Syncing with GitHub never wipes unsaved fields.",
     "media.title": "Modpack images",
     "media.icon": "Icon (icon.png)",
-    "media.author": "Author icon (autor.png)",
-    "media.background": "Background (background.png / .jpg)",
+    "media.author": "Author avatar (autor.png)",
+    "media.background": "Cover / background (background.*)",
     "media.none": "None",
     "media.upload": "Upload",
     "media.replace": "Replace",
@@ -812,8 +875,8 @@ const I18N = {
     "status.synced": "Synced with GitHub",
     "status.local": "Working with the local copy: {error}",
     "status.loadFailed": "Couldn't read data: {error}",
-    "blank.noRepo": "Modpack repository not found",
-    "blank.noRepoText": "Run manifest-builder from the repository folder, put terrapolis-hdteam next to it, or pass a path: manifest-builder <folder> [--instance <id>].",
+    "blank.noRepo": "No modpack repository connected",
+    "blank.noRepoText": "Connect your project repository on GitHub — manifest-builder clones it and works with it. You can also run: manifest-builder <folder> [--instance <id>].",
     "blank.noInstances": "The repository has no modpacks yet",
     "blank.noInstancesText": "Create the first one — it gets an instances/<id>/ folder with pack/ and manifest.json."
   }
@@ -844,7 +907,9 @@ const state = {
   tab: "meta",
   meta: null,
   metaDirty: false,
-  media: { icon: false, author: false, background: null, frames: 0 },
+  /** id полів форми метаданих, змінених і ще не опублікованих. */
+  dirty: new Set(),
+  media: { icon: false, author: false, background: null, frames: 0, images: {} },
   mods: [],
   modsView: "all",
   files: { resourcepacks: [], shaderpacks: [] },
@@ -891,6 +956,10 @@ function fail(error, prefix = "") {
   const message = error && error.message ? error.message : String(error);
   setStatus("error", message);
   log((prefix ? prefix + ": " : "") + message);
+}
+
+function escapeHtml(text) {
+  return String(text).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 }
 
 /** API-виклик; помилка несе статус і тіло (звіт дебагера при 409 / 422). */
@@ -983,11 +1052,11 @@ function renderInfo() {
     $("blankError").hidden = !info?.error;
     $("blankError").textContent = info?.error || "";
     $("blankCreate").hidden = true;
+    $("blankConnect").hidden = false;
     $("syncBtn").disabled = true;
-    $("authBtn").disabled = true;
     return;
   }
-  $("authBtn").disabled = false;
+  $("blankConnect").hidden = true;
   $("repoBadge").hidden = false;
   $("repoBadge").textContent = info.owner + "/" + info.repo + " · " + info.branch;
   $("repoBadge").title = info.root;
@@ -1111,13 +1180,20 @@ function renderVersion() {
   $("versionBadge").textContent = current ? "v" + current : "—";
   $("verLine").textContent = current ? t("pub.version", { cur: current, next }) : t("pub.first", { next });
 }
-function fillMeta(meta) {
+/** keepDirty: поля, які автор змінив і ще не опублікував, не перезаписуються (синхронізація). */
+function fillMeta(meta, keepDirty = false) {
   state.meta = meta;
-  for (const [key, id] of Object.entries(META_FIELDS)) $(id).value = meta[key] ?? "";
-  $("metaJava").value = meta.java_major ?? "";
-  $("metaRam").value = meta.recommended_ram_mb ?? "";
-  state.metaDirty = false;
-  state.media = { icon: meta.has_icon, author: meta.has_author_icon, background: meta.background, frames: meta.frames || 0 };
+  const set = (id, value) => {
+    if (keepDirty && state.dirty.has(id)) return;
+    $(id).value = value;
+    state.dirty.delete(id);
+  };
+  for (const [key, id] of Object.entries(META_FIELDS)) set(id, meta[key] ?? "");
+  set("metaJava", meta.java_major ?? "");
+  set("metaRam", meta.recommended_ram_mb ?? "");
+  set("metaTags", (meta.tags || []).join(", "));
+  state.metaDirty = state.dirty.size > 0;
+  state.media = { icon: meta.has_icon, author: meta.has_author_icon, background: meta.background, frames: meta.frames || 0, images: meta.images || {} };
   renderVersion();
   renderMedia();
 }
@@ -1130,16 +1206,19 @@ function readMeta() {
   for (const [key, id] of Object.entries(META_FIELDS)) meta[key] = $(id).value.trim();
   meta.java_major = number("metaJava");
   meta.recommended_ram_mb = number("metaRam");
+  meta.tags = $("metaTags").value.split(",").map((tag) => tag.trim()).filter(Boolean);
   return meta;
 }
-async function loadMeta() {
-  fillMeta(await api("GET", "/api/meta"));
+async function loadMeta(keepDirty = false) {
+  fillMeta(await api("GET", "/api/meta"), keepDirty);
 }
 function renderMedia() {
   const present = { icon: state.media.icon, author: state.media.author, background: Boolean(state.media.background) };
   for (const kind of ["icon", "author", "background"]) {
     const frame = $("frame-" + kind);
     frame.replaceChildren(present[kind] ? h("img", { src: "/api/media/" + kind + "?t=" + Date.now(), alt: "" }) : t("media.none"));
+    const url = (state.media.images || {})[{ icon: "icon", author: "author_icon", background: "background" }[kind]];
+    $("url-" + kind).textContent = present[kind] && url ? url : "";
     const actions = document.querySelector(`[data-media="${kind}"]`);
     actions.replaceChildren(
       h("button", { class: "btn btn-sm", type: "button", onclick: () => pickMedia(kind) }, present[kind] ? t("media.replace") : t("media.upload")),
@@ -1153,7 +1232,7 @@ let mediaTarget = null;
 function pickMedia(kind) {
   mediaTarget = kind;
   const input = $("mediaInput");
-  input.accept = kind === "background" ? ".png,.jpg,.jpeg,image/png,image/jpeg" : ".png,image/png";
+  input.accept = ".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp";
   input.value = "";
   input.click();
 }
@@ -1165,7 +1244,7 @@ async function onMediaChosen() {
   try {
     const result = await api("POST", "/api/media/" + mediaTarget, form);
     setStatus("ok", t("media.saved", { name: result.saved }));
-    log(t("media.saved", { name: result.saved }));
+    log(t("media.savedUrl", { name: result.saved, url: result.url }));
     await refreshMedia();
   } catch (error) {
     fail(error);
@@ -1183,7 +1262,7 @@ async function removeMedia(kind) {
 }
 async function refreshMedia() {
   const meta = await api("GET", "/api/meta");
-  state.media = { icon: meta.has_icon, author: meta.has_author_icon, background: meta.background, frames: meta.frames || 0 };
+  state.media = { icon: meta.has_icon, author: meta.has_author_icon, background: meta.background, frames: meta.frames || 0, images: meta.images || {} };
   renderMedia();
 }
 
@@ -1614,6 +1693,7 @@ async function onPublish() {
     result.log.forEach((line) => log(line));
     $("commitDesc").value = "";
     state.meta.version = result.version;
+    state.dirty.clear();
     state.metaDirty = false;
     renderVersion();
     setStatus("ok", t("pub.done", { v: result.version, n: result.files }));
@@ -1688,10 +1768,10 @@ async function onAuthSubmit(event) {
 }
 
 /* ═══════════════ завантаження даних ═══════════════ */
-async function refreshAll() {
+async function refreshAll(keepDirty = false) {
   const seq = ++state.loadSeq;
   try {
-    await Promise.all([loadMeta(), loadMods(), ...CATEGORIES.map(loadFiles), loadConfigs(), loadServers()]);
+    await Promise.all([loadMeta(keepDirty), loadMods(), ...CATEGORIES.map(loadFiles), loadConfigs(), loadServers()]);
     return seq === state.loadSeq;
   } catch (error) {
     if (seq === state.loadSeq) {
@@ -1707,6 +1787,8 @@ async function syncGit() {
   try {
     const result = await api("POST", "/api/sync");
     log("git pull: " + result.message);
+    if (result.preserved?.length) log(t("sync.preserved", { list: result.preserved.join(", ") }));
+    if (result.files_updated) log(t("sync.files"));
     return { ok: true };
   } catch (error) {
     log("git pull: " + error.message);
@@ -1721,10 +1803,58 @@ async function onSync() {
   setBusy(true);
   const result = await syncGit();
   await loadInfo();
-  const loaded = packReady() ? await refreshAll() : true;
+  // Незбережені правки форми переживають синхронізацію.
+  const loaded = packReady() ? await refreshAll(true) : true;
   if (!result.ok) setStatus("warn", t("status.local", { error: result.message }));
   else if (loaded) setStatus("ok", t("status.synced"));
   setBusy(false);
+}
+
+/* ═══════════════ підключення репозиторію ═══════════════ */
+function openConnect() {
+  const info = state.info || {};
+  $("connText").innerHTML = t("conn.text", { dir: escapeHtml(info.packs_dir || "Documents/Terrapolis Packs") });
+  $("connTokenHint").hidden = !info.has_token;
+  $("connError").textContent = "";
+  $("connRecent").replaceChildren(
+    ...(info.recent?.length ? [h("span", { class: "hint" }, t("conn.recent"))] : []),
+    ...(info.recent || []).map((path) => h("button", { class: "btn btn-sm btn-ghost", type: "button", title: path, onclick: () => ($("connPath").value = path) }, path.split(/[\\/]/).pop()))
+  );
+  $("connectDialog").showModal();
+  $("connRepo").focus();
+}
+async function onConnectSubmit(event) {
+  event.preventDefault();
+  const body = { repo: $("connRepo").value.trim(), token: $("connToken").value.trim(), path: $("connPath").value.trim() };
+  if (!body.repo && !body.path) {
+    $("connError").textContent = t("conn.need");
+    return;
+  }
+  $("connError").textContent = "";
+  setLoading($("connGo"), true);
+  $("connGo").disabled = true;
+  try {
+    const result = await api("POST", "/api/connect", body);
+    $("connectDialog").close();
+    $("connRepo").value = "";
+    $("connPath").value = "";
+    state.dirty.clear();
+    log(t("conn.done", { repo: result.owner + "/" + result.repo }) + " · " + result.root);
+    setBusy(true);
+    loadAuth();
+    const synced = await syncGit();
+    await loadInfo();
+    const loaded = packReady() ? await refreshAll() : true;
+    if (!synced.ok) setStatus("warn", t("status.local", { error: synced.message }));
+    else if (loaded) setStatus("ok", t("conn.done", { repo: result.owner + "/" + result.repo }));
+    setBusy(false);
+  } catch (error) {
+    $("connError").textContent = error.message;
+  } finally {
+    $("connToken").value = "";
+    setLoading($("connGo"), false);
+    $("connGo").disabled = false;
+  }
 }
 
 function rerender() {
@@ -1765,13 +1895,21 @@ function bind() {
   });
   document.querySelectorAll("dialog [data-close]").forEach((button) => button.addEventListener("click", () => button.closest("dialog").close()));
   $("syncBtn").addEventListener("click", onSync);
+  $("repoBadge").addEventListener("click", openConnect);
+  $("blankConnect").addEventListener("click", openConnect);
+  $("connectForm").addEventListener("submit", onConnectSubmit);
   $("authBtn").addEventListener("click", onAuthButton);
   $("authForm").addEventListener("submit", onAuthSubmit);
   $("checkBtn").addEventListener("click", () => runCheck());
   $("checkBtn2").addEventListener("click", () => runCheck());
   $("publishBtn").addEventListener("click", onPublish);
   $("clearLog").addEventListener("click", () => ($("log").textContent = ""));
-  for (const id of [...Object.values(META_FIELDS), "metaJava", "metaRam"]) $(id).addEventListener("input", () => (state.metaDirty = true));
+  for (const id of [...Object.values(META_FIELDS), "metaJava", "metaRam", "metaTags"]) {
+    $(id).addEventListener("input", () => {
+      state.dirty.add(id);
+      state.metaDirty = true;
+    });
+  }
   $("mediaInput").addEventListener("change", onMediaChosen);
   $("fileInput").addEventListener("change", () => uploadFiles(uploadTarget, [...$("fileInput").files]));
   document.querySelectorAll("[data-upload]").forEach(bindDrop);
@@ -1814,10 +1952,12 @@ async function init() {
   setBusy(true);
   const info = await loadInfo();
   if (!info.ok) {
-    setStatus("error", info.error || t("blank.noRepo"));
+    setStatus("warn", t("blank.noRepo"));
     setBusy(false);
     $("instSelect").disabled = true;
     $("syncBtn").disabled = true;
+    loadAuth();
+    openConnect();
     return;
   }
   loadAuth();

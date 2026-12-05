@@ -8132,7 +8132,7 @@ input[type="text"].ac-code.is-masked {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  transition: color var(--fast) var(--ease), background-color var(--fast) var(--ease);
+  transition: background-color var(--fast) var(--ease);
 }
 
 .settings-nav a.sn-main {
@@ -8316,4 +8316,538 @@ input[type="text"].ac-code.is-masked {
 
 .req-actions .btn {
   min-width: 10rem;
+}
+
+/* ═══════════════════════════ ІНСТРУМЕНТИ ВЛАСНИХ ЗБІРОК ═══════════════════════════ */
+
+.tag.bad {
+  color: #ff8f87;
+  background: var(--danger-soft);
+}
+
+.tag.warn {
+  color: var(--warn);
+  background: var(--warn-soft);
+}
+
+.usage .warn b {
+  color: var(--warn);
+}
+
+/* Плитки вибору режиму (створення, імпорт, експорт) */
+.mode-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-top: 0.9rem;
+}
+
+.mode-tiles-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.mode-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.8rem;
+  min-height: 10.5rem;
+  padding: 1.1rem;
+  text-align: left;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--text);
+  transition: transform var(--t-ui) var(--ease), border-color var(--t-ui) var(--ease), background-color var(--t-ui) var(--ease);
+}
+
+.mode-tile:hover {
+  border-color: var(--line-2);
+  background-color: var(--surface-3);
+}
+
+.mode-tile:active {
+  transform: scale(0.98);
+}
+
+.mode-tile.on {
+  border-color: var(--accent-line);
+  background-color: var(--accent-faint);
+}
+
+.mode-ico {
+  display: grid;
+  place-items: center;
+  width: 2.6rem;
+  height: 2.6rem;
+  border-radius: var(--r);
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+}
+
+.mode-ico svg,
+.capsule-ico svg,
+.capsule-check svg,
+.issue-ico svg,
+.ins-clean > svg,
+.mig-row svg {
+  width: 1.15rem;
+  height: 1.15rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.mode-text {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.mode-text b {
+  font-size: 1.02rem;
+}
+
+.mode-text small {
+  font-size: 0.86rem;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.mode-tag {
+  margin-left: 0.3rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 6px;
+  font-style: normal;
+  font-size: 0.7rem;
+  color: var(--accent-ink);
+  background: var(--accent);
+  vertical-align: 0.1em;
+}
+
+/* Конструктор */
+.preset-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 1rem;
+  margin-top: 0.8rem;
+}
+
+.capsules {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.capsule {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  height: 2.35rem;
+  padding: 0 0.85rem;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 0.9rem;
+  transition: transform var(--t-ui) var(--ease), border-color var(--t-ui) var(--ease), background-color var(--t-ui) var(--ease);
+}
+
+.capsule:hover {
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.capsule:active {
+  transform: scale(0.96);
+}
+
+.capsule.on {
+  color: var(--text);
+  border-color: var(--accent-line);
+  background-color: var(--accent-soft);
+}
+
+.capsule-check {
+  display: grid;
+  color: var(--accent);
+  opacity: 0;
+  transform: scale(0.6);
+  transition: transform var(--t-ui) var(--ease), opacity var(--t-ui) var(--ease);
+}
+
+.capsule.on .capsule-check {
+  opacity: 1;
+  transform: none;
+}
+
+.preset-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.9rem;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--line);
+  background: var(--bg);
+  min-height: 0;
+}
+
+.ps-stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+}
+
+.ps-mods {
+  list-style: none;
+  display: grid;
+  gap: 0.3rem;
+  max-height: 13rem;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  font-size: 0.9rem;
+}
+
+.ps-mods li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.ps-dot {
+  flex: none;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.ps-dot[data-m="interface"] { background: #6aa8ff; }
+.ps-dot[data-m="map"] { background: #c08cff; }
+.ps-dot[data-m="friends"] { background: var(--warn); }
+.ps-dot[data-m="shaders"] { background: #ff8fc0; }
+
+/* Перенесення з інших лаунчерів */
+.found-list {
+  display: grid;
+  gap: 0.45rem;
+  max-height: 17rem;
+  margin: 0.8rem 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.found {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: var(--r);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  cursor: pointer;
+  transition: border-color var(--t-ui) var(--ease), background-color var(--t-ui) var(--ease);
+}
+
+.found:hover {
+  border-color: var(--line-2);
+}
+
+.found.on {
+  border-color: var(--accent-line);
+  background-color: var(--accent-faint);
+}
+
+.found.bad {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.found input {
+  accent-color: var(--accent);
+}
+
+.found-info {
+  display: grid;
+  min-width: 0;
+}
+
+.found-info small {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.found-path {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--faint) !important;
+}
+
+.mig-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.7rem;
+}
+
+.exp-extra {
+  margin-top: 0.8rem;
+}
+
+/* Інспектор */
+.issue-list,
+.upd-list {
+  list-style: none;
+  display: grid;
+  gap: 0.45rem;
+  max-height: 20rem;
+  margin: 0.4rem 0 0.7rem;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.issue {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.7rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: var(--r);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+.issue.bad { border-color: var(--danger-line); }
+.issue.bad .issue-ico { color: #ff8f87; }
+.issue.warn .issue-ico { color: var(--warn); }
+
+.issue-ico {
+  display: grid;
+  padding-top: 0.1rem;
+}
+
+.issue-text {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.issue-text small {
+  font-size: 0.82rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.issue-text .mono {
+  color: var(--faint);
+}
+
+.ins-clean {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.9rem;
+  border-radius: var(--r);
+  border: 1px solid var(--accent-line);
+  background: var(--accent-faint);
+  color: var(--accent);
+}
+
+.ins-clean span {
+  display: grid;
+  color: var(--text);
+}
+
+.ins-clean small {
+  color: var(--muted);
+}
+
+.badge-health {
+  cursor: pointer;
+  transition: border-color var(--t-ui) var(--ease), background-color var(--t-ui) var(--ease);
+}
+
+.badge-health i {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.badge-health[data-state="warn"] i { background: var(--warn); }
+.badge-health[data-state="bad"] i { background: var(--danger); }
+.badge-health:hover { border-color: rgba(255, 255, 255, 0.28); }
+
+/* Оновлення модів */
+.upd {
+  border-radius: var(--r);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+.upd-head {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.6rem 0.75rem;
+  cursor: pointer;
+}
+
+.upd-head input {
+  accent-color: var(--accent);
+}
+
+.upd-ico {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  background: var(--surface-3);
+  color: var(--muted);
+}
+
+.upd-ico img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.upd-ico svg {
+  width: 1rem;
+  height: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
+.upd-text {
+  display: grid;
+  min-width: 0;
+}
+
+.upd-text small {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.upd-log {
+  padding: 0 0.75rem 0.6rem 3.9rem;
+  font-size: 0.86rem;
+}
+
+.upd-log summary {
+  width: fit-content;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.upd-log .md {
+  margin-top: 0.4rem;
+  max-height: 12rem;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  color: var(--muted);
+}
+
+/* Гра з другом */
+.coop-how {
+  margin: 0.8rem 0;
+  padding: 0.8rem 1rem;
+  border-radius: var(--r);
+  border: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.coop-steps {
+  display: grid;
+  gap: 0.35rem;
+  padding-left: 1.2rem;
+  font-size: 0.92rem;
+  color: var(--muted);
+}
+
+.coop-steps li::marker {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+[data-kind="coop"] .check + .check {
+  margin-top: 0.5rem;
+}
+
+/* Відомості про ПК */
+.pc-specs dd small {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--faint);
+}
+
+.pc-list {
+  list-style: none;
+  display: grid;
+  gap: 0.3rem;
+}
+
+.pc-list small {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--faint);
+}
+
+.privacy {
+  margin-top: 0.6rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  background: var(--bg);
+}
+
+@media (max-width: 1180px) {
+  .mode-tiles { grid-template-columns: 1fr; }
+  .mode-tile { min-height: 0; flex-direction: row; align-items: center; }
+  .preset-grid { grid-template-columns: 1fr; }
+}
+
+/* ═══════════════════════════ ПОЛІРУВАННЯ (UI/UX) ═══════════════════════════ */
+
+:root {
+  /* Інтерактивні переходи: 140–180 мс, лише transform / opacity / border-color / background-color. */
+  --t-ui: 160ms;
+}
+
+/* Однакова висота кнопок і полів введення. */
+input[type="text"],
+input[type="password"],
+select {
+  height: 2.75rem;
+  transition: border-color var(--t-ui) var(--ease), background-color var(--t-ui) var(--ease);
+}
+
+.btn,
+.icon-btn,
+.seg button,
+.more,
+.check {
+  transition: transform var(--t-ui) var(--ease), opacity var(--t-ui) var(--ease), border-color var(--t-ui) var(--ease), background-color var(--t-ui) var(--ease);
+}
+
+/* Тихий фірмовий градієнт у Hero (під картинкою збірки; без картинки — видно сам). */
+.hero::before {
+  background:
+    radial-gradient(120% 90% at 0% 100%, var(--accent-soft) 0%, transparent 55%),
+    linear-gradient(160deg, #1b1f26 0%, #121519 55%, #0f1114 100%);
+}
+
+/* Смуга прокрутки не зсуває вміст, коли з'являється. */
+.modal-text,
+.settings-main,
+.inst-list,
+.mod-list {
+  scrollbar-gutter: stable;
 }

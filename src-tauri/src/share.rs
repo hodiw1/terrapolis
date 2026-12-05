@@ -329,8 +329,18 @@ pub struct Packed {
     pub skipped: Vec<String>,
 }
 
-/// Пакує власну збірку: маніфест з CDN-посиланнями + overrides/ (до 45 МБ).
-pub async fn pack(state: &AppState, config: &Config, paths: &Paths, id: &str, spec: &CustomSpec) -> Result<Packed> {
+/// Що лежить у збірці: маніфест із CDN-посиланнями, налаштування і файли без CDN.
+struct Planned {
+    manifest: ShareManifest,
+    overrides: Vec<LocalFile>,
+    /// Файли контенту, яких немає на CDN (додані вручну).
+    leftovers: Vec<LocalFile>,
+    /// Усі увімкнені файли контенту (для хешування під час експорту .mrpack).
+    content: Vec<LocalFile>,
+    fingerprint: String,
+}
+
+async fn plan(state: &AppState, config: &Config, paths: &Paths, id: &str, spec: &CustomSpec) -> Result<Planned> {
     let dir = paths.instance_dir(id);
     let (overrides, content) = {
         let dir = dir.clone();
@@ -438,13 +448,21 @@ pub async fn pack(state: &AppState, config: &Config, paths: &Paths, id: &str, sp
         manifest.records_mut(*kind).push(record);
     }
 
+    let all = content.clone();
+    let leftovers = content
+        .into_iter()
+        .filter(|f| !on_cdn.contains(&f.relative.to_ascii_lowercase()))
+        .collect();
+    Ok(Planned { manifest, overrides, leftovers, content: all, fingerprint })
+}
+
+/// Пакує власну збірку: маніфест з CDN-посиланнями + overrides/ (до 45 МБ).
+pub async fn pack(state: &AppState, config: &Config, paths: &Paths, id: &str, spec: &CustomSpec) -> Result<Packed> {
+    let Planned { manifest, overrides, leftovers, fingerprint, .. } = plan(state, config, paths, id, spec).await?;
     // Архів: спершу налаштування (вони маленькі й важливі), потім файли без CDN.
     let mut budget = CONTENT_BUDGET;
     let mut bundle: Vec<LocalFile> = Vec::new();
     let mut skipped: Vec<String> = Vec::new();
-    let leftovers = content
-        .into_iter()
-        .filter(|f| !on_cdn.contains(&f.relative.to_ascii_lowercase()));
     for file in overrides.into_iter().chain(leftovers) {
         if file.size <= budget {
             budget -= file.size;
@@ -462,7 +480,7 @@ pub async fn pack(state: &AppState, config: &Config, paths: &Paths, id: &str, sp
     let text = serde_json::to_vec_pretty(&manifest)?;
     {
         let archive = archive.clone();
-        tokio::task::spawn_blocking(move || write_archive(&archive, &text, &bundle)).await??;
+        tokio::task::spawn_blocking(move || write_archive(&archive, SHARE_MANIFEST, &text, &bundle)).await??;
     }
     let size = tokio::fs::metadata(&archive).await?.len();
     if size > MAX_SHARED_PACK_BYTES {
@@ -487,7 +505,7 @@ pub async fn pack(state: &AppState, config: &Config, paths: &Paths, id: &str, sp
     })
 }
 
-fn write_archive(archive: &Path, manifest: &[u8], files: &[LocalFile]) -> Result<()> {
+fn write_archive(archive: &Path, manifest_name: &str, manifest: &[u8], files: &[LocalFile]) -> Result<()> {
     use zip::write::SimpleFileOptions;
     use zip::CompressionMethod;
     let temp = archive.with_extension("zip.part");
@@ -496,7 +514,7 @@ fn write_archive(archive: &Path, manifest: &[u8], files: &[LocalFile]) -> Result
     let deflate = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
     // .jar/.zip уже стиснуті — повторне стиснення лише витрачає час.
     let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
-    zip.start_file(SHARE_MANIFEST, deflate)?;
+    zip.start_file(manifest_name, deflate)?;
     zip.write_all(manifest)?;
     for file in files {
         let lower = file.relative.to_ascii_lowercase();
@@ -510,6 +528,119 @@ fn write_archive(archive: &Path, manifest: &[u8], files: &[LocalFile]) -> Result
     zip.finish()?;
     std::fs::rename(&temp, archive)?;
     Ok(())
+}
+
+// ───────────────────────────── легкий .mrpack для друга ─────────────────────────────
+
+#[derive(Serialize)]
+pub struct LightExport {
+    pub path: String,
+    pub size_bytes: u64,
+    /// Файлів, які друг завантажить із Modrinth за посиланням.
+    pub linked: usize,
+    /// Файлів, покладених в архів (налаштування, моди без Modrinth).
+    pub bundled: usize,
+}
+
+/// Ключ завантажувача в `dependencies` формату .mrpack.
+fn mrpack_loader_key(loader: &str) -> Option<&'static str> {
+    match loader {
+        "fabric" => Some("fabric-loader"),
+        "quilt" => Some("quilt-loader"),
+        "forge" => Some("forge"),
+        "neoforge" => Some("neoforge"),
+        _ => None,
+    }
+}
+
+/// Рядок `files` для modrinth.index.json — лише для файлу з CDN Modrinth, хеші якого
+/// збігаються з локальною копією (інакше друг отримав би інший файл, ніж у збірці).
+fn mrpack_entry(file: &ShareFile, sha1: &str, sha512: &str, size: u64) -> Option<Value> {
+    let on_modrinth = file.url.starts_with("https://cdn.modrinth.com/");
+    let same = (file.sha1.is_empty() || file.sha1.eq_ignore_ascii_case(sha1))
+        && (file.sha512.is_empty() || file.sha512.eq_ignore_ascii_case(sha512));
+    if !on_modrinth || !same || sha1.len() != 40 || sha512.len() != 128 {
+        return None;
+    }
+    let server = if file.path.starts_with("mods/") { "required" } else { "unsupported" };
+    Some(json!({
+        "path": file.path,
+        "hashes": { "sha1": sha1, "sha512": sha512 },
+        "env": { "client": "required", "server": server },
+        "downloads": [file.url],
+        "fileSize": size,
+    }))
+}
+
+/// Власна збірка → стандартний `.mrpack` (Modrinth App, Prism, Terrapolis): моди з Modrinth —
+/// посиланнями з хешами, налаштування й решта файлів — в `overrides/`.
+/// `extras` — додати ресурс-паки й шейдери.
+pub async fn export_mrpack(
+    state: &AppState,
+    config: &Config,
+    paths: &Paths,
+    id: &str,
+    spec: &CustomSpec,
+    extras: bool,
+    target: &Path,
+) -> Result<LightExport> {
+    let Planned { manifest, overrides, leftovers, content, .. } = plan(state, config, paths, id, spec).await?;
+    let keep = move |path: &str| extras || path.starts_with("mods/");
+    let local: HashMap<String, LocalFile> = content.into_iter().map(|f| (f.relative.to_ascii_lowercase(), f)).collect();
+    let files: Vec<ShareFile> = manifest.files.into_iter().filter(|f| keep(&f.path)).collect();
+    let mut bundle: Vec<LocalFile> = overrides;
+    bundle.extend(leftovers.into_iter().filter(|f| keep(&f.relative)));
+
+    let (entries, fallback) = tokio::task::spawn_blocking(move || {
+        let mut entries = Vec::new();
+        let mut fallback = Vec::new();
+        for file in files {
+            let Some(found) = local.get(&file.path.to_ascii_lowercase()) else {
+                continue;
+            };
+            let sha1 = crate::util::hash_file(&found.absolute, &Checksum::Sha1(String::new())).ok().flatten().unwrap_or_default();
+            let sha512 = crate::util::hash_file(&found.absolute, &Checksum::Sha512(String::new())).ok().flatten().unwrap_or_default();
+            match mrpack_entry(&file, &sha1, &sha512, found.size) {
+                Some(entry) => entries.push(entry),
+                None => fallback.push(found.clone()),
+            }
+        }
+        (entries, fallback)
+    })
+    .await?;
+    bundle.extend(fallback);
+
+    let mut dependencies = serde_json::Map::new();
+    dependencies.insert("minecraft".into(), json!(spec.minecraft_version));
+    if let Some(key) = mrpack_loader_key(&spec.loader) {
+        dependencies.insert(key.into(), json!(spec.loader_version));
+    }
+    let index = json!({
+        "formatVersion": 1,
+        "game": "minecraft",
+        "versionId": "1.0.0",
+        "name": spec.name,
+        "summary": "Exported from Terrapolis",
+        "files": entries,
+        "dependencies": dependencies,
+    });
+    let linked = entries_len(&index);
+    let bundled = bundle.len();
+    let text = serde_json::to_vec_pretty(&index)?;
+    {
+        let target = target.to_path_buf();
+        tokio::task::spawn_blocking(move || write_archive(&target, "modrinth.index.json", &text, &bundle)).await??;
+    }
+    Ok(LightExport {
+        path: target.to_string_lossy().to_string(),
+        size_bytes: tokio::fs::metadata(target).await?.len(),
+        linked,
+        bundled,
+    })
+}
+
+fn entries_len(index: &Value) -> usize {
+    index.get("files").and_then(Value::as_array).map(Vec::len).unwrap_or(0)
 }
 
 // ───────────────────────────── публікація ─────────────────────────────
@@ -820,6 +951,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn mrpack_links_only_matching_modrinth_files() {
+        let sha1 = "a".repeat(40);
+        let sha512 = "b".repeat(128);
+        let file = ShareFile {
+            path: "mods/sodium.jar".into(),
+            url: "https://cdn.modrinth.com/data/AANobbMI/versions/x/sodium.jar".into(),
+            sha1: String::new(),
+            sha512: sha512.clone(),
+            size: 10,
+        };
+        let entry = mrpack_entry(&file, &sha1, &sha512, 10).expect("linked");
+        assert_eq!(entry["hashes"]["sha1"], sha1.as_str());
+        assert_eq!(entry["env"]["server"], "required");
+        // Локальний файл замінено вручну — посилання дало б інший файл.
+        assert!(mrpack_entry(&file, &sha1, &"c".repeat(128), 10).is_none());
+        // CurseForge не входить до дозволених хостів формату .mrpack.
+        let cf = ShareFile { url: "https://edge.forgecdn.net/files/1/2/x.jar".into(), ..file.clone() };
+        assert!(mrpack_entry(&cf, &sha1, &sha512, 10).is_none());
+        assert_eq!(mrpack_loader_key("neoforge"), Some("neoforge"));
+        assert_eq!(mrpack_loader_key("vanilla"), None);
+    }
+
+    #[test]
     fn share_files_require_https_and_hashes() {
         let sha1 = "a".repeat(40);
         assert!(share_file("mods/a.jar", "https://cdn.modrinth.com/a.jar", &Checksum::Sha1(sha1.clone()), 1).is_some());
@@ -867,7 +1021,7 @@ mod tests {
 
         let archive = base.join("out.zip");
         let manifest = serde_json::to_vec(&ShareManifest { format: SHARE_FORMAT, ..ShareManifest::default() }).unwrap();
-        write_archive(&archive, &manifest, &overrides).unwrap();
+        write_archive(&archive, SHARE_MANIFEST, &manifest, &overrides).unwrap();
         let file = std::fs::File::open(&archive).unwrap();
         let zip = zip::ZipArchive::new(file).unwrap();
         let mut names: Vec<String> = zip.file_names().map(str::to_string).collect();

@@ -2,3 +2,4 @@ target/
 src-tauri/gen/
 manifest.json.bak
 .admin-token
+.mb-backup/

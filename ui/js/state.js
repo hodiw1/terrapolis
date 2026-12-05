@@ -9,6 +9,8 @@ export const ENABLE_CURSEFORGE = true;
 /* ═══════════════════════════ СТАН ═══════════════════════════ */
 
 export const S = {
+  /** Підсумок Інспектора для власних збірок: id → { errors, warnings, key }. */
+  health: {},
   tab: "home",
   launcherVersion: "",
   totalRam: 8192,

@@ -11,14 +11,18 @@ mod custom;
 mod danger;
 mod diagnostics;
 mod error;
+mod features;
+mod hardware;
 mod events;
 mod i18n;
 mod import_pack;
+mod inspector;
 mod instance;
 mod java;
 mod launch;
 mod loaders;
 mod manifest;
+mod migrate;
 mod minecraft;
 mod mirrors;
 mod modpack;
@@ -33,6 +37,7 @@ mod share;
 mod social;
 mod state;
 mod sync;
+mod tools;
 mod system;
 mod updater;
 mod util;
@@ -147,7 +152,20 @@ fn main() {
             commands::modpack_versions,
             commands::install_modpack,
             commands::reset_launcher_data,
-            commands::uninstall_launcher
+            commands::uninstall_launcher,
+            tools::get_pc_specs,
+            tools::set_custom_gpu,
+            tools::inspect_custom_instance,
+            tools::autofix_custom_instance,
+            tools::rollback_custom_instance,
+            tools::check_mod_updates,
+            tools::update_mods,
+            tools::install_feature_modules,
+            tools::setup_coop,
+            tools::scan_local_modpacks,
+            tools::pick_modpack_folder,
+            tools::import_local_instance,
+            tools::export_light_pack
         ])
         .build(tauri::generate_context!())
         .expect("помилка запуску лаунчера")

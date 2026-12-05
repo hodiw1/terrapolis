@@ -48,6 +48,8 @@ export function renderHero() {
     el.badgeServer.hidden = true;
     el.ramNote.hidden = true;
     el.modsBtn.hidden = true;
+    el.coopBtn.hidden = true;
+    el.healthBadge.hidden = true;
     el.heroMark.hidden = true;
     paintHeroImage(null);
     renderPlay();
@@ -78,6 +80,17 @@ export function renderHero() {
   el.modsBtn.hidden = !inst.custom;
   el.modsBtn.disabled = false;
   el.modsBtn.title = t("home.modsTitle");
+  // «Гра з другом» і бейдж Інспектора — для власних збірок із модами.
+  const tools = inst.custom && !vanilla;
+  el.coopBtn.hidden = !tools;
+  const health = tools && inst.installed ? S.health[inst.id] : null;
+  el.healthBadge.hidden = !health;
+  if (health) {
+    const state = health.errors ? "bad" : health.warnings ? "warn" : "ok";
+    el.healthBadge.dataset.state = state;
+    el.healthText.textContent =
+      state === "ok" ? t("ins.badgeOk") : plural(health.errors || health.warnings, health.errors ? "plural.problems" : "plural.warnings");
+  }
 
   const meta = [];
   if (inst.custom) {
