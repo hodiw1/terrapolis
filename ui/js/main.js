@@ -18,15 +18,16 @@ import { onLauncherStatus, setProgress, setStep } from "./progress.js";
 import { onChangelogClick, onLeave, onSwitchProject, renderProject, setLoading } from "./project.js";
 import { moveNavIndicator, setLang, switchTab, updateCalm } from "./render.js";
 import { changeDataDir, initSettingsNav, onChangeDir, onDangerReset, onDangerUninstall, onDeleteAll, onThemePick, recommendedRam, renderCurseForge, renderDisk, renderPreset, renderRamHint, saveRam, saveSettingsPatch, setSounds } from "./settings.js";
+import { syncSkinView } from "./skin3d.js";
 import { forgetSkin, renderHeads } from "./skins.js";
 import { cleanQuery, downloadFriendPack, hideFriendSearch, loadSocial, lowercaseInput, onFriendQueryInput, onFriendsClick, pauseSocial, renderFriends, sendFriend, syncFriendTicker } from "./social.js";
-import { S, current, reduceMotion } from "./state.js";
+import { S, current, dormant, reduceMotion } from "./state.js";
 import { applyTheme } from "./theme.js";
 import { toast } from "./toast.js";
 import { hideTip } from "./tooltip.js";
 import { closeModal, confirmDialog, copyText, openModal, setErrorDiagnoser, showError } from "./ui.js";
 import { initTools, onExportChoose, openCoopWizard, openCreateChooser, openGpuDialog, openImportHub, openInspector, openModUpdates } from "./tools.js";
-import { checkUpdate, onSync, onUpdateProgress, startUpdateInstall } from "./updates.js";
+import { checkUpdate, checkWebview, onSync, onUpdateProgress, startUpdateInstall } from "./updates.js";
 import { errText, esc, formatRam } from "./util.js";
 import { openIconDialog, openVisibilityDialog } from "./visibility.js";
 
@@ -91,6 +92,11 @@ function registerListeners() {
     if (S.tab === "settings") renderDisk();
     renderPresenceDot();
     if (S.tab === "profiles") renderAccountCard();
+  });
+  // Режим сну під час гри (Rust згортає вікно й приховує WebView2) і пробудження.
+  subscribe("launcher-sleep", (event) => {
+    S.asleep = Boolean(event.payload);
+    onVisibility();
   });
   // Заміну коду відновлення, яка чекала на мережу, завершено у фоні.
   subscribe("recovery-rotated", (event) => {
@@ -543,21 +549,28 @@ function bindEvents() {
     requestAnimationFrame(() => moveNavIndicator(active, false));
   });
   el.instList.addEventListener("scroll", closeMenu, { passive: true });
-  // Приховане вікно: жодних таймерів і фонових запитів; після повернення — свіжі дані.
-  document.addEventListener("visibilitychange", () => {
-    updateCalm();
-    syncFriendTicker();
-    if (document.hidden) {
-      Dropdown.closeAll();
-      hideTip();
-      stopServerPing();
-      pauseSocial();
-      return;
-    }
-    if (el.app.hidden) return;
-    if (S.tab === "home") scheduleServerPing(true);
-    loadSocial({ quiet: true });
-  });
+  document.addEventListener("visibilitychange", onVisibility);
+}
+/** Приховане вікно або режим сну: жодних таймерів, анімацій, WebGL і фонових запитів;
+ *  після повернення — усе відновлюється одразу, зі свіжими даними. */
+let wasDormant = false;
+function onVisibility() {
+  const asleep = dormant();
+  updateCalm();
+  syncFriendTicker();
+  syncSkinView();
+  if (asleep === wasDormant) return;
+  wasDormant = asleep;
+  if (asleep) {
+    Dropdown.closeAll();
+    hideTip();
+    stopServerPing();
+    pauseSocial();
+    return;
+  }
+  if (el.app.hidden) return;
+  if (S.tab === "home") scheduleServerPing(true);
+  loadSocial({ quiet: true });
 }
 async function init() {
   bindEvents();
@@ -604,6 +617,7 @@ async function init() {
   // Далі — фон: нічого з цього інтерфейс не чекає.
   refreshNet(false);
   checkUpdate();
+  checkWebview();
   // Звук — у вільну хвилинку. WebGL-персонажа тут не «прогріваємо»: створення контексту —
   // одна неподільна задача, яка заморозила б уже відкритий інтерфейс; він з'являється лише
   // коли гравець відкриє «Акаунт».

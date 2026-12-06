@@ -64,9 +64,26 @@ fn main() {
             network::start(app.handle().clone());
             Ok(())
         })
+        // Згорнуте вікно — режим сну WebView2 і звільнення пам'яті; розгорнуте — пробудження.
+        .on_window_event(|window, event| {
+            let Some(webview) = window.app_handle().get_webview_window(window.label()) else {
+                return;
+            };
+            // Втрата фокусу (Focused(false)) нічого не будить: вона приходить і посеред згортання.
+            let minimized = || webview.is_minimized().unwrap_or(false);
+            match event {
+                tauri::WindowEvent::Resized(_) if minimized() => system::on_minimized(&webview),
+                tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Focused(true) if !minimized() => {
+                    system::on_restored(&webview)
+                }
+                _ => {}
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             commands::get_init_info,
             commands::open_sponsor,
+            commands::check_webview,
+            commands::open_webview_download,
             social::account_info,
             social::account_recovery_code,
             social::regenerate_recovery_code,

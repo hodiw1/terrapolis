@@ -407,6 +407,8 @@ pub fn spawn(
         },
     );
     status(app, tr("Гра запущена", "Game is running"));
+    // Режим сну: WebView прихований, вікно згорнуте, пам'ять інтерфейсу віддана грі.
+    crate::system::sleep_launcher(app);
     // Rich Presence: друзі одразу бачать збірку й живий таймер (heartbeat — позачергово).
     if let Some(session) = request.presence.clone() {
         social::game_started(app, session);
@@ -469,6 +471,8 @@ pub fn spawn(
         }
         // Гру закрито: статус друзям — знову «В мережі».
         social::game_finished(&handle);
+        // Лаунчер прокидається й повертається на екран (зокрема — щоб показати діагноз вильоту).
+        crate::system::wake_launcher(&handle);
         let _ = handle.emit(
             "game-state",
             GameState {

@@ -1,5 +1,8 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
 use crate::error::{fail, Context, Result};
 use crate::i18n::tr;
@@ -399,5 +402,351 @@ pub fn total_ram_mb() -> u64 {
         8192
     } else {
         total
+    }
+}
+
+// ───────────────────────────── WebView2 Runtime ─────────────────────────────
+
+/// Офіційний Evergreen Bootstrapper Microsoft Edge WebView2 Runtime.
+pub const WEBVIEW2_DOWNLOAD_URL: &str = "https://go.microsoft.com/fwlink/p/?LinkId=2124703";
+/// Нижня межа без мережі (та сама, що `TP_WV2_MIN` у `installer-hooks.nsh`).
+const WEBVIEW2_BASELINE: &str = "140.0.0.0";
+/// Публічний список релізів Microsoft Edge: версії WebView2 Evergreen ідуть за стабільною гілкою Edge.
+const EDGE_RELEASES_URL: &str = "https://edgeupdates.microsoft.com/api/products?view=enterprise";
+/// Скільки мажорних версій можна відставати від стабільного Edge: новий реліз доходить
+/// до WebView2 з затримкою, тож одну версію позаду не вважаємо застарілою.
+const WEBVIEW2_MAJOR_LAG: u32 = 1;
+
+#[derive(serde::Serialize, Clone, Debug, Default)]
+pub struct WebviewStatus {
+    /// Версія Runtime, з яким зараз працює лаунчер (`None` — визначити не вдалося).
+    pub installed: Option<String>,
+    /// Актуальна стабільна версія (з мережі; `None` — офлайн або сервер недоступний).
+    pub latest: Option<String>,
+    pub outdated: bool,
+}
+
+/// `"131.0.2903.112"` → `[131, 0, 2903, 112]`; сміття — `None`.
+fn parse_version(text: &str) -> Option<Vec<u32>> {
+    let parts: Option<Vec<u32>> = text.trim().split('.').map(|p| p.parse().ok()).collect();
+    parts.filter(|parts| !parts.is_empty() && parts[0] > 0)
+}
+
+/// Застарілий: нижчий за базову межу або відстає від стабільної гілки більш ніж на `WEBVIEW2_MAJOR_LAG`.
+fn is_outdated(installed: &str, latest: Option<&str>) -> bool {
+    let Some(have) = parse_version(installed) else {
+        return false;
+    };
+    let baseline = parse_version(WEBVIEW2_BASELINE).unwrap_or_default();
+    if have < baseline {
+        return true;
+    }
+    match latest.and_then(parse_version) {
+        Some(stable) => have[0] + WEBVIEW2_MAJOR_LAG < stable[0],
+        None => false,
+    }
+}
+
+/// Найновіша стабільна версія Edge для Windows зі списку релізів Microsoft.
+fn latest_stable(products: &serde_json::Value) -> Option<String> {
+    products
+        .as_array()?
+        .iter()
+        .filter(|product| product["Product"].as_str() == Some("Stable"))
+        .flat_map(|product| product["Releases"].as_array().into_iter().flatten())
+        .filter(|release| release["Platform"].as_str() == Some("Windows"))
+        .filter_map(|release| release["ProductVersion"].as_str())
+        .filter_map(|version| parse_version(version).map(|parsed| (parsed, version)))
+        .max_by(|a, b| a.0.cmp(&b.0))
+        .map(|(_, version)| version.to_string())
+}
+
+/// Перевірка WebView2 при старті: локальна версія + (якщо є мережа) актуальна стабільна гілка.
+/// Без інтернету лишається лише базова межа — запуск нічим не блокується.
+pub async fn webview_status(client: &reqwest::Client) -> WebviewStatus {
+    let installed = tauri::webview_version().ok();
+    let latest = async {
+        let response = client
+            .get(EDGE_RELEASES_URL)
+            .timeout(std::time::Duration::from_secs(8))
+            .send()
+            .await
+            .ok()?
+            .error_for_status()
+            .ok()?;
+        latest_stable(&response.json::<serde_json::Value>().await.ok()?)
+    }
+    .await;
+    let outdated = installed
+        .as_deref()
+        .is_some_and(|installed| is_outdated(installed, latest.as_deref()));
+    WebviewStatus {
+        installed,
+        latest,
+        outdated,
+    }
+}
+
+// ───────────────────────── режим сну та пам'ять ─────────────────────────
+
+/// WebView2 приховано (`IsVisible = false`), фронтенд отримав `launcher-sleep: true`.
+static ASLEEP: AtomicBool = AtomicBool::new(false);
+/// Під час гри лаунчер схований у трей, а WebView2 призупинено (`TrySuspend`).
+static IN_TRAY: AtomicBool = AtomicBool::new(false);
+/// Іконка в треї існує лише поки лаунчер схований на час гри.
+const TRAY_ID: &str = "terrapolis-game";
+
+/// `IsVisible` контролера WebView2: прихований WebView Chromium вважає фоновою вкладкою
+/// (`document.hidden`), зупиняє рендер і звільняє частину пам'яті рендерера та GPU.
+fn set_webview_visible(window: &WebviewWindow, visible: bool) {
+    #[cfg(windows)]
+    {
+        let _ = window.with_webview(move |webview| unsafe {
+            let _ = webview.controller().SetIsVisible(visible);
+        });
+    }
+    #[cfg(not(windows))]
+    let _ = (window, visible);
+}
+
+/// `ICoreWebView2_3::TrySuspend`: рендерер заморожується (таймери й скрипти стоять), а WebView2
+/// скидає кеші й частину пам'яті. Працює лише для невидимого WebView, тому викликається після
+/// `SetIsVisible(false)`. Старий Runtime без `ICoreWebView2_3` — просто без призупинення.
+fn suspend_webview(window: &WebviewWindow) {
+    #[cfg(windows)]
+    {
+        let _ = window.with_webview(|webview| unsafe {
+            use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_3;
+            use windows::core::Interface;
+            let Ok(core) = webview.controller().CoreWebView2() else {
+                return;
+            };
+            let Ok(core) = core.cast::<ICoreWebView2_3>() else {
+                return;
+            };
+            let handler = webview2_com::TrySuspendCompletedHandler::create(Box::new(|_, _| Ok(())));
+            let _ = core.TrySuspend(&handler);
+        });
+    }
+    #[cfg(not(windows))]
+    let _ = window;
+}
+
+/// `ICoreWebView2_3::Resume`: розморожує рендерер до того, як WebView знову стане видимим.
+fn resume_webview(window: &WebviewWindow) {
+    #[cfg(windows)]
+    {
+        let _ = window.with_webview(|webview| unsafe {
+            use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_3;
+            use windows::core::Interface;
+            if let Ok(core) = webview.controller().CoreWebView2().and_then(|core| core.cast::<ICoreWebView2_3>()) {
+                let _ = core.Resume();
+            }
+        });
+    }
+    #[cfg(not(windows))]
+    let _ = window;
+}
+
+/// WebView — у сон, фронтенд — подія (пауза таймерів, звільнення WebGL і кадрів).
+/// `false` — сон уже був увімкнений.
+fn enter_sleep(window: &WebviewWindow) -> bool {
+    if ASLEEP.swap(true, Ordering::SeqCst) {
+        return false;
+    }
+    let _ = window.emit("launcher-sleep", true);
+    set_webview_visible(window, false);
+    true
+}
+
+fn leave_sleep(window: &WebviewWindow) {
+    if !ASLEEP.swap(false, Ordering::SeqCst) {
+        return;
+    }
+    set_webview_visible(window, true);
+    let _ = window.emit("launcher-sleep", false);
+}
+
+/// Вікно згорнули: WebView — у сон, пам'ять — у файл підкачки.
+pub fn on_minimized(window: &WebviewWindow) {
+    if enter_sleep(window) {
+        // Пауза, щоб Chromium встиг обробити приховування і звільнити кадри / WebGL.
+        trim_memory_later(std::time::Duration::from_secs(3));
+    }
+}
+
+/// Вікно знову на екрані: WebView прокидається, фронтенд відновлює таймери.
+/// Поки лаунчер у треї, його будить лише `wake_launcher` (клік по іконці або вихід із гри).
+pub fn on_restored(window: &WebviewWindow) {
+    if !IN_TRAY.load(Ordering::SeqCst) {
+        leave_sleep(window);
+    }
+}
+
+/// Іконка в треї на час гри: клік лівою кнопкою повертає лаунчер.
+fn show_tray(app: &AppHandle) -> bool {
+    use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+    let Some(icon) = app.default_window_icon().cloned() else {
+        return false;
+    };
+    TrayIconBuilder::with_id(TRAY_ID)
+        .icon(icon)
+        .tooltip(tr(
+            "Terrapolis — гра запущена. Клацни, щоб відкрити лаунчер",
+            "Terrapolis — the game is running. Click to open the launcher",
+        ))
+        .show_menu_on_left_click(false)
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                wake_launcher(tray.app_handle());
+            }
+        })
+        .build(app)
+        .is_ok()
+}
+
+/// Гра стартувала: вікно ховається в трей, WebView2 — у сон, а за мить — `TrySuspend`.
+/// Якщо іконку в треї створити не вдалося, вікно лише згортається (щоб його було як повернути).
+pub fn sleep_launcher(app: &AppHandle) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    if IN_TRAY.load(Ordering::SeqCst) {
+        return;
+    }
+    enter_sleep(&window);
+    if !show_tray(app) {
+        let _ = window.minimize();
+        trim_memory_later(std::time::Duration::from_secs(3));
+        return;
+    }
+    IN_TRAY.store(true, Ordering::SeqCst);
+    let _ = window.hide();
+    tauri::async_runtime::spawn(async move {
+        // Фронтенд встигає обробити `launcher-sleep` (звільнити WebGL, кадри, таймери) до заморозки.
+        tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+        if IN_TRAY.load(Ordering::SeqCst) {
+            suspend_webview(&window);
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+        if IN_TRAY.load(Ordering::SeqCst) {
+            let _ = tokio::task::spawn_blocking(trim_memory).await;
+        }
+    });
+}
+
+/// Гру закрито або клік по іконці в треї: `Resume`, WebView видимий, вікно — на екрані.
+pub fn wake_launcher(app: &AppHandle) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    if IN_TRAY.swap(false, Ordering::SeqCst) {
+        let _ = app.remove_tray_by_id(TRAY_ID);
+        resume_webview(&window);
+    }
+    leave_sleep(&window);
+    let _ = window.unminimize();
+    let _ = window.show();
+    let _ = window.set_focus();
+}
+
+/// Обрізає Working Set лаунчера та його процесів `msedgewebview2.exe` (сторінки йдуть
+/// у список очікування / файл підкачки й повертаються лише ті, що справді знадобляться).
+/// Процеси гри (Java) не чіпаємо.
+pub fn trim_memory() {
+    #[cfg(windows)]
+    {
+        use windows::Win32::Foundation::CloseHandle;
+        use windows::Win32::System::Threading::{
+            GetCurrentProcess, OpenProcess, SetProcessWorkingSetSize, PROCESS_QUERY_LIMITED_INFORMATION,
+            PROCESS_SET_QUOTA,
+        };
+        unsafe {
+            let _ = SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX);
+            for pid in webview_processes() {
+                if let Ok(handle) = OpenProcess(PROCESS_SET_QUOTA | PROCESS_QUERY_LIMITED_INFORMATION, false, pid) {
+                    let _ = SetProcessWorkingSetSize(handle, usize::MAX, usize::MAX);
+                    let _ = CloseHandle(handle);
+                }
+            }
+        }
+    }
+}
+
+/// PID усіх `msedgewebview2.exe`, що належать саме цьому лаунчеру (нащадки його процесу).
+#[cfg(windows)]
+fn webview_processes() -> Vec<u32> {
+    use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
+    let mut system = System::new();
+    system.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
+    let processes = system.processes();
+    let mut family = vec![Pid::from_u32(std::process::id())];
+    let mut found = Vec::new();
+    // Дерево неглибоке (лаунчер → браузерний процес → рендерер/GPU/утиліти), тож кілька проходів.
+    loop {
+        let before = family.len();
+        for (pid, process) in processes {
+            if family.contains(pid) || !process.parent().is_some_and(|parent| family.contains(&parent)) {
+                continue;
+            }
+            if !process.name().eq_ignore_ascii_case("msedgewebview2.exe") {
+                continue;
+            }
+            family.push(*pid);
+            found.push(pid.as_u32());
+        }
+        if family.len() == before {
+            return found;
+        }
+    }
+}
+
+/// `trim_memory` у фоні після паузи (не блокує ні головний потік, ні async-рантайм).
+pub fn trim_memory_later(delay: std::time::Duration) {
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(delay).await;
+        let _ = tokio::task::spawn_blocking(trim_memory).await;
+    });
+}
+
+#[cfg(test)]
+mod webview_tests {
+    use super::*;
+
+    #[test]
+    fn versions_parse() {
+        assert_eq!(parse_version("131.0.2903.112"), Some(vec![131, 0, 2903, 112]));
+        assert_eq!(parse_version("0.0.0.0"), None);
+        assert_eq!(parse_version("abc"), None);
+    }
+
+    #[test]
+    fn outdated_rules() {
+        // Нижче за базову межу — застарілий навіть офлайн.
+        assert!(is_outdated("109.0.1518.140", None));
+        assert!(!is_outdated("143.0.3650.80", None));
+        // Одна мажорна версія позаду — нормальна затримка оновлення, дві — вже застарілий.
+        assert!(!is_outdated("143.0.3650.80", Some("144.0.3719.82")));
+        assert!(is_outdated("142.0.3595.94", Some("144.0.3719.82")));
+        assert!(!is_outdated("garbage", Some("144.0.3719.82")));
+    }
+
+    #[test]
+    fn picks_latest_stable_windows() {
+        let json = serde_json::json!([
+            { "Product": "Beta", "Releases": [{ "Platform": "Windows", "ProductVersion": "150.0.1.1" }] },
+            { "Product": "Stable", "Releases": [
+                { "Platform": "Windows", "ProductVersion": "144.0.3719.82" },
+                { "Platform": "MacOS", "ProductVersion": "145.0.1.1" },
+                { "Platform": "Windows", "ProductVersion": "144.0.3719.104" },
+                { "Platform": "Windows", "ProductVersion": "143.0.3650.139" }
+            ] }
+        ]);
+        assert_eq!(latest_stable(&json).as_deref(), Some("144.0.3719.104"));
     }
 }

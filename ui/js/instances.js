@@ -8,7 +8,7 @@ import { idleIsland, setIsland } from "./island.js";
 import { settled, whenIdle } from "./motion.js";
 import { hideProgress } from "./progress.js";
 import { renderRamHint } from "./settings.js";
-import { ENABLE_CURSEFORGE, S, current } from "./state.js";
+import { ENABLE_CURSEFORGE, S, current, dormant } from "./state.js";
 import { hideTip } from "./tooltip.js";
 import { errHuman, leave } from "./ui.js";
 import { errText, esc, formatSize, loaderIcon } from "./util.js";
@@ -207,7 +207,7 @@ let serverTimer = 0;
 async function pingServer() {
   await settled();
   const inst = current();
-  if (!inst?.server || document.hidden) return;
+  if (!inst?.server || dormant()) return;
   const address = inst.server;
   try {
     const info = await invoke("server_status", { address });

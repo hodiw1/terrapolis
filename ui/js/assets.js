@@ -1,16 +1,17 @@
 import { el } from "./dom.js";
 import { settled } from "./motion.js";
-import { S, reduceMotion } from "./state.js";
+import { S, dormant, reduceMotion } from "./state.js";
 
 /* ═══════════════════════════ КАРТИНКИ З РЕПОЗИТОРІЮ ═══════════════════════════ */
 
-// Знайдену адресу пам'ятаємо між запусками (localStorage), а декодовані картинки —
-// у пам'яті, тож перемикання збірок відбувається миттєво й без мерехтіння.
+// Знайдену адресу пам'ятаємо між запусками (localStorage), а самі файли лежать у HTTP-кеші
+// WebView. Декодовані бітмапи НЕ тримаємо: assetReady — лише перелік уже перевірених адрес,
+// тож Chromium може вивантажити з ОЗП усе, чого зараз немає на екрані.
 const ASSET_TTL = 6 * 60 * 60 * 1000;
 const ASSET_MISS_TTL = 30 * 60 * 1000;
 const assetJobs = new Map();
 const assetResolved = new Map();
-const assetReady = new Map();
+const assetReady = new Set();
 export function storageGet(key) {
   try {
     return JSON.parse(localStorage.getItem(key) || "null");
@@ -32,7 +33,10 @@ function loadImage(url) {
     image.decoding = "async";
     image.onload = () => {
       const done = () => {
-        assetReady.set(url, image);
+        assetReady.add(url);
+        // Посилання на Image не зберігаємо — декодований кадр звільниться разом із ним.
+        image.onload = image.onerror = null;
+        image.src = "";
         resolve(true);
       };
       image.decode().then(done, done);
@@ -275,6 +279,11 @@ function showHeroImage(url) {
     el.hero.classList.remove("has-image");
     return;
   }
+  // Вікно приховане: кадр запам'ятовуємо, а малюємо вже після повернення (setHeroDormant).
+  if (heroDormant) {
+    el.hero.classList.add("has-image");
+    return;
+  }
   heroLayer ^= 1;
   const next = layers[heroLayer];
   // Шар, що повертається з-під низу, миттєво скидаємо в opacity: 0 — без зворотного переходу.
@@ -289,7 +298,10 @@ function showHeroImage(url) {
       next.classList.add("front", "ready");
       previous.classList.remove("front");
       heroHideTimer = setTimeout(() => {
-        if (layers[heroLayer] === next) previous.classList.remove("ready");
+        if (layers[heroLayer] !== next) return;
+        previous.classList.remove("ready");
+        // Прихований шар не тримає картинку: у DOM лишаються лише поточний кадр і наступний.
+        previous.style.backgroundImage = "";
       }, HERO_FADE_MS);
     })
   );
@@ -299,10 +311,44 @@ function showHeroImage(url) {
 
 const SLIDE_MS = 7000;
 const SLIDE_RETRY_MS = 2500;
-const slide = { series: null, index: 0, timer: 0, token: 0, busy: false };
+const slide = { series: null, index: 0, timer: 0, token: 0, busy: false, ahead: null };
 /** Таймер працює лише у видимому вікні, без запущеної гри і без prefers-reduced-motion. */
 function slideshowAllowed() {
-  return !document.hidden && !S.running && !reduceMotion.matches;
+  return !dormant() && !S.running && !reduceMotion.matches;
+}
+/** Наступний кадр, заздалегідь декодований (єдиний, крім поточного на екрані). */
+function holdAhead(url) {
+  if (slide.ahead?.dataset.url === url) return;
+  if (slide.ahead) slide.ahead.src = "";
+  slide.ahead = null;
+  if (!url) return;
+  const image = new Image();
+  image.decoding = "async";
+  image.dataset.url = url;
+  image.src = url;
+  image.decode().catch(() => {});
+  slide.ahead = image;
+}
+/** Вікно приховане / сон: шари Hero віддають картинки, після повернення поточний кадр — назад. */
+let heroDormant = false;
+function setHeroDormant(on) {
+  if (on === heroDormant) return;
+  heroDormant = on;
+  const layers = el.heroMedia.children;
+  if (on) {
+    clearTimeout(heroHideTimer);
+    holdAhead(null);
+    for (const layer of layers) layer.style.backgroundImage = "";
+    return;
+  }
+  const front = layers[heroLayer];
+  if (heroUrl && front) {
+    front.style.backgroundImage = 'url("' + heroUrl.replace(/["\\\n]/g, "") + '")';
+    front.classList.remove("instant");
+    front.classList.add("front", "ready");
+  }
+  // Другий шар міг лишитися «ready» посеред кросфейду — без картинки він має бути прихованим.
+  layers[heroLayer ^ 1]?.classList.remove("ready", "front");
 }
 function stopSlideshow() {
   clearTimeout(slide.timer);
@@ -316,6 +362,7 @@ function scheduleSlide(delay = SLIDE_MS) {
 }
 /** Пауза/відновлення: виклик із updateCalm (згортання вікна, гра) і зміни prefers-reduced-motion. */
 export function syncSlideshow() {
+  setHeroDormant(dormant());
   el.heroMedia.classList.toggle("is-slideshow", (slide.series?.frames.length || 0) >= 2);
   if (!slideshowAllowed()) stopSlideshow();
   else if (!slide.timer && !slide.busy) scheduleSlide();
@@ -329,7 +376,10 @@ async function nextIndex(series, from) {
 /** Попереднє завантаження наступного кадру у фоні, поки показується поточний. */
 async function preloadAhead(series, token) {
   const next = await nextIndex(series, slide.index);
-  if (slide.token === token && series.frames[next]) resolveAsset([series.frames[next]]);
+  if (slide.token === token && series.frames[next] && series.frames.length >= 2) {
+    const url = await resolveAsset([series.frames[next]]);
+    if (slide.token === token && !dormant()) holdAhead(url);
+  }
   if (slide.token === token) syncSlideshow();
 }
 async function nextSlide() {
@@ -358,6 +408,7 @@ async function nextSlide() {
 }
 export function paintHeroImage(inst) {
   if (!inst) {
+    holdAhead(null);
     stopSlideshow();
     slide.series = null;
     slide.token++;
@@ -369,6 +420,7 @@ export function paintHeroImage(inst) {
   // Та сама збірка (перемальовування картки, оновлення стану) — слайд-шоу не перезапускаємо.
   if (slide.series === series) return syncSlideshow();
   stopSlideshow();
+  holdAhead(null);
   slide.series = series;
   slide.index = 0;
   slide.busy = false;

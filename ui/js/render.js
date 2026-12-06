@@ -17,14 +17,14 @@ import { refreshSettings } from "./settings.js";
 import { setSkinViewActive } from "./skin3d.js";
 import { renderHeads } from "./skins.js";
 import { loadSocial, markRequestsSeen, renderFriends, resetFriendsSig, syncFriendTicker } from "./social.js";
-import { S, reduceMotion } from "./state.js";
+import { S, dormant, reduceMotion } from "./state.js";
 import { renderThemeGrid } from "./theme.js";
 import { dismissToast } from "./toast.js";
 import { hideTip } from "./tooltip.js";
 import { showUpdateToast } from "./updates.js";
 
 export function updateCalm() {
-  document.body.classList.toggle("calm", Boolean(S.running) || document.hidden);
+  document.body.classList.toggle("calm", Boolean(S.running) || dormant());
   // Слайд-шоу фону: пауза у згорнутому вікні та під час гри, відновлення після повернення.
   syncSlideshow();
 }

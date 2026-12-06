@@ -1011,7 +1011,21 @@ pub async fn sync_all(app: AppHandle, state: State<'_, AppState>) -> Result<Sync
         Some(Err(error)) => out.project_error = Some(error.0),
         None => {}
     }
+    // Синхронізація розгорнула багато тимчасових буферів (JSON, мережа) — повертаємо пам'ять системі.
+    system::trim_memory_later(std::time::Duration::from_secs(2));
     Ok(out)
+}
+
+/// Версія Microsoft Edge WebView2 Runtime: чи не застаріла вона (перевірка при старті, без блокування офлайн).
+#[tauri::command]
+pub async fn check_webview(state: State<'_, AppState>) -> Result<system::WebviewStatus> {
+    Ok(system::webview_status(&state.client).await)
+}
+
+/// «Оновити WebView2»: офіційний Evergreen Bootstrapper Microsoft (адреса зашита в бекенді).
+#[tauri::command]
+pub async fn open_webview_download() -> Result<()> {
+    system::open_url(system::WEBVIEW2_DOWNLOAD_URL)
 }
 
 /// Підтягує manifest.json збірки, щоб показати точний розмір і чи є оновлення.

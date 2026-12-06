@@ -134,6 +134,8 @@ pub struct RegistryEntry {
     pub minecraft_version: String,
     /// `"Forge 47.4.28"`, `"Fabric 0.16.5"`, `"Vanilla"`.
     pub loader: String,
+    /// Потрібна версія Java (`8`, `17`, `21`).
+    pub java: Option<u32>,
     pub size_mb: u64,
     pub ram_mb: Option<u32>,
     pub manifest_url: String,
@@ -176,6 +178,9 @@ fn fill_entry(item: &mut Map<String, Value>, entry: &RegistryEntry) {
     set_aliased(item, &["version"], json!(entry.version));
     set_aliased(item, &["mc", "minecraft_version", "minecraft"], json!(entry.minecraft_version));
     set_aliased(item, &["loader"], json!(entry.loader));
+    if let Some(java) = entry.java {
+        set_aliased(item, &["java", "java_major", "javaMajor"], json!(java));
+    }
     if entry.size_mb > 0 {
         set_aliased(item, &["sizeMb", "size_mb"], json!(entry.size_mb));
     }
@@ -317,6 +322,7 @@ mod tests {
             version: "1.0.3".into(),
             minecraft_version: "1.20.1".into(),
             loader: "Forge 47.4.28".into(),
+            java: Some(17),
             size_mb: 436,
             ram_mb: Some(6144),
             manifest_url: "https://raw.githubusercontent.com/o/terrapolis-hdteam/main/instances/fazcraft/manifest.json".into(),
@@ -352,6 +358,7 @@ mod tests {
         assert_eq!(out["instances"][0]["id"], "fazcraft");
         assert_eq!(out["instances"][0]["mc"], "1.20.1");
         assert_eq!(out["instances"][0]["ramMb"], 6144);
+        assert_eq!(out["instances"][0]["java"], 17);
         // Ще одна збірка — додається, перша не змінюється.
         let mut second = entry();
         second.id = "other".into();

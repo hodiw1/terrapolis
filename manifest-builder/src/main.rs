@@ -1,4 +1,3 @@
-mod debugger;
 mod merge;
 mod settings;
 
@@ -227,9 +226,6 @@ struct PublishBody {
     /// Опис змін для коміту (другий `-m`); окремо від `meta.description` — опису самої збірки.
     #[serde(default)]
     commit_message: String,
-    /// Гравець підтвердив публікацію попри попередження дебагера.
-    #[serde(default)]
-    force: bool,
 }
 
 const COMMIT_TEXT_LIMIT: usize = 300;
@@ -930,36 +926,29 @@ fn image_url(images: &serde_json::Map<String, Value>, key: &str) -> String {
     images.get(key).and_then(Value::as_str).unwrap_or("").to_string()
 }
 
-/// Підтягує актуальний projects.json з GitHub (`git fetch` + `FETCH_HEAD`), оновлює чи додає
-/// запис збірки й записує файл у корінь репозиторію (він потрапляє в коміт разом із маніфестом).
-async fn update_registry(t: &Target, entry: &merge::RegistryEntry) -> Result<String, String> {
+/// Розбирає projects.json; BOM (його лишають PowerShell і Блокнот) пропускається.
+fn parse_registry(text: &str) -> Result<Value, String> {
+    let text = text.trim_start_matches('\u{feff}');
+    if text.trim().is_empty() {
+        return Ok(json!({}));
+    }
+    serde_json::from_str::<Value>(text).map_err(|e| format!("projects.json пошкоджений, виправ його: {e}"))
+}
+
+/// Новий вміст кореневого projects.json: запис збірки оновлено або додано (upsert за `id`).
+/// Читає лише локальний файл — після синхронізації він збігається з GitHub, а інакше
+/// `git push` однаково відмовить. Помилка зупиняє публікацію: реєстр не має відставати від маніфесту.
+async fn build_registry(t: &Target, entry: &merge::RegistryEntry) -> Result<(String, &'static str), String> {
     let path = t.root.join("projects.json");
-    let local = match tokio::fs::read_to_string(&path).await {
-        Ok(text) => Some(
-            serde_json::from_str::<Value>(&text)
-                .map_err(|e| format!("локальний projects.json пошкоджений, виправ його: {e}"))?,
-        ),
-        Err(_) => None,
-    };
-    let (current, source) = match remote_op(&t.root, &t.remote, "fetch").await {
-        Ok(_) => match git_stdout(&t.root, &["show", "FETCH_HEAD:projects.json"]).await {
-            Ok(text) => (
-                Some(
-                    serde_json::from_str::<Value>(&text)
-                        .map_err(|e| format!("projects.json на GitHub пошкоджений, виправ його: {e}"))?,
-                ),
-                "з GitHub",
-            ),
-            // На GitHub файлу ще немає.
-            Err(_) => (local, if path.is_file() { "локальний" } else { "новий" }),
-        },
-        Err(_) => (local, "локальний (GitHub недоступний)"),
+    let (current, source) = match tokio::fs::read_to_string(&path).await {
+        Ok(text) => (Some(parse_registry(&text)?), "оновлено"),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => (None, "створено"),
+        Err(error) => return Err(format!("не вдалося прочитати projects.json: {error}")),
     };
     let next = merge::upsert_project(current.as_ref(), &t.remote.repo, entry);
     let mut text = serde_json::to_string_pretty(&next).map_err(|e| e.to_string())?;
-    text.push_str("\n");
-    tokio::fs::write(&path, text).await.map_err(|e| e.to_string())?;
-    Ok(format!("projects.json оновлено ({source}): запис «{}»", entry.id))
+    text.push('\n');
+    Ok((text, source))
 }
 
 /// Записи поточного manifest.json на файли з GitHub Releases, яких немає в pack/.
@@ -1774,12 +1763,6 @@ async fn delete_media(State(state): State<Shared>, Path(kind): Path<String>) -> 
 
 /* ═══════════════ менеджер модів ═══════════════ */
 
-/// Збірка до 1.13: Forge там читає mcmod.info.
-fn is_legacy(meta: &Meta) -> bool {
-    meta.loader_type == "forge"
-        && debugger::version_core(&meta.minecraft_version).is_some_and(|core| core.len() >= 2 && core[0] == 1 && core[1] < 13)
-}
-
 /// Записи manifest.json на GitHub Releases: шлях → (url, розмір).
 fn release_map(base: &FsPath) -> HashMap<String, (String, u64)> {
     let Ok(text) = std::fs::read_to_string(base.join("manifest.json")) else {
@@ -1796,9 +1779,9 @@ fn release_map(base: &FsPath) -> HashMap<String, (String, u64)> {
         .collect()
 }
 
-fn list_mods_blocking(base: &FsPath, meta: &Meta) -> Result<Vec<Value>, String> {
+/// Лише ім'я, розмір і стан файлу: jar-архіви не відкриваються, тож список миттєвий.
+fn list_mods_blocking(base: &FsPath) -> Result<Vec<Value>, String> {
     let dir = base.join("pack").join("mods");
-    let legacy = is_legacy(meta);
     let releases = release_map(base);
     let mut out = Vec::new();
     let mut seen = std::collections::HashSet::new();
@@ -1812,31 +1795,13 @@ fn list_mods_blocking(base: &FsPath, meta: &Meta) -> Result<Vec<Value>, String> 
                 continue;
             }
             let size = entry.metadata().map_err(|e| e.to_string())?.len();
-            let info = debugger::read_jar(&entry.path(), &name);
-            let (mod_id, mod_name, version, loaders, broken) = match &info {
-                Ok(jar) => {
-                    let primary = jar.primary(&meta.loader_type, legacy);
-                    (
-                        primary.map(|m| m.id.clone()).unwrap_or_default(),
-                        primary.map(|m| m.name.clone()).unwrap_or_default(),
-                        primary.map(|m| m.version.clone()).unwrap_or_default(),
-                        jar.loaders().iter().map(|l| l.label()).collect::<Vec<_>>(),
-                        false,
-                    )
-                }
-                Err(_) => Default::default(),
-            };
             seen.insert(format!("mods/{}", name.trim_end_matches(".disabled")));
             out.push(json!({
                 "file": name,
                 "size": size,
                 "enabled": enabled,
                 "big": size >= GITHUB_FILE_LIMIT,
-                "mod_id": mod_id,
-                "name": mod_name,
-                "version": version,
-                "loaders": loaders,
-                "broken": broken || info.is_err() || size == 0,
+                "broken": size == 0,
                 "release_url": Value::Null,
             }));
         }
@@ -1852,10 +1817,6 @@ fn list_mods_blocking(base: &FsPath, meta: &Meta) -> Result<Vec<Value>, String> 
                 "size": size,
                 "enabled": true,
                 "big": true,
-                "mod_id": "",
-                "name": "",
-                "version": "",
-                "loaders": [],
                 "broken": false,
                 "release_url": url,
             }));
@@ -1867,9 +1828,8 @@ fn list_mods_blocking(base: &FsPath, meta: &Meta) -> Result<Vec<Value>, String> 
 
 async fn list_mods(State(state): State<Shared>) -> ApiResult {
     let t = state.target()?;
-    let meta = read_meta(&t.base).await;
     let base = t.base.clone();
-    let list = tokio::task::spawn_blocking(move || list_mods_blocking(&base, &meta))
+    let list = tokio::task::spawn_blocking(move || list_mods_blocking(&base))
         .await
         .map_err(fail)?
         .map_err(fail)?;
@@ -2002,25 +1962,69 @@ async fn delete_release(State(state): State<Shared>, Query(query): Query<HashMap
     Ok(Json(json!({ "deleted": path })))
 }
 
-/* ═══════════════ дебагер сумісності ═══════════════ */
+/* ═══════════════ вибір папки ═══════════════ */
 
 #[derive(Deserialize)]
-struct CheckBody {
-    minecraft_version: String,
-    loader_type: String,
+struct PickFolderBody {
+    /// Папка, з якої відкривається діалог (вміст поля вводу).
+    #[serde(default)]
+    start: String,
+    /// Заголовок діалогу мовою інтерфейсу.
+    #[serde(default)]
+    title: String,
 }
 
-async fn run_check(base: PathBuf, minecraft: String, loader: String) -> Result<debugger::Report, Failure> {
-    tokio::task::spawn_blocking(move || debugger::check(&base, &minecraft, &loader))
+/// Нативний діалог Windows «Огляд папок» через PowerShell (`FolderBrowserDialog`), без
+/// додаткових залежностей. Шлях і заголовок передаються змінними середовища, а не в тексті
+/// скрипта, тож лапки в них нічого не ламають. `None` — користувач натиснув «Скасувати».
+#[cfg(windows)]
+async fn pick_folder_dialog(start: &str, title: &str) -> Result<Option<String>, String> {
+    const SCRIPT: &str = "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; \
+        Add-Type -AssemblyName System.Windows.Forms; \
+        [System.Windows.Forms.Application]::EnableVisualStyles(); \
+        $dialog = New-Object System.Windows.Forms.FolderBrowserDialog; \
+        $dialog.Description = $env:MB_PICK_TITLE; \
+        $dialog.ShowNewFolderButton = $false; \
+        if ($env:MB_PICK_START -and (Test-Path -LiteralPath $env:MB_PICK_START -PathType Container)) { $dialog.SelectedPath = $env:MB_PICK_START }; \
+        $owner = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true; ShowInTaskbar = $false }; \
+        if ($dialog.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Out.Write($dialog.SelectedPath) }; \
+        $owner.Dispose()";
+    let mut command = Command::new("powershell.exe");
+    command
+        .args(["-NoProfile", "-NonInteractive", "-STA", "-ExecutionPolicy", "Bypass", "-Command", SCRIPT])
+        .env("MB_PICK_START", start)
+        .env("MB_PICK_TITLE", title)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    hide(&mut command);
+    let output = command
+        .output()
         .await
-        .map_err(fail)
+        .map_err(|e| format!("не вдалося відкрити діалог вибору папки (PowerShell): {e}"))?;
+    if !output.status.success() {
+        let error = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        return Err(format!("діалог вибору папки завершився з помилкою: {error}"));
+    }
+    let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    Ok((!path.is_empty()).then_some(path))
 }
 
-/// Кнопка «Перевірити збірку»: звіт за поточними (ще не збереженими) метаданими форми.
-async fn check_pack(State(state): State<Shared>, Json(body): Json<CheckBody>) -> ApiResult {
-    let t = state.target()?;
-    let report = run_check(t.base, body.minecraft_version, body.loader_type).await?;
-    Ok(Json(json!(report)))
+#[cfg(not(windows))]
+async fn pick_folder_dialog(_start: &str, _title: &str) -> Result<Option<String>, String> {
+    Err("вибір папки через діалог доступний лише у Windows — встав шлях вручну".to_string())
+}
+
+/// Кнопка «Огляд» у вікні підключення репозиторію.
+async fn pick_folder(Json(body): Json<PickFolderBody>) -> ApiResult {
+    let title = match body.title.trim() {
+        "" => "Обери папку клонованого репозиторію збірок",
+        title => title,
+    };
+    let title: String = title.chars().take(200).collect();
+    let start: String = body.start.trim().chars().take(400).collect();
+    let path = pick_folder_dialog(&start, &title).await.map_err(fail)?;
+    Ok(Json(json!({ "path": path })))
 }
 
 async fn list_files(State(state): State<Shared>, Path(category): Path<String>) -> ApiResult {
@@ -2207,31 +2211,9 @@ async fn delete_server(
 
 async fn publish(State(state): State<Shared>, Json(body): Json<PublishBody>) -> ApiResult {
     let t = state.target()?;
-    let PublishBody { meta, commit_message, force } = body;
+    let PublishBody { meta, commit_message } = body;
     let _guard = state.lock.lock().await;
     validate_meta(&meta).map_err(|e| fail(e))?;
-
-    // Дебагер перед публікацією: критичні проблеми блокують, попередження — після підтвердження.
-    let report = run_check(t.base.clone(), meta.minecraft_version.clone(), meta.loader_type.clone()).await?;
-    if !report.critical.is_empty() {
-        return Err((
-            StatusCode::UNPROCESSABLE_ENTITY,
-            Json(json!({
-                "error": format!("публікацію зупинено: критичних проблем — {}", report.critical.len()),
-                "report": report,
-            })),
-        ));
-    }
-    if !report.warnings.is_empty() && !force {
-        return Err((
-            StatusCode::CONFLICT,
-            Json(json!({
-                "error": format!("попереджень — {}: підтверди публікацію", report.warnings.len()),
-                "needs_confirm": true,
-                "report": report,
-            })),
-        ));
-    }
 
     ensure_gitattributes(&t.root)
         .await
@@ -2271,13 +2253,9 @@ async fn publish(State(state): State<Shared>, Json(body): Json<PublishBody>) -> 
         ],
     );
     let manifest = merge::with_files(&manifest, serde_json::to_value(&files).map_err(fail)?);
-    write_json(&t.base.join("manifest.json"), &manifest).await.map_err(fail)?;
 
-    let mut log = vec![format!(
-        "manifest.json оновлено: версія {version}, файлів {count}"
-    )];
-
-    // Реєстр збірок проєкту: актуальний projects.json з GitHub + запис цієї збірки.
+    // Реєстр збірок проєкту (кореневий projects.json): upsert запису цієї збірки за id.
+    // Готується до запису маніфесту, щоб помилка реєстру не лишила їх розсинхронізованими.
     let entry = merge::RegistryEntry {
         id: t.instance.clone().unwrap_or_else(|| t.remote.repo.to_lowercase()),
         name: meta.name.trim().to_string(),
@@ -2285,6 +2263,7 @@ async fn publish(State(state): State<Shared>, Json(body): Json<PublishBody>) -> 
         version: version.clone(),
         minecraft_version: meta.minecraft_version.trim().to_string(),
         loader: loader_label(&meta.loader_type, meta.loader_version.trim()),
+        java: meta.java_major,
         size_mb: total_bytes.div_ceil(1024 * 1024),
         ram_mb: meta.recommended_ram_mb,
         manifest_url: format!("{dir_url}/manifest.json"),
@@ -2295,10 +2274,17 @@ async fn publish(State(state): State<Shared>, Json(body): Json<PublishBody>) -> 
         server: meta.server_address.trim().to_string(),
         tags,
     };
-    match update_registry(&t, &entry).await {
-        Ok(line) => log.push(line),
-        Err(error) => log.push(format!("projects.json не оновлено: {error}")),
-    }
+    let (registry, registry_action) = build_registry(&t, &entry).await.map_err(fail)?;
+
+    write_json(&t.base.join("manifest.json"), &manifest).await.map_err(fail)?;
+    tokio::fs::write(t.root.join("projects.json"), registry)
+        .await
+        .map_err(|e| fail(format!("не вдалося записати projects.json: {e}")))?;
+
+    let mut log = vec![
+        format!("manifest.json оновлено: версія {version}, файлів {count}"),
+        format!("projects.json {registry_action}: запис «{}» (v{version})", entry.id),
+    ];
 
     // Лише ця збірка: незавершені зміни інших збірок не потрапляють у коміт.
     let mut paths: Vec<String> = vec![".gitattributes".to_string()];
@@ -2319,9 +2305,7 @@ async fn publish(State(state): State<Shared>, Json(body): Json<PublishBody>) -> 
             }
         }
     }
-    if t.root.join("projects.json").is_file() {
-        paths.push("projects.json".to_string());
-    }
+    paths.push("projects.json".to_string());
     let pathspec: Vec<&str> = paths.iter().map(String::as_str).collect();
 
     // Спершу -A: фіксує видалені й перейменовані файли (видалений мод, `.jar` → `.jar.disabled`),
@@ -2366,7 +2350,7 @@ async fn publish(State(state): State<Shared>, Json(body): Json<PublishBody>) -> 
         .map_err(|e| fail(format!("git push: {e}")))?;
     log.push(format!("git push origin {}: ok", t.remote.branch));
 
-    Ok(Json(json!({ "version": version, "files": count, "committed": committed, "warnings": report.warnings.len(), "log": log })))
+    Ok(Json(json!({ "version": version, "files": count, "committed": committed, "log": log })))
 }
 
 struct Args {
@@ -2662,7 +2646,7 @@ async fn main() {
         .route("/api/mods", get(list_mods))
         .route("/api/mods/toggle", post(toggle_mod))
         .route("/api/release", post(set_release).delete(delete_release))
-        .route("/api/check", post(check_pack))
+        .route("/api/pick-folder", post(pick_folder))
         .route("/api/files/:category", get(list_files).post(upload_files).delete(delete_file))
         .route("/api/config", get(list_configs))
         .route("/api/config/file", get(read_config).put(write_config))
@@ -2812,17 +2796,28 @@ mod tests {
     }
 
     #[test]
+    fn registry_with_bom_is_parsed_and_upserted() {
+        let text = "\u{feff}{\"projects\": {\"HDTeam\": {\"instances\": [{\"id\": \"fazcraft\", \"version\": \"1.0.0\"}]}}}";
+        let current = parse_registry(text).unwrap();
+        let entry = merge::RegistryEntry { id: "fazcraft".into(), version: "1.0.1".into(), java: Some(17), ..Default::default() };
+        let next = merge::upsert_project(Some(&current), "terrapolis-hdteam", &entry);
+        assert_eq!(next["projects"]["HDTeam"]["instances"][0]["version"], "1.0.1");
+        assert_eq!(next["projects"]["HDTeam"]["instances"][0]["java"], 17);
+        assert_eq!(parse_registry("\u{feff}").unwrap(), json!({}));
+        assert!(parse_registry("{broken").is_err());
+    }
+
+    #[test]
     fn publish_body_keeps_pack_description_and_commit_message_apart() {
         let body: PublishBody = serde_json::from_value(json!({
             "name": "Demo", "version": "1.0.0", "minecraft_version": "1.20.1",
             "loader_type": "forge", "loader_version": "47.4.0", "java_major": null,
             "recommended_ram_mb": 4096, "author": "", "description": "Опис збірки",
-            "server_address": "play.example.net", "commit_message": "Оновлено Create", "force": true
+            "server_address": "play.example.net", "commit_message": "Оновлено Create"
         }))
         .unwrap();
         assert_eq!(body.meta.description, "Опис збірки");
         assert_eq!(body.commit_message, "Оновлено Create");
-        assert!(body.force);
         assert!(validate_meta(&body.meta).is_ok());
     }
 

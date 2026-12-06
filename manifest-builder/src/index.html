@@ -178,6 +178,8 @@ label.field > span { font-size: 0.82rem; color: var(--muted); }
 .badge-btn { cursor: pointer; }
 .recent { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
 .recent .btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.path-row { display: flex; gap: 0.4rem; }
+.path-row input { flex: 1; min-width: 0; }
 
 /* ── списки ── */
 .toolbar { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; }
@@ -240,24 +242,6 @@ label.field > span { font-size: 0.82rem; color: var(--muted); }
 .editor-head { display: flex; align-items: center; gap: 0.6rem; }
 .editor-head span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .editor textarea { flex: 1; min-height: 28rem; font: 0.86rem/1.5 "Cascadia Mono", Consolas, monospace; white-space: pre; tab-size: 2; }
-
-/* ── дебагер ── */
-.summary { display: flex; gap: 0.6rem; flex-wrap: wrap; }
-.stat { border: 1px solid var(--line); border-radius: var(--r); padding: 0.6rem 0.9rem; background: var(--surface); min-width: 8.5rem; }
-.stat b { display: block; font-size: 1.3rem; font-weight: 650; }
-.stat span { font-size: 0.8rem; color: var(--muted); }
-.stat.bad b { color: #ff8f87; }
-.stat.warn b { color: var(--warn); }
-.stat.ok b { color: var(--accent); }
-.issues { display: flex; flex-direction: column; gap: 0.6rem; }
-.issues h3 { font-size: 0.95rem; margin-top: 0.4rem; }
-.issue { border: 1px solid var(--line); border-left: 3px solid var(--warn); border-radius: var(--r); padding: 0.75rem 0.9rem; background: var(--surface); }
-.issue.critical { border-left-color: var(--danger); }
-.issue-title { font-weight: 600; }
-.issue-hint { margin-top: 0.25rem; color: var(--muted); font-size: 0.88rem; }
-.issue ul { margin: 0.5rem 0 0 1.1rem; display: flex; flex-direction: column; gap: 0.15rem; }
-.issue li { font: 0.8rem/1.45 "Cascadia Mono", Consolas, monospace; color: var(--muted); word-break: break-word; }
-.all-good { display: flex; gap: 0.6rem; align-items: center; color: var(--accent); }
 
 /* ── журнал ── */
 .log { max-height: 14rem; overflow-y: auto; font: 0.8rem/1.5 "Cascadia Mono", Consolas, monospace; color: var(--muted); white-space: pre-wrap; word-break: break-word; }
@@ -338,7 +322,6 @@ dialog p { color: var(--muted); font-size: 0.9rem; }
         <button type="button" data-tab="shaderpacks"><span data-i18n="nav.shaderpacks">Шейдери</span><span class="count" id="count-shaderpacks">0</span></button>
         <button type="button" data-tab="config"><span data-i18n="nav.config">Конфіги</span><span class="count" id="count-config">0</span></button>
         <button type="button" data-tab="servers"><span data-i18n="nav.servers">Сервери</span><span class="count" id="count-servers">0</span></button>
-        <button type="button" data-tab="check"><span data-i18n="nav.check">Перевірка</span><span class="count" id="count-check">—</span></button>
       </nav>
       <div class="publish-box">
         <div class="side-title" data-i18n="pub.title">Публікація</div>
@@ -347,9 +330,8 @@ dialog p { color: var(--muted); font-size: 0.9rem; }
           <span data-i18n="pub.desc">Опис змін (для Changelog / коміту)</span>
           <textarea id="commitDesc" maxlength="3000" data-i18n-ph="pub.descPh" placeholder="Наприклад: оновлено Create до 0.5.1"></textarea>
         </label>
-        <button class="btn btn-block" id="checkBtn" type="button"><span class="spin"></span><span data-i18n="pub.check">Перевірити збірку</span></button>
         <button class="btn btn-primary btn-block" id="publishBtn" type="button"><span class="spin"></span><span data-i18n="pub.publish">Застосувати та опублікувати</span></button>
-        <span class="hint" data-i18n="pub.hint">Перед публікацією збірку перевіряє дебагер.</span>
+        <span class="hint" data-i18n="pub.hint">SHA-256 файлів, manifest.json, projects.json і git push.</span>
       </div>
     </aside>
 
@@ -467,17 +449,6 @@ dialog p { color: var(--muted); font-size: 0.9rem; }
         <div class="list" id="serversList"></div>
       </section>
 
-      <!-- Дебагер сумісності -->
-      <section class="panel" id="tab-check" hidden>
-        <div class="panel-head">
-          <h2 data-i18n="check.title">Дебагер сумісності</h2>
-          <div class="spacer"></div>
-          <button class="btn" id="checkBtn2" type="button"><span class="spin"></span><span data-i18n="pub.check">Перевірити збірку</span></button>
-        </div>
-        <p class="muted" data-i18n="check.lead">Перевіряє дублікати modId, завантажувач і версію Minecraft, залежності, несумісні моди (breaks / incompatible, OptiFine + Sodium), биті архіви й конфіги та файли понад 100 МБ.</p>
-        <div id="checkOut"><div class="empty" data-i18n="check.notRun">Перевірку ще не запускали.</div></div>
-      </section>
-
       <div class="card" style="margin-top:1.2rem;max-width:72rem">
         <div class="panel-head" style="margin-bottom:0.5rem"><h3 style="margin:0" data-i18n="log.title">Журнал</h3><div class="spacer"></div><button class="btn btn-ghost btn-sm" id="clearLog" type="button" data-i18n="log.clear">Очистити</button></div>
         <pre class="log" id="log"></pre>
@@ -509,7 +480,7 @@ dialog p { color: var(--muted); font-size: 0.9rem; }
     <label class="field"><span data-i18n="conn.repo">Репозиторій GitHub (власник/назва)</span><input type="text" id="connRepo" maxlength="200" autocomplete="off" spellcheck="false" placeholder="myname/terrapolis-myteam"></label>
     <label class="field"><span data-i18n="conn.token">GitHub Token</span><input type="password" id="connToken" autocomplete="off" spellcheck="false" placeholder="ghp_… / github_pat_…"></label>
     <span class="hint" id="connTokenHint" hidden data-i18n="conn.tokenSaved"></span>
-    <label class="field"><span data-i18n="conn.path">…або папка вже клонованого репозиторію</span><input type="text" id="connPath" maxlength="400" autocomplete="off" spellcheck="false" placeholder="D:\packs\terrapolis-myteam"></label>
+    <label class="field"><span data-i18n="conn.path">…або папка вже клонованого репозиторію</span><span class="path-row"><input type="text" id="connPath" maxlength="400" autocomplete="off" spellcheck="false" placeholder="D:\packs\terrapolis-myteam"><button type="button" class="btn" id="connBrowse"><span class="spin"></span><span data-i18n="conn.browse">Огляд</span></button></span></label>
     <div class="recent" id="connRecent"></div>
     <span class="error-text" id="connError"></span>
     <div class="dlg-actions">
@@ -564,6 +535,8 @@ const I18N = {
     "conn.token": "GitHub Token",
     "conn.tokenSaved": "Токен уже збережено на цьому ПК — поле можна лишити порожнім.",
     "conn.path": "…або папка вже клонованого репозиторію",
+    "conn.browse": "Огляд",
+    "conn.browseTitle": "Обери папку клонованого репозиторію збірок",
     "conn.recent": "Недавні:",
     "conn.go": "Підключити",
     "conn.need": "Вкажи репозиторій або папку",
@@ -597,20 +570,15 @@ const I18N = {
     "nav.shaderpacks": "Шейдери",
     "nav.config": "Конфіги",
     "nav.servers": "Сервери",
-    "nav.check": "Перевірка",
     "pub.title": "Публікація",
     "pub.desc": "Опис змін (для Changelog / коміту)",
     "pub.descPh": "Наприклад: оновлено Create до 0.5.1",
-    "pub.check": "Перевірити збірку",
     "pub.publish": "Застосувати та опублікувати",
-    "pub.hint": "Перед публікацією збірку перевіряє дебагер.",
+    "pub.hint": "SHA-256 файлів, manifest.json, projects.json і git push.",
     "pub.version": "Поточна v{cur} → наступна v{next}",
     "pub.first": "Перша публікація → v{next}",
-    "pub.running": "Публікація: перевірка, SHA-256, git…",
+    "pub.running": "Публікація: SHA-256, manifest.json, projects.json, git…",
     "pub.done": "Опубліковано: v{v}, файлів: {n}",
-    "pub.blocked": "Публікацію зупинено: критичні проблеми ({n}). Деталі — у вкладці «Перевірка».",
-    "pub.confirmTitle": "Опублікувати попри попередження?",
-    "pub.confirmText": "Дебагер знайшов попередження ({n}). Збірка запуститься, але варто їх переглянути.",
     "pub.confirmYes": "Опублікувати",
     "pub.configDirty": "Конфіг має незбережені зміни, вони не потраплять у збірку. Продовжити?",
     "meta.title": "Метадані збірки",
@@ -690,20 +658,6 @@ const I18N = {
     "servers.removed": "Видалено сервер {name}",
     "servers.deleteConfirm": "Видалити сервер {name}?",
     "servers.fill": "Заповни назву та IP:порт",
-    "check.title": "Дебагер сумісності",
-    "check.lead": "Перевіряє дублікати modId, завантажувач і версію Minecraft, залежності, несумісні моди (breaks / incompatible, OptiFine + Sodium), биті архіви й конфіги та файли понад 100 МБ.",
-    "check.notRun": "Перевірку ще не запускали.",
-    "check.running": "Перевірка збірки…",
-    "check.critical": "Критичні — блокують публікацію",
-    "check.warnings": "Попередження — публікація після підтвердження",
-    "check.jars": "jar у mods/",
-    "check.mods": "модів (modId)",
-    "check.disabled": "вимкнено",
-    "check.configs": "конфігів перевірено",
-    "check.criticalN": "критичних",
-    "check.warningsN": "попереджень",
-    "check.ok": "Проблем не знайдено — збірку можна публікувати.",
-    "check.done": "Перевірка: критичних {c}, попереджень {w}",
     "log.title": "Журнал",
     "log.clear": "Очистити",
     "status.syncing": "Синхронізація з GitHub…",
@@ -729,6 +683,8 @@ const I18N = {
     "conn.token": "GitHub Token",
     "conn.tokenSaved": "A token is already saved on this PC — you can leave this empty.",
     "conn.path": "…or a folder with an already cloned repository",
+    "conn.browse": "Browse",
+    "conn.browseTitle": "Choose the folder of the cloned modpack repository",
     "conn.recent": "Recent:",
     "conn.go": "Connect",
     "conn.need": "Enter a repository or a folder",
@@ -762,20 +718,15 @@ const I18N = {
     "nav.shaderpacks": "Shaders",
     "nav.config": "Configs",
     "nav.servers": "Servers",
-    "nav.check": "Check",
     "pub.title": "Publishing",
     "pub.desc": "Change description (for the changelog / commit)",
     "pub.descPh": "For example: updated Create to 0.5.1",
-    "pub.check": "Check modpack",
     "pub.publish": "Apply and publish",
-    "pub.hint": "The debugger checks the modpack before publishing.",
+    "pub.hint": "File SHA-256, manifest.json, projects.json and git push.",
     "pub.version": "Current v{cur} → next v{next}",
     "pub.first": "First publish → v{next}",
-    "pub.running": "Publishing: check, SHA-256, git…",
+    "pub.running": "Publishing: SHA-256, manifest.json, projects.json, git…",
     "pub.done": "Published: v{v}, files: {n}",
-    "pub.blocked": "Publishing stopped: critical issues ({n}). See the Check tab.",
-    "pub.confirmTitle": "Publish despite warnings?",
-    "pub.confirmText": "The debugger found warnings ({n}). The modpack will start, but they're worth a look.",
     "pub.confirmYes": "Publish",
     "pub.configDirty": "A config has unsaved changes, they won't be included. Continue?",
     "meta.title": "Modpack metadata",
@@ -855,20 +806,6 @@ const I18N = {
     "servers.removed": "Removed server {name}",
     "servers.deleteConfirm": "Delete server {name}?",
     "servers.fill": "Fill in the name and IP:port",
-    "check.title": "Compatibility debugger",
-    "check.lead": "Checks duplicate modIds, the loader and Minecraft version, dependencies, incompatible mods (breaks / incompatible, OptiFine + Sodium), broken archives and configs, and files over 100 MB.",
-    "check.notRun": "The check hasn't run yet.",
-    "check.running": "Checking the modpack…",
-    "check.critical": "Critical — block publishing",
-    "check.warnings": "Warnings — publish after confirmation",
-    "check.jars": "jars in mods/",
-    "check.mods": "mods (modId)",
-    "check.disabled": "disabled",
-    "check.configs": "configs checked",
-    "check.criticalN": "critical",
-    "check.warningsN": "warnings",
-    "check.ok": "No issues found — the modpack is ready to publish.",
-    "check.done": "Check: {c} critical, {w} warnings",
     "log.title": "Log",
     "log.clear": "Clear",
     "status.syncing": "Syncing with GitHub…",
@@ -917,7 +854,6 @@ const state = {
   configFile: null,
   configDirty: false,
   servers: [],
-  report: null,
   loadSeq: 0
 };
 
@@ -962,7 +898,7 @@ function escapeHtml(text) {
   return String(text).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 }
 
-/** API-виклик; помилка несе статус і тіло (звіт дебагера при 409 / 422). */
+/** API-виклик; помилка несе статус і тіло відповіді. */
 async function api(method, url, body) {
   const options = { method, headers: {} };
   if (body instanceof FormData) options.body = body;
@@ -988,7 +924,7 @@ async function api(method, url, body) {
 
 function setBusy(flag) {
   state.busy = flag;
-  for (const id of ["syncBtn", "publishBtn", "checkBtn", "checkBtn2", "instSelect", "newInstBtn"]) $(id).disabled = flag;
+  for (const id of ["syncBtn", "publishBtn", "instSelect", "newInstBtn"]) $(id).disabled = flag;
 }
 function setLoading(button, flag) {
   button.classList.toggle("loading", flag);
@@ -1111,13 +1047,11 @@ async function onInstanceChange() {
 function resetPackState() {
   state.configFile = null;
   state.configDirty = false;
-  state.report = null;
   $("configText").value = "";
   $("configText").disabled = true;
   $("configSave").disabled = true;
   $("configPath").textContent = t("config.none");
   $("commitDesc").value = "";
-  renderReport();
 }
 function openNewDialog() {
   $("newName").value = "";
@@ -1269,7 +1203,7 @@ async function refreshMedia() {
 /* ═══════════════ моди ═══════════════ */
 function modMatches(mod, query) {
   if (!query) return true;
-  return [mod.file, mod.name, mod.mod_id, mod.version].some((value) => String(value || "").toLowerCase().includes(query));
+  return [mod.file].some((value) => String(value || "").toLowerCase().includes(query));
 }
 function renderMods() {
   const query = $("modsFilter").value.trim().toLowerCase();
@@ -1291,8 +1225,8 @@ function renderMods() {
     return;
   }
   for (const mod of mods) {
-    const title = mod.name || mod.file.replace(/\.jar(\.disabled)?$/i, "");
-    const sub = [mod.mod_id, mod.version, mod.loaders.join(" / "), mod.file].filter(Boolean).join(" · ");
+    const title = mod.file.replace(/\.jar(\.disabled)?$/i, "");
+    const sub = mod.file;
     const tags = h(
       "div",
       { class: "row-tags" },
@@ -1576,91 +1510,7 @@ async function removeServer(index, server) {
   }
 }
 
-/* ═══════════════ дебагер ═══════════════ */
-function issueNode(issue, critical) {
-  const title = lang === "en" ? issue.title_en : issue.title;
-  const hint = lang === "en" ? issue.hint_en : issue.hint;
-  return h(
-    "div",
-    { class: "issue" + (critical ? " critical" : "") },
-    h("div", { class: "issue-title" }, title),
-    h("div", { class: "issue-hint" }, hint),
-    issue.files.length ? h("ul", null, issue.files.slice(0, 60).map((file) => h("li", null, file)), issue.files.length > 60 ? h("li", null, "… +" + (issue.files.length - 60)) : null) : null
-  );
-}
-function reportNode(report, { compact = false } = {}) {
-  const wrap = h("div", { class: "issues" });
-  if (!compact) {
-    wrap.append(
-      h(
-        "div",
-        { class: "summary" },
-        h("div", { class: "stat " + (report.critical.length ? "bad" : "ok") }, h("b", null, String(report.critical.length)), h("span", null, t("check.criticalN"))),
-        h("div", { class: "stat " + (report.warnings.length ? "warn" : "ok") }, h("b", null, String(report.warnings.length)), h("span", null, t("check.warningsN"))),
-        h("div", { class: "stat" }, h("b", null, String(report.jars)), h("span", null, t("check.jars"))),
-        h("div", { class: "stat" }, h("b", null, String(report.mods)), h("span", null, t("check.mods"))),
-        h("div", { class: "stat" }, h("b", null, String(report.disabled)), h("span", null, t("check.disabled"))),
-        h("div", { class: "stat" }, h("b", null, String(report.configs)), h("span", null, t("check.configs")))
-      )
-    );
-  }
-  if (!report.critical.length && !report.warnings.length) {
-    wrap.append(h("div", { class: "card all-good" }, "✓ " + t("check.ok")));
-    return wrap;
-  }
-  if (report.critical.length && !compact) {
-    wrap.append(h("h3", null, t("check.critical")));
-    report.critical.forEach((issue) => wrap.append(issueNode(issue, true)));
-  }
-  if (report.warnings.length) {
-    if (!compact) wrap.append(h("h3", null, t("check.warnings")));
-    report.warnings.forEach((issue) => wrap.append(issueNode(issue, false)));
-  }
-  return wrap;
-}
-function renderReport() {
-  const out = $("checkOut");
-  const badge = $("count-check");
-  const report = state.report;
-  if (!report) {
-    out.replaceChildren(h("div", { class: "empty" }, t("check.notRun")));
-    badge.textContent = "—";
-    badge.className = "count";
-    return;
-  }
-  out.replaceChildren(reportNode(report));
-  const c = report.critical.length;
-  const w = report.warnings.length;
-  badge.textContent = c ? String(c) : w ? String(w) : "✓";
-  badge.className = "count" + (c ? " bad" : w ? " warn" : "");
-}
-async function runCheck({ open = true } = {}) {
-  if (state.busy) return;
-  setBusy(true);
-  setLoading($("checkBtn"), true);
-  setLoading($("checkBtn2"), true);
-  setStatus("busy", t("check.running"));
-  try {
-    const meta = readMeta();
-    state.report = await api("POST", "/api/check", { minecraft_version: meta.minecraft_version, loader_type: meta.loader_type });
-    renderReport();
-    const message = t("check.done", { c: state.report.critical.length, w: state.report.warnings.length });
-    setStatus(state.report.critical.length ? "error" : state.report.warnings.length ? "warn" : "ok", message);
-    log(message);
-    if (open) showTab("check");
-  } catch (error) {
-    fail(error);
-  }
-  setLoading($("checkBtn"), false);
-  setLoading($("checkBtn2"), false);
-  setBusy(false);
-}
-
 /* ═══════════════ публікація ═══════════════ */
-async function publish(force) {
-  const description = $("commitDesc").value.trim();
-  return api("POST", "/api/publish", { ...readMeta(), commit_message: description, force });
-}
 async function onPublish() {
   if (state.busy) return;
   if (state.configDirty && !(await confirmBox({ title: t("pub.publish"), text: t("pub.configDirty"), yes: t("pub.confirmYes") }))) return;
@@ -1669,27 +1519,7 @@ async function onPublish() {
   setStatus("busy", t("pub.running"));
   log("— " + t("pub.publish") + " —");
   try {
-    let result;
-    try {
-      result = await publish(false);
-    } catch (error) {
-      if (error.status === 409 && error.data?.report) {
-        state.report = error.data.report;
-        renderReport();
-        const ok = await confirmBox({
-          title: t("pub.confirmTitle"),
-          text: t("pub.confirmText", { n: state.report.warnings.length }),
-          body: reportNode(state.report, { compact: true }),
-          yes: t("pub.confirmYes")
-        });
-        if (!ok) {
-          setStatus("warn", error.message);
-          throw null;
-        }
-        setStatus("busy", t("pub.running"));
-        result = await publish(true);
-      } else throw error;
-    }
+    const result = await api("POST", "/api/publish", { ...readMeta(), commit_message: $("commitDesc").value.trim() });
     result.log.forEach((line) => log(line));
     $("commitDesc").value = "";
     state.meta.version = result.version;
@@ -1699,16 +1529,7 @@ async function onPublish() {
     setStatus("ok", t("pub.done", { v: result.version, n: result.files }));
     loadInfo();
   } catch (error) {
-    if (error && error.status === 422 && error.data?.report) {
-      state.report = error.data.report;
-      renderReport();
-      showTab("check");
-      const message = t("pub.blocked", { n: state.report.critical.length });
-      setStatus("error", message);
-      log(message);
-    } else if (error) {
-      fail(error);
-    }
+    fail(error);
   }
   setLoading($("publishBtn"), false);
   setBusy(false);
@@ -1823,6 +1644,22 @@ function openConnect() {
   $("connectDialog").showModal();
   $("connRepo").focus();
 }
+async function onBrowse() {
+  const button = $("connBrowse");
+  if (button.disabled) return;
+  button.disabled = true;
+  setLoading(button, true);
+  $("connError").textContent = "";
+  try {
+    const result = await api("POST", "/api/pick-folder", { start: $("connPath").value.trim(), title: t("conn.browseTitle") });
+    if (result.path) $("connPath").value = result.path;
+  } catch (error) {
+    $("connError").textContent = error.message;
+  } finally {
+    setLoading(button, false);
+    button.disabled = false;
+  }
+}
 async function onConnectSubmit(event) {
   event.preventDefault();
   const body = { repo: $("connRepo").value.trim(), token: $("connToken").value.trim(), path: $("connPath").value.trim() };
@@ -1869,7 +1706,6 @@ function rerender() {
   CATEGORIES.forEach(renderFiles);
   renderConfigList();
   renderServers();
-  renderReport();
   if (!state.configFile) $("configPath").textContent = t("config.none");
 }
 
@@ -1900,8 +1736,7 @@ function bind() {
   $("connectForm").addEventListener("submit", onConnectSubmit);
   $("authBtn").addEventListener("click", onAuthButton);
   $("authForm").addEventListener("submit", onAuthSubmit);
-  $("checkBtn").addEventListener("click", () => runCheck());
-  $("checkBtn2").addEventListener("click", () => runCheck());
+  $("connBrowse").addEventListener("click", onBrowse);
   $("publishBtn").addEventListener("click", onPublish);
   $("clearLog").addEventListener("click", () => ($("log").textContent = ""));
   for (const id of [...Object.values(META_FIELDS), "metaJava", "metaRam", "metaTags"]) {

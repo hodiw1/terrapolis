@@ -1,9 +1,12 @@
 import { drawBody, isSlim } from "./skins.js";
+import { dormant } from "./state.js";
 
 /* ═══════════════════════════ 3D-СКІН (чистий WebGL) ═══════════════════════════ */
 
 // Персонаж — 6 паралелепіпедів і 6 «надутих» поверх них (капелюх, куртка, рукави, штани).
 // Кадри малюються лише коли щось змінилося: у спокої requestAnimationFrame не працює.
+// Поза вкладкою «Акаунт» і в прихованому вікні WebGL-контекст звільняється повністю
+// (текстура, буфер, шейдери, програма + WEBGL_lose_context) і відновлюється при поверненні.
 
 const VERTEX = `
 attribute vec3 aPos;
@@ -44,6 +47,7 @@ const view = {
   gl: null,
   fallback: false,
   program: null,
+  shaders: [],
   buffer: null,
   texture: null,
   uniforms: null,
@@ -56,6 +60,10 @@ const view = {
   toPitch: START.pitch,
   frame: 0,
   active: false,
+  /** Контекст свідомо звільнено (або втрачено) — чекаємо webglcontextrestored. */
+  lost: false,
+  /** Розширення WEBGL_lose_context (береться, поки контекст живий). */
+  loser: null,
   drag: null,
   /** Розмір полотна в CSS-пікселях — від ResizeObserver, а не з clientWidth у кадрі. */
   cssWidth: 0,
@@ -177,6 +185,7 @@ function initGl() {
     const shader = gl.createShader(type);
     gl.shaderSource(shader, source);
     gl.compileShader(shader);
+    view.shaders.push(shader);
     return shader;
   };
   const program = gl.createProgram();
@@ -255,13 +264,57 @@ function tick() {
 }
 
 function schedule() {
-  if (view.frame || !view.active || view.fallback || !view.gl || document.hidden) return;
+  if (view.frame || !view.active || view.fallback || !view.gl || view.lost || dormant()) return;
   view.frame = requestAnimationFrame(tick);
 }
 
 function stop() {
   cancelAnimationFrame(view.frame);
   view.frame = 0;
+}
+
+/** Звільняє всі GPU-ресурси персонажа і сам контекст (а не лише ховає <canvas>). */
+function release() {
+  stop();
+  const { gl, canvas } = view;
+  if (!gl || view.fallback || view.lost) return;
+  view.loser ||= gl.getExtension("WEBGL_lose_context");
+  gl.deleteTexture(view.texture);
+  gl.deleteBuffer(view.buffer);
+  for (const shader of view.shaders) {
+    gl.detachShader(view.program, shader);
+    gl.deleteShader(shader);
+  }
+  gl.deleteProgram(view.program);
+  view.texture = view.buffer = view.program = view.uniforms = null;
+  view.shaders = [];
+  view.lost = true;
+  view.loser?.loseContext();
+  // Буфер кадру полотна — теж геть (draw() відновить розмір після повернення).
+  canvas.width = canvas.height = 1;
+  canvas.classList.remove("ready");
+}
+
+/** Повернення на «Акаунт»: новий контекст (через restoreContext), шейдери й текстура скіна. */
+function acquire() {
+  if (!view.gl || view.fallback || !view.lost) return;
+  if (view.loser) view.loser.restoreContext();
+  else restore();
+}
+
+function restore() {
+  view.lost = false;
+  if (!initGl()) return;
+  upload();
+  schedule();
+}
+
+/** Персонаж потрібен лише на видимій вкладці «Акаунт» у видимому вікні. */
+export function syncSkinView() {
+  if (view.active && !dormant()) {
+    acquire();
+    schedule();
+  } else release();
 }
 
 function onPointerDown(event) {
@@ -309,13 +362,14 @@ function attach(canvas) {
   canvas.addEventListener("webglcontextlost", (event) => {
     event.preventDefault();
     stop();
+    view.lost = true;
   });
   canvas.addEventListener("webglcontextrestored", () => {
-    if (!initGl()) return;
-    upload();
-    schedule();
+    restore();
+    // Поки контекст відновлювався, гравець уже пішов з «Акаунта» — звільняємо знову.
+    if (!view.active || dormant()) release();
   });
-  document.addEventListener("visibilitychange", () => (document.hidden ? stop() : schedule()));
+  document.addEventListener("visibilitychange", syncSkinView);
 }
 
 /** Показати скін (ImageBitmap або null — стандартний персонаж). */
@@ -331,7 +385,8 @@ export function showSkin(canvas, skin) {
   }
   if (view.skin !== skin) {
     view.skin = skin;
-    upload();
+    // Звільнений контекст завантажить скін сам у restore().
+    if (!view.lost) upload();
   }
   schedule();
 }
@@ -339,6 +394,5 @@ export function showSkin(canvas, skin) {
 /** Вкладка «Акаунт» видима чи ні: невидимий персонаж не малюється. */
 export function setSkinViewActive(active) {
   view.active = active;
-  if (active) schedule();
-  else stop();
+  syncSkinView();
 }

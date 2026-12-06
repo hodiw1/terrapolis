@@ -36,7 +36,7 @@
 - 🧩 **Власні збірки:** підтримка *Vanilla, Fabric, Forge, NeoForge, Quilt*, імпорт та експорт архівів `.zip`, автоматичне завантаження **Java (Adoptium Temurin JRE)** і потрібних модлоадерів.
 - 🛒 **Каталог контенту:** пошук і встановлення модів, ресурс-паків, шейдерів (із підказкою та встановленням Iris / Oculus) і готових збірок (`.mrpack` з Modrinth, `.zip` з CurseForge) із фільтрацією під версію гри та завантажувач.
 - 🌐 **Проєкти спільноти:** підключення за кодом або `owner/repo`, перегляд списку публічних проєктів, швидка синхронізація збірок через дзеркала без затримок CDN та перевірка цілісності файлів за **SHA-256**.
-- 🛡️ **Дзеркала, офлайн-режим і захист даних:** автоматичний вибір найшвидшого дзеркала, автономний запуск встановлених збірок без інтернету, збереження особистих світів гравця (`saves/`) під час оновлення й ремонту, а також утиліта **Manifest Builder** із вбудованим дебагером сумісності модів для авторів проєктів.
+- 🛡️ **Дзеркала, офлайн-режим і захист даних:** автоматичний вибір найшвидшого дзеркала, автономний запуск встановлених збірок без інтернету, збереження особистих світів гравця (`saves/`) під час оновлення й ремонту, а також утиліта **Manifest Builder** для авторів проєктів: публікація збірки в один клік (SHA-256, `manifest.json`, `projects.json`, git push).
 - 🎨 **Персоналізація та налаштування:** структуровані налаштування зі швидкою навігацією по розділах, шість акцентних палітр, інтерактивний **Dynamic Island** з історією дій, звукові сповіщення та двомовний інтерфейс (`UKR` / `ENG`).
 - 🚀 **Кероване оновлення клієнта:** перевірка нових версій через **GitHub Releases** із переглядом Changelog, підтримкою обов'язкових оновлень та опціональним автооновленням.
 
@@ -64,7 +64,7 @@
 - ✅ **`v0.1.x – v0.2.x`** — Базовий каркас на Rust + Tauri v2, мульти-проєктна архітектура та графітовий UI.
 - ✅ **`v0.3.x`** — Запуск і створення збірок, система дзеркал, офлайн-режим, дебагер цілісності, підтримка стартових світів (`saves/`) та слайд-шоу фонів.
 - ✅ **`v0.4.x`** — Самостійний режим без обов'язкового проєкту, каталог контенту, акцентні палітри, єдиний акаунт `@username`, друзі з Rich Presence, спільні збірки та код відновлення.
-- 🚀 **`v0.5.x`** *(актуальний етап)* — Модульна архітектура фронтенду, швидка синхронізація дзеркал без затримок CDN, оновлені вкладки «Акаунт» і «Налаштування», обов'язкові оновлення клієнта та пре-публікаційний дебагер сумісності модів у `manifest-builder`.
+- 🚀 **`v0.5.x`** *(актуальний етап)* — Модульна архітектура фронтенду, швидка синхронізація дзеркал без затримок CDN, оновлені вкладки «Акаунт» і «Налаштування», обов'язкові оновлення клієнта та швидка публікація в `manifest-builder` з автоматичним оновленням `projects.json`.
 - 🔮 **`v0.6.x+`** — Подальший розвиток платформи та нові можливості спільноти.
 
 ---
@@ -85,7 +85,7 @@ By relying on the native Windows **WebView2** runtime and a compiled **Rust** ba
 - 🧩 **Custom Modpacks:** support for *Vanilla, Fabric, Forge, NeoForge, and Quilt*, `.zip` archive import/export, and automatic setup of **Java (Adoptium Temurin JRE)** and mod loaders.
 - 🛒 **Content Catalog:** search and install mods, resource packs, shaders (with Iris / Oculus detection and one-click install), and ready-to-play modpacks (`.mrpack` from Modrinth, `.zip` from CurseForge) filtered by game version and loader.
 - 🌐 **Community Projects:** connect via project code or `owner/repo`, browse public projects, synchronize modpacks rapidly across mirrors without CDN caching delays, and verify file integrity with **SHA-256**.
-- 🛡️ **Mirrors, Offline Mode & Data Protection:** automatic selection of the fastest mirror, offline launch for installed instances, preservation of player worlds (`saves/`) during updates and repairs, plus the **Manifest Builder** tool with a built-in mod compatibility debugger for project maintainers.
+- 🛡️ **Mirrors, Offline Mode & Data Protection:** automatic selection of the fastest mirror, offline launch for installed instances, preservation of player worlds (`saves/`) during updates and repairs, plus the **Manifest Builder** tool for project maintainers: one-click publishing (SHA-256, `manifest.json`, `projects.json`, git push).
 - 🎨 **Customization & Settings:** structured settings with a quick-jump section sidebar, six accent palettes, an interactive **Dynamic Island** with action history, audio notifications, and a bilingual interface (`UKR` / `ENG`).
 - 🚀 **Controlled Client Updates:** automatic update checks via **GitHub Releases** with Changelog preview, support for required updates, and optional auto-update.
 
@@ -113,7 +113,7 @@ By relying on the native Windows **WebView2** runtime and a compiled **Rust** ba
 - ✅ **`v0.1.x – v0.2.x`** — Core architecture on Rust + Tauri v2, multi-project structure, and graphite UI.
 - ✅ **`v0.3.x`** — Modpack launching and creation, mirror fallback system, offline mode, integrity debugger, starter worlds (`saves/`), and background slideshows.
 - ✅ **`v0.4.x`** — Standalone mode without a required project, content catalog, accent palettes, unified `@username` accounts, friends with Rich Presence, shared modpacks, and recovery codes.
-- 🚀 **`v0.5.x`** *(current)* — Modular frontend architecture, fast mirror synchronization without CDN delays, redesigned Account and Settings views, required client updates, and a pre-publish mod compatibility debugger in `manifest-builder`.
+- 🚀 **`v0.5.x`** *(current)* — Modular frontend architecture, fast mirror synchronization without CDN delays, redesigned Account and Settings views, required client updates, and fast publishing in `manifest-builder` with automatic `projects.json` updates.
 - 🔮 **`v0.6.x+`** — Further platform improvements and new community features.
 
 ---

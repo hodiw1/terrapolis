@@ -62,8 +62,14 @@ export const S = {
   /** Хмара Terrapolis відповідає (null — ще невідомо). */
   cloudOnline: null,
   /** Мережа лаунчера: true — онлайн, false — офлайн (збірки проєкту недоступні), null — ще невідомо. */
-  net: null
+  net: null,
+  /** Режим сну (подія `launcher-sleep` з Rust): вікно згорнуте під час гри, WebView приховано. */
+  asleep: false
 };
+/** Інтерфейс не на екрані (згорнуте/приховане вікно або режим сну): жодних таймерів, анімацій і кадрів. */
+export function dormant() {
+  return document.hidden || S.asleep;
+}
 /** Слоти ігрових ніків (і скінів) — збігається з `commands::MAX_PROFILES` у Rust. */
 export const PROFILE_LIMIT = 5;
 

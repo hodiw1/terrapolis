@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Terrapolis",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "identifier": "com.custom.mclauncher",
   "mainBinaryName": "Terrapolis",
   "build": {
@@ -18,7 +18,8 @@
         "resizable": true,
         "center": true,
         "minWidth": 980,
-        "minHeight": 620
+        "minHeight": 620,
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,Translate --disable-background-networking --renderer-process-limit=1"
       }
     ],
     "security": {
@@ -40,9 +41,15 @@
       "icons/icon.ico"
     ],
     "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper",
+        "silent": true
+      },
       "nsis": {
         "installMode": "currentUser",
-        "languages": ["Ukrainian", "English"]
+        "languages": ["English", "Ukrainian"],
+        "displayLanguageSelector": true,
+        "installerHooks": "./installer-hooks.nsh"
       }
     }
   }

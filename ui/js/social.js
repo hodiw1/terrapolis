@@ -13,7 +13,7 @@ import { renderPlay } from "./play.js";
 import { setLoading } from "./project.js";
 import { switchTab } from "./render.js";
 import { drawHead } from "./skins.js";
-import { S, USER_RE } from "./state.js";
+import { S, USER_RE, dormant } from "./state.js";
 import { toast } from "./toast.js";
 import { closeModal, confirmDialog, errHuman, openModal, showError } from "./ui.js";
 import { esc, formatSize, loaderName } from "./util.js";
@@ -36,7 +36,7 @@ function socialDelay() {
 function scheduleSocial(delay = socialDelay()) {
   clearTimeout(socialTimer);
   // У прихованому вікні не опитуємо: після повернення visibilitychange запросить свіжий знімок.
-  socialTimer = el.app.hidden || document.hidden ? 0 : setTimeout(() => loadSocial({ quiet: true }), delay);
+  socialTimer = el.app.hidden || dormant() ? 0 : setTimeout(() => loadSocial({ quiet: true }), delay);
 }
 export function pauseSocial() {
   clearTimeout(socialTimer);
@@ -118,7 +118,7 @@ export function renderFriendsBadge() {
 /* живий таймер гри */
 
 export function syncFriendTicker() {
-  const on = S.tab === "friends" && !el.app.hidden && !document.hidden;
+  const on = S.tab === "friends" && !el.app.hidden && !dormant();
   if (on && !tickerTimer) tickerTimer = setInterval(tickTimers, 1000);
   else if (!on && tickerTimer) {
     clearInterval(tickerTimer);

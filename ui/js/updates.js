@@ -1,5 +1,5 @@
 import { invoke } from "./api.js";
-import { prefetchAssets } from "./assets.js";
+import { prefetchAssets, storageGet, storageSet } from "./assets.js";
 import { $, el } from "./dom.js";
 import { renderHero } from "./hero.js";
 import { plural, t } from "./i18n.js";
@@ -15,6 +15,39 @@ import { closeModal, errHuman, openModal } from "./ui.js";
 import { errText, esc } from "./util.js";
 
 /* ═══════════════════════════ СТАРТ ═══════════════════════════ */
+
+/* ═══ Microsoft Edge WebView2 Runtime: пропозиція оновити застарілу версію ═══ */
+
+/** «Пізніше» відкладає пропозицію на тиждень (або доки версія WebView2 не зміниться). */
+const WEBVIEW_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
+export async function checkWebview() {
+  let status;
+  try {
+    status = await invoke("check_webview");
+  } catch {
+    return;
+  }
+  if (!status?.outdated) return;
+  const snoozed = storageGet("wv2:skip");
+  if (snoozed?.installed === status.installed && Date.now() - snoozed.at < WEBVIEW_SNOOZE_MS) return;
+  const versions = status.latest ? t("wv2.versions", { installed: status.installed, latest: status.latest }) : t("wv2.installed", { installed: status.installed });
+  toast({
+    id: "webview",
+    icon: "alert",
+    tone: "warn",
+    title: t("wv2.title"),
+    text: t("wv2.text") + " " + versions,
+    actions: [
+      { id: "later", label: t("wv2.later"), kind: "plain", onClick: () => storageSet("wv2:skip", { installed: status.installed, at: Date.now() }) },
+      {
+        id: "update",
+        label: t("wv2.update"),
+        kind: "primary",
+        onClick: () => invoke("open_webview_download").catch((error) => setIsland("error", errHuman(error)))
+      }
+    ]
+  });
+}
 
 /* ═══ оновлення лаунчера: сповіщення, Changelog, встановлення ═══ */
 
