@@ -9,16 +9,17 @@ import { closeMenu, renderList, renderTop, scheduleServerPing, stopServerPing } 
 import { closeIsland, idleIsland, paintHistory, silently } from "./island.js";
 import { MOTION, holdMotion, settled } from "./motion.js";
 import { OB, paintMigration, paintRecoveryChoice, renderProjectList } from "./onboarding.js";
-import { renderNickNote, renderRamNote } from "./play.js";
+import { renderRamNote } from "./play.js";
 import { renderProfiles } from "./profiles.js";
 import { renderSteps } from "./progress.js";
 import { loadChangelog, paintChangelog, renderProject } from "./project.js";
+import { renderNickNote } from "./quick.js";
 import { refreshSettings } from "./settings.js";
 import { setSkinViewActive } from "./skin3d.js";
 import { renderHeads } from "./skins.js";
 import { loadSocial, markRequestsSeen, renderFriends, resetFriendsSig, syncFriendTicker } from "./social.js";
 import { S, dormant, reduceMotion } from "./state.js";
-import { renderThemeGrid } from "./theme.js";
+import { onboardingThemes, renderThemeGrid } from "./theme.js";
 import { dismissToast } from "./toast.js";
 import { hideTip } from "./tooltip.js";
 import { showUpdateToast } from "./updates.js";
@@ -40,10 +41,21 @@ export function moveNavIndicator(spot, smooth) {
   // Перехід повертається після кадру з новою позицією — без примусового перерахунку.
   if (!smooth) requestAnimationFrame(() => requestAnimationFrame(() => (el.navInd.style.transition = "")));
 }
+/** Прихована вкладка має display: none, тож після показу анімації її вмісту почалися б спочатку:
+ *  рядки вдруге «в'їжджали» б слідом за вкладкою. Рухається лише сама вкладка, решта — вже на місці. */
+function settleContent(view) {
+  requestAnimationFrame(() => {
+    for (const animation of view.getAnimations({ subtree: true })) {
+      const { effect } = animation;
+      if (effect.target !== view && Number.isFinite(effect.getComputedTiming().endTime)) animation.finish();
+    }
+  });
+}
 export function switchTab(name, smooth = true) {
   // Геометрію пункту меню читаємо, поки DOM ще не чіпали: інакше посеред кадру — перерахунок.
   const target = el.nav.querySelector(`.nav-item[data-tab="${name}"]`);
   const spot = target ? { offsetTop: target.offsetTop, offsetHeight: target.offsetHeight } : null;
+  const moved = S.tab !== name;
   holdMotion(MOTION.view);
   closeMenu();
   closeAccountPop();
@@ -58,6 +70,7 @@ export function switchTab(name, smooth = true) {
     const on = view.dataset.view === name;
     view.classList.toggle("on", on);
     view.inert = !on;
+    if (on && moved) settleContent(view);
   }
   for (const button of el.nav.querySelectorAll(".nav-item")) {
     const on = button.dataset.tab === name;
@@ -96,7 +109,7 @@ export function setLang(next) {
   }
   if (!el.onboarding.hidden) {
     renderProjectList();
-    renderThemeGrid(el.obThemes, OB.theme);
+    renderThemeGrid(el.obThemes, OB.theme, onboardingThemes(OB.theme));
     if (OB.step === 3) paintMigration();
     else if (OB.step === 1 && OB.recovery) paintRecoveryChoice();
   }

@@ -228,6 +228,7 @@ export async function openContentDialog(id = S.activeId, startKind = "") {
     const locked = cfLocked();
     const off = locked || blocked();
     $("mQuery").placeholder = contentPlaceholder(M.kind, M.source);
+    $("mQuery").title = t("mods.linkTip");
     $("mQuery").disabled = off;
     $("mCfNote").hidden = !locked || blocked();
     $("mResults").hidden = off;
@@ -300,7 +301,7 @@ export async function openContentDialog(id = S.activeId, startKind = "") {
     const mc = M.kind === "modpack" && hit.game_versions?.length ? " · " + t("mp.mc", { v: hit.game_versions[0] }) : "";
     return `<div class="mod-row is-clickable enter" data-pid="${esc(hit.id)}" tabindex="0" role="group" aria-label="${esc(hit.title + " — " + t("md.hint"))}" style="--i:${Math.min(index, 10)}">
         ${modIcon(hit.icon_url)}
-        <span class="mod-info"><b>${esc(hit.title)}</b><small>${esc(t("mods.by", { author: hit.author || "?" }))} · ↓ ${esc(formatCount(hit.downloads))}${esc(mc)}</small><span class="mod-desc">${esc(hit.description)}</span><span class="mod-err" hidden></span></span>
+        <span class="mod-info"><b>${esc(hit.title)}${hit.check_version ? `<span class="mod-check" title="${esc(t("mods.checkVersionTip"))}">${ICONS.alert}${esc(t("mods.checkVersion"))}</span>` : ""}</b><small>${esc(t("mods.by", { author: hit.author || "?" }))} · ↓ ${esc(formatCount(hit.downloads))}${esc(mc)}</small><span class="mod-desc">${esc(hit.description)}</span><span class="mod-err" hidden></span></span>
         <span class="mod-act">
           <span class="dd-mount" data-ver="${esc(hit.id)}"></span>
           <button class="btn btn-sm ${done ? "btn-ghost" : "btn-primary"}${busy ? " loading" : ""}" type="button" data-install="${esc(hit.id)}" ${done || busy ? "disabled" : ""}><span class="btn-spin" aria-hidden="true"></span><span class="btn-text">${esc(label)}</span></button>
@@ -340,7 +341,7 @@ export async function openContentDialog(id = S.activeId, startKind = "") {
       picker.mount(mount);
       M.pickers.push(picker);
     }
-    $("mMore").hidden = M.hits.length >= M.total || !M.hits.length;
+    $("mMore").hidden = M.offset >= M.total || !M.hits.length;
   };
 
   const refreshInstallButtons = () => {
@@ -608,11 +609,32 @@ export async function openContentDialog(id = S.activeId, startKind = "") {
       // Картки з іконками вставляються вже після появи вікна.
       await settled();
       if (gen !== catalogSearchGen || !live()) return;
+      // Пряме посилання на проєкт іншого типу чи з іншої платформи — відкриваємо потрібну вкладку.
+      const direct = page.direct ? page.hits[0] : null;
+      if (direct?.project_type && direct.project_type !== kind && kinds.includes(direct.project_type)) {
+        switchKind(direct.project_type, query);
+        return;
+      }
+      if (direct?.source && direct.source !== M.source && MOD_SOURCES.some((s) => s.id === direct.source)) {
+        M.source = direct.source;
+        M.category = "";
+        renderSource();
+        loadCategories();
+      }
       M.total = page.total_hits;
       const from = append ? M.hits.length : 0;
       M.hits = append ? M.hits.concat(page.hits) : page.hits;
-      M.offset = M.hits.length;
-      if (hint) hint.textContent = query || M.category ? "" : t(kind === "modpack" ? "content.popularPacks" : kind === "mod" ? "mods.popular" : "content.popular");
+      // Додаткові картки fallback-пошуку не зсувають сторінки платформи.
+      M.offset = Number.isFinite(page.next_offset) && page.next_offset > 0 ? page.next_offset : M.hits.length;
+      const relaxed = M.hits.some((h) => h.check_version);
+      if (hint)
+        hint.textContent = direct
+          ? t("mods.linkFound")
+          : relaxed
+            ? t("mods.fallbackHint")
+            : query || M.category
+              ? ""
+              : t(kind === "modpack" ? "content.popularPacks" : kind === "mod" ? "mods.popular" : "content.popular");
       renderResults(from);
       if (!M.hits.length) $("mResults").innerHTML = `<div class="empty small">${esc(t("mods.nothing"))}</div>`;
     } catch (error) {
@@ -706,20 +728,20 @@ export async function openContentDialog(id = S.activeId, startKind = "") {
   };
 
   /** Перемикання типу контенту: пошук, категорії й встановлене — для нового типу. */
-  const switchKind = (kind) => {
+  const switchKind = (kind, keepQuery = "") => {
     if (kind === M.kind || !kinds.includes(kind)) return;
     closePickers();
     catDd?.close();
     M.kind = kind;
     M.category = "";
-    M.query = "";
+    M.query = keepQuery;
     M.hits = [];
     M.offset = 0;
     M.total = 0;
     catalogSearchGen++;
     M.listSeq++;
     M.installed = [];
-    if ($("mQuery")) $("mQuery").value = "";
+    if ($("mQuery")) $("mQuery").value = keepQuery;
     if ($("mList")) $("mList").innerHTML = skeletons;
     catDd?.setItems([{ value: "", label: t("mods.allCategories") }], "");
     renderKind();

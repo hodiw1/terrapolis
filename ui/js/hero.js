@@ -1,6 +1,6 @@
 import { invoke } from "./api.js";
 import { paintHeroImage, resolveAsset } from "./assets.js";
-import { el } from "./dom.js";
+import { $, el } from "./dom.js";
 import { plural, t } from "./i18n.js";
 import { mergeInstance, renderServer } from "./instances.js";
 import { setIsland } from "./island.js";
@@ -49,6 +49,8 @@ export function renderHero() {
     el.ramNote.hidden = true;
     el.modsBtn.hidden = true;
     el.coopBtn.hidden = true;
+    $("manageBtn").hidden = true;
+    $("consoleBtn").hidden = true;
     el.healthBadge.hidden = true;
     el.heroMark.hidden = true;
     paintHeroImage(null);
@@ -83,6 +85,9 @@ export function renderHero() {
   // «Гра з другом» і бейдж Інспектора — для власних збірок із модами.
   const tools = inst.custom && !vanilla;
   el.coopBtn.hidden = !tools;
+  // Керування збіркою (сервери, світи, скріншоти, папки) і консоль гри (за налаштуванням).
+  $("manageBtn").hidden = !(inst.installed || inst.custom);
+  $("consoleBtn").hidden = !S.settings?.show_console;
   const health = tools && inst.installed ? S.health[inst.id] : null;
   el.healthBadge.hidden = !health;
   if (health) {

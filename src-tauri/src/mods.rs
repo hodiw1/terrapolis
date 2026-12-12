@@ -201,6 +201,12 @@ pub struct ModHit {
     pub categories: Vec<String>,
     /// Найновіші версії Minecraft проєкту (для карток готових збірок).
     pub game_versions: Vec<String>,
+    /// Платформа картки: modrinth | curseforge (посилання з іншої платформи перемикає каталог).
+    pub source: String,
+    /// Тип проєкту: mod | resourcepack | shader | modpack (для посилань — щоб відкрити потрібну вкладку).
+    pub project_type: String,
+    /// Знайдено без фільтра версії гри / завантажувача: сумісність треба перевірити.
+    pub check_version: bool,
 }
 
 #[derive(Serialize, Default)]
@@ -208,6 +214,110 @@ pub struct SearchPage {
     pub hits: Vec<ModHit>,
     pub total_hits: u64,
     pub offset: u64,
+    /// Звідки продовжувати «Показати ще» (додаткові картки fallback-пошуку не зсувають сторінки).
+    pub next_offset: u64,
+    /// Картку відкрито за прямим посиланням / slug.
+    pub direct: bool,
+}
+
+/// Менше результатів за суворим фільтром — шукаємо ще й без нього.
+pub const FALLBACK_MIN: usize = 5;
+
+/// Посилання на проєкт Modrinth / CurseForge (або `modrinth:slug`, `curseforge:123`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProjectLink {
+    pub source: Source,
+    /// slug або id проєкту.
+    pub slug: String,
+}
+
+/// Розпізнає пряме посилання на проєкт у рядку пошуку каталогу.
+pub fn parse_project_link(raw: &str) -> Option<ProjectLink> {
+    let text = raw.trim();
+    for (prefix, source) in [("modrinth:", Source::Modrinth), ("curseforge:", Source::CurseForge), ("cf:", Source::CurseForge)] {
+        if let Some(rest) = text.strip_prefix(prefix) {
+            let slug = rest.trim().to_string();
+            return check_api_id(&slug).is_ok().then_some(ProjectLink { source, slug });
+        }
+    }
+    let lower = text.to_ascii_lowercase();
+    let rest = lower
+        .strip_prefix("https://")
+        .or_else(|| lower.strip_prefix("http://"))
+        .unwrap_or(&lower);
+    let rest = rest.strip_prefix("www.").unwrap_or(rest);
+    let (host, path) = rest.split_once('/')?;
+    let path = path.split(['?', '#']).next().unwrap_or("");
+    let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
+    // Регістр slug зберігаємо з оригінального рядка (id Modrinth чутливі до регістру).
+    // `lower` — та сама довжина в байтах, що й `text` (ASCII-нижній регістр), тож позиція
+    // частини шляху в `lower` збігається з її позицією в оригіналі.
+    let original = |part: &str| -> String {
+        let start = part.as_ptr() as usize - lower.as_ptr() as usize;
+        text.get(start..start + part.len()).unwrap_or(part).to_string()
+    };
+    let link = match host {
+        "modrinth.com" => {
+            const KINDS: [&str; 8] = ["mod", "plugin", "datapack", "resourcepack", "shader", "modpack", "project", "mods"];
+            match parts.as_slice() {
+                [kind, slug, ..] if KINDS.contains(kind) => ProjectLink { source: Source::Modrinth, slug: original(slug) },
+                _ => return None,
+            }
+        }
+        "curseforge.com" | "legacy.curseforge.com" => match parts.as_slice() {
+            ["minecraft", _class, slug, ..] => ProjectLink { source: Source::CurseForge, slug: slug.to_string() },
+            ["projects", id, ..] => ProjectLink { source: Source::CurseForge, slug: id.to_string() },
+            _ => return None,
+        },
+        _ => return None,
+    };
+    check_api_id(&link.slug).is_ok().then_some(link)
+}
+
+/// Запит схожий на slug проєкту (одне «слово» з латиниці, цифр, `-`, `_`).
+pub fn looks_like_slug(query: &str) -> bool {
+    let query = query.trim();
+    query.len() >= 2 && check_api_id(query).is_ok()
+}
+
+fn normalize(text: &str) -> String {
+    text.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+}
+
+/// Наскільки картка точно збігається із запитом: 2 — назва/slug повністю, 1 — назва починається із запиту.
+pub fn match_score(query: &str, hit: &ModHit) -> u8 {
+    let q = normalize(query);
+    if q.is_empty() {
+        return 0;
+    }
+    let (title, slug) = (normalize(&hit.title), normalize(&hit.slug));
+    if title == q || slug == q || hit.id.eq_ignore_ascii_case(query.trim()) {
+        2
+    } else if title.starts_with(&q) || slug.starts_with(&q) {
+        1
+    } else {
+        0
+    }
+}
+
+/// Точні збіги назви маловідомих модів — нагору, решта зберігає порядок релевантності платформи.
+pub fn rank_hits(query: &str, hits: &mut [ModHit]) {
+    hits.sort_by_key(|hit| std::cmp::Reverse(match_score(query, hit)));
+}
+
+/// Додає до суворих результатів ті, що знайшлися без фільтра (з позначкою «Перевірте версію»).
+pub fn merge_fallback(page: &mut SearchPage, extra: Vec<ModHit>) {
+    for mut hit in extra {
+        if page.hits.iter().any(|h| h.id == hit.id) {
+            continue;
+        }
+        hit.check_version = true;
+        page.hits.push(hit);
+    }
+}
+
+pub fn needs_fallback(query: &str, offset: u32, strict_hits: usize) -> bool {
+    !query.trim().is_empty() && offset == 0 && strict_hits < FALLBACK_MIN
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -280,10 +390,117 @@ pub async fn search(
     category: Option<&str>,
     offset: u32,
 ) -> Result<SearchPage> {
-    match api.source {
-        Source::Modrinth => modrinth::search(api.client, target, query, category, offset).await,
-        Source::CurseForge => curseforge::search(api, target, query, category, offset).await,
+    let query = query.trim();
+    // Пряме посилання (або `modrinth:slug`) — одразу картка проєкту, навіть з іншої платформи.
+    if let Some(link) = parse_project_link(query) {
+        return lookup_page(api, target, &link).await;
     }
+    let mut page = search_raw(api, target, query, category, offset, true).await?;
+    page.next_offset = page.offset + page.hits.len() as u64;
+    if query.is_empty() || offset > 0 {
+        return Ok(page);
+    }
+    rank_hits(query, &mut page.hits);
+    let exact = page.hits.iter().any(|hit| match_score(query, hit) == 2);
+    let fallback = needs_fallback(query, offset, page.hits.len());
+    let slug = !exact && looks_like_slug(query);
+    if !fallback && !slug {
+        return Ok(page);
+    }
+    // Нішеві моди: без фільтра версії/завантажувача і точний slug — паралельно.
+    let relaxed = async {
+        if fallback {
+            search_raw(api, target, query, category, 0, false).await.map(|p| p.hits).unwrap_or_default()
+        } else {
+            Vec::new()
+        }
+    };
+    let by_slug = async {
+        if slug {
+            lookup(api, target, query).await.ok().flatten()
+        } else {
+            None
+        }
+    };
+    let (relaxed, by_slug) = futures_util::join!(relaxed, by_slug);
+    if let Some(hit) = by_slug {
+        if !page.hits.iter().any(|h| h.id == hit.id) {
+            page.hits.insert(0, hit);
+        }
+    }
+    let mut extra = relaxed;
+    rank_hits(query, &mut extra);
+    merge_fallback(&mut page, extra);
+    // Точний збіг (зокрема знайдений без фільтра) — першим.
+    rank_hits(query, &mut page.hits);
+    Ok(page)
+}
+
+async fn search_raw(
+    api: &Api<'_>,
+    target: &Target,
+    query: &str,
+    category: Option<&str>,
+    offset: u32,
+    strict: bool,
+) -> Result<SearchPage> {
+    let mut page = match api.source {
+        Source::Modrinth => modrinth::search(api.client, target, query, category, offset, strict).await?,
+        Source::CurseForge => curseforge::search(api, target, query, category, offset, strict).await?,
+    };
+    for hit in &mut page.hits {
+        hit.source = api.source.id().to_string();
+        if hit.project_type.is_empty() {
+            hit.project_type = target.kind.modrinth_type().to_string();
+        }
+    }
+    Ok(page)
+}
+
+/// Проєкт за slug / id на платформі `api` (картка з позначкою сумісності).
+async fn lookup(api: &Api<'_>, target: &Target, slug: &str) -> Result<Option<ModHit>> {
+    let hit = match api.source {
+        Source::Modrinth => modrinth::lookup(api.client, target, slug).await?,
+        Source::CurseForge => curseforge::lookup(api, target, slug).await?,
+    };
+    Ok(hit.map(|mut hit| {
+        hit.source = api.source.id().to_string();
+        hit
+    }))
+}
+
+async fn lookup_page(api: &Api<'_>, target: &Target, link: &ProjectLink) -> Result<SearchPage> {
+    if link.source == Source::CurseForge && !ENABLE_CURSEFORGE {
+        return Source::parse("curseforge").map(|_| SearchPage::default());
+    }
+    let other = Api {
+        client: api.client,
+        source: link.source,
+        key: api.key,
+    };
+    let hit = lookup(&other, target, &link.slug).await?;
+    let Some(hit) = hit else {
+        return fail(tr("Проєкт за посиланням не знайдено", "No project found for this link"));
+    };
+    Ok(SearchPage {
+        hits: vec![hit],
+        total_hits: 1,
+        offset: 0,
+        next_offset: 1,
+        direct: true,
+    })
+}
+
+/// Чи сумісні версії гри / завантажувачі проєкту зі збіркою (`None` — невідомо).
+pub fn compatible(target: &Target, game_versions: &[String], loaders: &[String]) -> bool {
+    let version_ok = target.minecraft_version.is_empty()
+        || game_versions.is_empty()
+        || game_versions.iter().any(|v| v == &target.minecraft_version);
+    let wanted = target.loaders();
+    let loader_ok = wanted.is_empty()
+        || loaders.is_empty()
+        || loaders.iter().any(|l| wanted.contains(&l.to_lowercase().as_str()));
+    version_ok && loader_ok
 }
 
 pub async fn categories(api: &Api<'_>, kind: ContentKind) -> Result<Vec<Category>> {
@@ -763,6 +980,86 @@ mod tests {
         assert!(target.loaders().is_empty());
         assert!(Target::content(ContentKind::Mod, "1.21.1", "vanilla").is_err());
         assert_eq!(Target::content(ContentKind::Mod, "1.20.1", "neoforge").unwrap().loaders(), vec!["neoforge", "forge"]);
+    }
+
+    fn hit(id: &str, title: &str, slug: &str) -> ModHit {
+        ModHit {
+            id: id.into(),
+            title: title.into(),
+            slug: slug.into(),
+            ..ModHit::default()
+        }
+    }
+
+    #[test]
+    fn project_links_and_slugs_are_recognized() {
+        let m = |slug: &str| Some(ProjectLink { source: Source::Modrinth, slug: slug.into() });
+        let c = |slug: &str| Some(ProjectLink { source: Source::CurseForge, slug: slug.into() });
+        assert_eq!(parse_project_link("https://modrinth.com/mod/Tiny-Niche-Mod"), m("Tiny-Niche-Mod"));
+        assert_eq!(parse_project_link("modrinth.com/shader/complementary-reimagined/versions?l=iris"), m("complementary-reimagined"));
+        assert_eq!(parse_project_link("https://www.modrinth.com/project/AANobbMI#about"), m("AANobbMI"));
+        assert_eq!(parse_project_link("modrinth:sodium"), m("sodium"));
+        assert_eq!(parse_project_link("https://www.curseforge.com/minecraft/mc-mods/jei"), c("jei"));
+        assert_eq!(parse_project_link("https://curseforge.com/minecraft/texture-packs/faithful-32x/files"), c("faithful-32x"));
+        assert_eq!(parse_project_link("cf:238222"), c("238222"));
+        for not_link in ["sodium", "https://example.com/mod/x", "https://modrinth.com/mods", "https://modrinth.com/mod/../etc", "modrinth:a b"] {
+            assert_eq!(parse_project_link(not_link), None, "{not_link}");
+        }
+        assert!(looks_like_slug("tiny-niche-mod") && looks_like_slug("AANobbMI"));
+        assert!(!looks_like_slug("two words") && !looks_like_slug("x"));
+    }
+
+    #[test]
+    fn exact_matches_go_first_and_fallback_is_marked() {
+        let mut hits = vec![hit("1", "Sodium Extra", "sodium-extra"), hit("2", "Popular Mod", "popular"), hit("3", "Tiny Niche", "tiny-niche")];
+        rank_hits("tiny niche", &mut hits);
+        assert_eq!(hits[0].id, "3");
+        // Стабільне сортування: решта лишається в порядку платформи.
+        assert_eq!(hits.iter().map(|h| h.id.as_str()).collect::<Vec<_>>(), ["3", "1", "2"]);
+        assert_eq!(match_score("tiny-niche", &hits[0]), 2);
+        assert_eq!(match_score("tiny", &hits[0]), 1);
+        assert_eq!(match_score("zzz", &hits[0]), 0);
+
+        assert!(needs_fallback("niche", 0, 0));
+        assert!(needs_fallback("niche", 0, FALLBACK_MIN - 1));
+        assert!(!needs_fallback("niche", 0, FALLBACK_MIN));
+        assert!(!needs_fallback("", 0, 0), "порожній запит — це «популярне», fallback не потрібен");
+        assert!(!needs_fallback("niche", 20, 0), "лише перша сторінка");
+
+        let mut page = SearchPage { hits: vec![hit("1", "A", "a")], total_hits: 1, ..SearchPage::default() };
+        merge_fallback(&mut page, vec![hit("1", "A", "a"), hit("9", "Niche", "niche")]);
+        assert_eq!(page.hits.len(), 2);
+        assert!(!page.hits[0].check_version);
+        assert!(page.hits[1].check_version, "картка з fallback має бейдж «Перевірте версію»");
+    }
+
+    #[test]
+    fn relaxed_search_drops_version_and_loader_filters() {
+        let target = Target::new("1.20.1", "quilt").unwrap();
+        let strict = crate::modrinth::search_facets(&target, Some("magic"), true).iter().map(|f| f.to_string()).collect::<Vec<_>>().join(",");
+        assert!(strict.contains("versions:1.20.1") && strict.contains("categories:quilt") && strict.contains("categories:fabric"));
+        let relaxed = crate::modrinth::search_facets(&target, Some("magic"), false).iter().map(|f| f.to_string()).collect::<Vec<_>>().join(",");
+        assert!(relaxed.contains("project_type:mod") && relaxed.contains("categories:magic"));
+        assert!(!relaxed.contains("versions:") && !relaxed.contains("categories:quilt"));
+
+        let names = |params: Vec<(&str, String)>| params.into_iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>();
+        let strict = names(crate::curseforge::search_params(&target, "niche", None, 0, true));
+        assert!(strict.contains(&"gameVersion=1.20.1".to_string()) && strict.iter().any(|p| p.starts_with("modLoaderType=")));
+        assert!(strict.contains(&"sortField=1".to_string()), "із запитом — релевантність");
+        let relaxed = names(crate::curseforge::search_params(&target, "niche", None, 0, false));
+        assert!(!relaxed.iter().any(|p| p.starts_with("gameVersion=") || p.starts_with("modLoaderType=")));
+        let popular = names(crate::curseforge::search_params(&target, "", None, 0, true));
+        assert!(popular.contains(&"sortField=2".to_string()));
+    }
+
+    #[test]
+    fn compatibility_check() {
+        let target = Target::new("1.21.1", "fabric").unwrap();
+        let v = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert!(compatible(&target, &v(&["1.21.1", "1.21"]), &v(&["fabric", "quilt"])));
+        assert!(!compatible(&target, &v(&["1.20.1"]), &v(&["fabric"])));
+        assert!(!compatible(&target, &v(&["1.21.1"]), &v(&["forge"])));
+        assert!(compatible(&target, &[], &[]), "невідомо — не блокуємо");
     }
 
     #[test]

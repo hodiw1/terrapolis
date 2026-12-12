@@ -674,12 +674,29 @@ export async function openModUpdates(id = S.activeId) {
 
 /* ═══════════════════════════ 4. ГРА З ДРУГОМ ═══════════════════════════ */
 
+let coopOpen = false;
+/** Майстер «Гра з другом» для збірки з модами. Повторний клік, поки вікно відкрите, ігнорується. */
 export async function openCoopWizard(id = S.activeId) {
+  if (coopOpen) return;
   const inst = find(id);
   if (!modded(inst)) {
     setIsland("warn", t("coop.needLoader"));
     return;
   }
+  if (S.busy || S.updating) {
+    setIsland("warn", t("coop.busy"));
+    return;
+  }
+  coopOpen = true;
+  try {
+    await coopWizard(id, inst);
+  } finally {
+    coopOpen = false;
+  }
+}
+async function coopWizard(id, inst) {
+  // Збірку ще не встановлено: моди для гри з другом додадуться зараз, грати — після встановлення.
+  const notInstalled = !inst.installed;
   const form = { mode: "lan" };
   const steps = () => `<ol class="coop-steps">${[1, 2, 3].map((n) => `<li>${esc(t(`coop.${form.mode}${n}`))}</li>`).join("")}</ol>`;
   const choice = openModal({
@@ -692,7 +709,8 @@ export async function openCoopWizard(id = S.activeId) {
       <div class="coop-how" id="coopHow">${steps()}</div>
       ${checkHtml("coopOffline", t("coop.offline"), t("coop.offlineHint"))}
       ${checkHtml("coopVoice", t("coop.voice"), t("coop.voiceHint"))}
-      <p class="hint">${esc(t("coop.samePack"))}</p>`,
+      <p class="hint">${esc(t("coop.samePack"))}</p>
+      ${notInstalled ? `<p class="hint warn">${esc(t("coop.notInstalled"))}</p>` : ""}`,
     buttons: [
       { id: "share", label: t("coop.share"), kind: "ghost", left: true },
       { id: "cancel", label: t("common.cancel"), kind: "ghost" },
@@ -708,15 +726,17 @@ export async function openCoopWizard(id = S.activeId) {
   if (picked !== "ok") return;
   const internet = form.mode === "internet";
   if (!internet && !form.offline && !form.voice) {
-    setIsland("ok", t("coop.ready"));
+    setIsland(notInstalled ? "warn" : "ok", t(notInstalled ? "coop.readyInstall" : "coop.ready"));
     return;
   }
   if (S.running === id) return setIsland("warn", t("mods.running"));
+  if (S.busy || S.updating) return setIsland("warn", t("coop.busy"));
   try {
     const report = await busy("coop", t("coop.installing"), () => invoke("setup_coop", { instanceId: id, internet, offlineFriend: form.offline, voice: form.voice }));
     if (!report) return;
     await refreshInstance(id);
-    setIsland(report.missing.length ? "warn" : "ok", report.missing.length ? t("coop.partial", { list: report.missing.join(", ") }) : t("coop.done"));
+    if (report.missing.length) setIsland("warn", t("coop.partial", { list: report.missing.join(", ") }));
+    else setIsland(notInstalled ? "warn" : "ok", t(notInstalled ? "coop.doneInstall" : "coop.done"));
   } catch (error) {
     setIsland("error", errHuman(error));
     showError(error);
@@ -726,6 +746,21 @@ export async function openCoopWizard(id = S.activeId) {
 /* ═══════════════════════════ 5. ВІДЕОКАРТА І ПК ═══════════════════════════ */
 
 const GPU_CHOICES = ["auto", "discrete", "integrated"];
+/** Стандартний вибір (як у бекенді): дискретна, якщо вона є або список невідомий; інакше «Авто». */
+const DEFAULT_GPU = "discrete";
+function defaultGpu(specs) {
+  const real = (specs?.gpus || []).filter((g) => g.kind !== "virtual");
+  return !real.length || real.some((g) => g.kind === "discrete") ? DEFAULT_GPU : "auto";
+}
+/** Обраної відеокарти фізично немає — гра запуститься як «Авто». */
+function gpuMissing(specs, value) {
+  const real = (specs?.gpus || []).filter((g) => g.kind !== "virtual");
+  return Boolean(real.length) && (value === "discrete" || value === "integrated") && !real.some((g) => g.kind === value);
+}
+function gpuHint(specs, value) {
+  const found = gpuDetected(specs) || t("gpu.none");
+  return gpuMissing(specs, value) ? found + " · " + t("gpu.missing", { v: t("gpu." + value) }) : found;
+}
 let specsCache = null;
 function loadSpecs() {
   specsCache ||= invoke("get_pc_specs").catch((error) => {
@@ -746,28 +781,40 @@ function gpuDetected(specs) {
 export function renderGpuSetting() {
   const seg = $("gpuSeg");
   if (!seg) return;
-  const value = S.settings?.gpu_preference || "auto";
-  for (const button of seg.querySelectorAll("[data-gpu]")) {
-    const on = button.dataset.gpu === value;
-    button.classList.toggle("on", on);
-    button.setAttribute("aria-checked", on);
-  }
+  const mark = (value) => {
+    for (const button of seg.querySelectorAll("[data-gpu]")) {
+      const on = button.dataset.gpu === value;
+      button.classList.toggle("on", on);
+      button.setAttribute("aria-checked", on);
+    }
+  };
+  mark(S.settings?.gpu_preference || DEFAULT_GPU);
   loadSpecs()
     .then((specs) => {
+      // Гравець ще не обирав сам — бекенд підлаштував вибір під знайдені адаптери (get_pc_specs).
+      if (S.settings && !S.settings.gpu_user_set) S.settings.gpu_preference = defaultGpu(specs);
+      const value = S.settings?.gpu_preference || DEFAULT_GPU;
+      mark(value);
       const hint = $("gpuFound");
-      if (hint) hint.textContent = gpuDetected(specs) || t("gpu.none");
+      if (hint) {
+        hint.textContent = gpuHint(specs, value);
+        hint.classList.toggle("warn", gpuMissing(specs, value));
+      }
     })
     .catch(() => {});
 }
 async function saveGpu(value) {
   if (!GPU_CHOICES.includes(value)) return;
   const previous = S.settings.gpu_preference;
+  const userSet = S.settings.gpu_user_set;
   S.settings.gpu_preference = value;
+  S.settings.gpu_user_set = true;
   renderGpuSetting();
   try {
     await invoke("save_settings", { patch: { gpu_preference: value } });
   } catch (error) {
     S.settings.gpu_preference = previous;
+    S.settings.gpu_user_set = userSet;
     renderGpuSetting();
     setIsland("error", errHuman(error));
   }
@@ -777,7 +824,7 @@ export async function openGpuDialog(id = S.activeId) {
   const inst = find(id);
   if (!inst?.custom) return;
   let value = inst.gpu_preference || "";
-  const global = t("gpu." + (S.settings?.gpu_preference || "auto"));
+  const global = t("gpu." + (S.settings?.gpu_preference || DEFAULT_GPU));
   const choice = openModal({
     icon: "image",
     title: t("gpu.packTitle", { name: inst.name }),
@@ -789,11 +836,22 @@ export async function openGpuDialog(id = S.activeId) {
       { id: "ok", label: t("common.save"), kind: "primary" }
     ]
   });
-  bindSeg($("gpuPack"), (v) => (value = v));
+  let specsNow = null;
+  const paintFound = () => {
+    const node = $("gpuPackFound");
+    if (!node || !specsNow) return;
+    const effective = value || S.settings?.gpu_preference || DEFAULT_GPU;
+    node.textContent = gpuHint(specsNow, effective);
+    node.classList.toggle("warn", gpuMissing(specsNow, effective));
+  };
+  bindSeg($("gpuPack"), (v) => {
+    value = v;
+    paintFound();
+  });
   loadSpecs()
     .then((specs) => {
-      const node = $("gpuPackFound");
-      if (node) node.textContent = gpuDetected(specs) || t("gpu.none");
+      specsNow = specs;
+      paintFound();
     })
     .catch(() => {});
   if ((await choice) !== "ok") return;

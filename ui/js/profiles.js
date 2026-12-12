@@ -6,7 +6,7 @@ import { lang, t } from "./i18n.js";
 import { ICONS } from "./icons.js";
 import { setIsland } from "./island.js";
 import { isMoving, settled } from "./motion.js";
-import { renderNickNote } from "./play.js";
+import { renderNickNote } from "./quick.js";
 import { showSkin } from "./skin3d.js";
 import { drawHead, forgetSkin, loadSkin, renderHeads } from "./skins.js";
 import { NICK_RE, PROFILE_LIMIT, S, activeProfile, current, reduceMotion } from "./state.js";

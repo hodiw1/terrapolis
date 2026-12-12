@@ -4,11 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Terrapolis</title>
+<!-- До стилів і першого кадру: тема з минулого запуску, щоб вікно не блимало -->
+<script src="js/prepaint.js"></script>
 <link rel="stylesheet" href="style.css">
 <!-- Усі модулі завантажуються паралельно, а не хвилями в міру розбору import -->
 <link rel="modulepreload" href="js/account.js">
 <link rel="modulepreload" href="js/actions.js">
 <link rel="modulepreload" href="js/api.js">
+<link rel="modulepreload" href="js/appearance.js">
 <link rel="modulepreload" href="js/assets.js">
 <link rel="modulepreload" href="js/audio.js">
 <link rel="modulepreload" href="js/catalog.js">
@@ -21,6 +24,7 @@
 <link rel="modulepreload" href="js/instances.js">
 <link rel="modulepreload" href="js/island.js">
 <link rel="modulepreload" href="js/main.js">
+<link rel="modulepreload" href="js/manage.js">
 <link rel="modulepreload" href="js/markdown.js">
 <link rel="modulepreload" href="js/motion.js">
 <link rel="modulepreload" href="js/onboarding.js">
@@ -28,9 +32,11 @@
 <link rel="modulepreload" href="js/profiles.js">
 <link rel="modulepreload" href="js/progress.js">
 <link rel="modulepreload" href="js/project.js">
+<link rel="modulepreload" href="js/quick.js">
 <link rel="modulepreload" href="js/render.js">
 <link rel="modulepreload" href="js/settings.js">
 <link rel="modulepreload" href="js/skin3d.js">
+<link rel="modulepreload" href="js/skincache.js">
 <link rel="modulepreload" href="js/skins.js">
 <link rel="modulepreload" href="js/social.js">
 <link rel="modulepreload" href="js/state.js">
@@ -40,6 +46,7 @@
 <link rel="modulepreload" href="js/ui.js">
 <link rel="modulepreload" href="js/updates.js">
 <link rel="modulepreload" href="js/util.js">
+<link rel="modulepreload" href="js/vfilter.js">
 <link rel="modulepreload" href="js/visibility.js">
 </head>
 <body>
@@ -197,7 +204,7 @@
       </button>
       <button class="nav-item" type="button" data-tab="changelog">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l4 2"/></svg>
-        <span data-i18n="nav.changelog">Changelog</span>
+        <span data-i18n="nav.changelog">Зміни</span>
       </button>
       <span class="nav-spacer"></span>
       <button class="nav-item" type="button" data-tab="settings">
@@ -295,7 +302,7 @@
                 <span data-i18n="home.mods">Контент</span>
               </button>
               <button class="icon-btn" id="coopBtn" type="button" hidden data-i18n-title="coop.btnTitle" title="Майстер «Гра з другом»: LAN або інтернет, вхід без ліцензії, голосовий чат">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M15.5 4.6a3.5 3.5 0 0 1 0 6.8M18 14.4c2.1.8 3.5 2.8 3.5 5.6"/></svg>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.5" r="3.25"/><path d="M3 19.5c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M15.5 5.4a3.25 3.25 0 0 1 0 6.2"/><path d="M17.5 14.4c2 .7 3.5 2.6 3.5 5.1"/></svg>
                 <span data-i18n="coop.btn">З другом</span>
               </button>
               <button class="icon-btn" id="repairBtn" type="button" data-i18n-title="home.repairTitle" title="Перевірити та відновити пошкоджені файли збірки">
@@ -306,6 +313,15 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
                 <span data-i18n="home.folder">Папка</span>
               </button>
+              <!-- Керування збіркою: сервери, світи, скріншоти, консоль, швидкі папки -->
+              <button class="icon-btn" id="manageBtn" type="button" hidden data-i18n-title="mg.btnTitle" title="Сервери, світи, скріншоти, консоль гри та папки збірки">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6"/></svg>
+                <span data-i18n="mg.btn">Керування</span>
+              </button>
+              <button class="icon-btn" id="consoleBtn" type="button" hidden data-i18n-title="con.btnTitle" title="Журнал гри в реальному часі: INFO / WARN / ERROR">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/></svg>
+                <span data-i18n="con.btn">Консоль</span>
+              </button>
               <button class="icon-btn" id="importBtn" type="button" hidden data-i18n-title="import.buttonTitle" title="Встановити цю збірку з .zip архіву — без інтернету">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v4H3z"/><path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8"/><path d="M12 11v6M9.5 14.5 12 17l2.5-2.5"/></svg>
                 <span data-i18n="import.button">Імпорт</span>
@@ -314,6 +330,12 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>
                 <span id="deleteText" data-i18n="home.delete">Видалити</span>
               </button>
+            </div>
+
+            <!-- «Ви граєте як <нік> ▾»: клік відкриває список ігрових ніків -->
+            <div class="nick-note">
+              <div class="dd-mount" id="nickPick" hidden></div>
+              <p id="nickEmpty" hidden></p>
             </div>
 
             <div class="progress" id="progress" hidden>
@@ -333,8 +355,6 @@
                 <ol class="selectable" id="progressLog"></ol>
               </details>
             </div>
-
-            <p class="nick-note" id="nickNote"></p>
           </div>
         </div>
 
@@ -576,14 +596,23 @@
 
             <div class="card glass" id="settings-graphics">
               <h3 data-i18n="settings.graphics">Пресет графіки</h3>
-              <div class="seg" id="presetSeg" role="radiogroup">
+              <!-- Пресет зберігається окремо для кожної збірки; «Стандартний» — для збірок без власного -->
+              <div class="preset-target">
+                <span class="preset-label" data-i18n="preset.for">Для збірки</span>
+                <div class="dd-mount" id="presetTarget"></div>
+              </div>
+              <div class="seg" id="presetSeg" role="radiogroup" data-i18n-aria="settings.graphics" aria-label="Пресет графіки">
                 <button type="button" data-preset="low" data-i18n="preset.low">Низька</button>
                 <button type="button" data-preset="medium" data-i18n="preset.medium">Середня</button>
                 <button type="button" data-preset="high" data-i18n="preset.high">Висока</button>
                 <button type="button" data-preset="ultra" data-i18n="preset.ultra">Ультра</button>
               </div>
-              <p class="hint" data-i18n="settings.presetHint">Застосовується автоматично один раз — під час встановлення збірки. Гучність, клавіші й чутливість миші лаунчер не змінює.</p>
-              <button class="btn btn-ghost btn-sm" id="applyPreset" type="button"></button>
+              <div class="preset-state">
+                <span class="tag-own" id="presetOwn" hidden data-i18n="preset.own">Власний</span>
+                <p class="hint" id="presetState" aria-live="polite"></p>
+                <button class="btn btn-ghost btn-sm" id="presetReset" type="button" hidden data-i18n="preset.reset">Як стандартний</button>
+              </div>
+              <p class="hint" data-i18n="settings.presetHint">Зберігається окремо для кожної збірки й одразу записується в її options.txt. Гучність, клавіші й чутливість миші лаунчер не змінює.</p>
             </div>
 
             <div class="card glass" id="settings-gpu">
@@ -607,13 +636,200 @@
                 <span class="switch"><input type="checkbox" id="autoLaunch"><span></span></span>
               </label>
             </div>
+
+            <div class="card glass" id="settings-skins">
+              <h3 data-i18n="set.skinsTitle">Скіни та консоль гри</h3>
+              <label class="toggle-row" for="skinOpt">
+                <span class="toggle-text">
+                  <b data-i18n="set.skinOpt">Миттєві скіни при вході у світ</b>
+                  <small data-i18n="set.skinOptHint">Перед запуском лаунчер налаштовує CustomSkinLoader: скін з диска першим, лише швидкі сервери, паралельне завантаження. Скіни друзів у грі завантажуються заздалегідь.</small>
+                </span>
+                <span class="switch"><input type="checkbox" id="skinOpt" checked><span></span></span>
+              </label>
+              <label class="toggle-row" for="showConsole">
+                <span class="toggle-text">
+                  <b data-i18n="set.console">Кнопка «Консоль гри» на головному екрані</b>
+                  <small data-i18n="set.consoleHint">Журнал гри в реальному часі з фільтром INFO / WARN / ERROR, пошуком і збереженням. Консоль також є в меню збірки.</small>
+                </span>
+                <span class="switch"><input type="checkbox" id="showConsole"><span></span></span>
+              </label>
+            </div>
             </div>
           </section>
 
           <section class="set-section" id="settings-appearance" aria-labelledby="settings-appearance-h">
             <header class="set-head">
-              <h2 id="settings-appearance-h" data-i18n="set.appearance">Мова та інтерфейс</h2>
-              <p data-i18n="set.appearanceSub">Мова лаунчера й Minecraft, кольори та звуки.</p>
+              <h2 id="settings-appearance-h" data-i18n="set.appearance">Зовнішній вигляд</h2>
+              <p data-i18n="set.appearanceSub">Тема, матеріал вікна, кольори, скло й щільність. Усе змінюється миттєво.</p>
+            </header>
+            <div class="cards">
+            <div class="card glass" id="settings-style">
+              <div class="row-between">
+                <h3 data-i18n="look.styles">Стилі оформлення</h3>
+                <button class="btn btn-ghost btn-sm" id="lookReset" type="button" data-i18n="look.reset">Скинути оформлення</button>
+              </div>
+              <div class="look-presets" id="lookPresets">
+                <button type="button" class="look-preset" data-style="graphite" aria-pressed="false">
+                  <span class="lk-thumb lk-graphite" aria-hidden="true"><i></i></span>
+                  <span><b data-i18n="look.style.graphite">Terrapolis Graphite</b><small data-i18n="look.style.graphiteSub">Стандартний: темний графіт, суцільне вікно</small></span>
+                </button>
+                <button type="button" class="look-preset" data-style="mica" aria-pressed="false">
+                  <span class="lk-thumb lk-mica" aria-hidden="true"><i></i></span>
+                  <span><b data-i18n="look.style.mica">Windows 11 Mica</b><small data-i18n="look.style.micaSub">Тема Windows, крізь вікно видно шпалери</small></span>
+                </button>
+                <button type="button" class="look-preset" data-style="frosted" aria-pressed="false">
+                  <span class="lk-thumb lk-frosted" aria-hidden="true"><i></i></span>
+                  <span><b data-i18n="look.style.frosted">Frosted Glass Light</b><small data-i18n="look.style.frostedSub">Світлий, матові скляні панелі</small></span>
+                </button>
+                <button type="button" class="look-preset" data-style="midnight" aria-pressed="false">
+                  <span class="lk-thumb lk-midnight" aria-hidden="true"><i></i></span>
+                  <span><b data-i18n="look.style.midnight">Acrylic Midnight</b><small data-i18n="look.style.midnightSub">Темний акрил, індиго й легке скло</small></span>
+                </button>
+                <button type="button" class="look-preset" data-style="alabaster" aria-pressed="false">
+                  <span class="lk-thumb lk-alabaster" aria-hidden="true"><i></i></span>
+                  <span><b data-i18n="look.style.alabaster">Clean Alabaster</b><small data-i18n="look.style.alabasterSub">Світлий і строгий, без прозорості</small></span>
+                </button>
+              </div>
+              <p class="look-hint" data-i18n="look.stylesHint">Стиль змінює тему, матеріал, палітру, скло, заокруглення й картки. Щільність, масштаб та анімації лишаються твоїми.</p>
+              <span class="look-label" data-i18n="look.preview">Живе прев'ю</span>
+              <div class="lp-stage" aria-hidden="true">
+                <span class="lp-back"></span>
+                <div class="lp-panel">
+                  <div class="lp-row">
+                    <span class="badge">1.21.1</span>
+                    <span class="badge badge-accent">Fabric</span>
+                    <span class="tp-switch"><i></i></span>
+                  </div>
+                  <div class="lp-card">
+                    <span class="inst-icon avatar">T</span>
+                    <span class="lp-text"><b data-i18n="look.previewCard">Моя збірка</b><small data-i18n="look.previewSub">Картка у списку</small></span>
+                    <span class="lp-state" data-i18n="look.previewState">Готово</span>
+                  </div>
+                  <div class="lp-row">
+                    <span class="btn btn-primary btn-sm" data-i18n="play.play">Грати</span>
+                    <span class="btn btn-ghost btn-sm" data-i18n="look.previewGhost">Деталі</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card glass" id="settings-mode">
+              <h3 data-i18n="look.window">Тема та матеріал вікна</h3>
+                <div class="look-row">
+                  <span class="look-label" id="lk-theme_mode" data-i18n="look.mode">Тема</span>
+                  <div class="seg" role="radiogroup" data-look="theme_mode" aria-labelledby="lk-theme_mode">
+                    <button type="button" role="radio" aria-checked="false" data-v="dark" data-i18n="look.mode.dark">Темна</button>
+                    <button type="button" role="radio" aria-checked="false" data-v="light" data-i18n="look.mode.light">Світла</button>
+                    <button type="button" role="radio" aria-checked="false" data-v="system" data-i18n="look.mode.system">Як у Windows</button>
+                  </div>
+                  <p class="look-hint" data-i18n="look.modeHint">«Як у Windows» перемикається разом із темою системи, навіть поки лаунчер відкритий.</p>
+                </div>
+                <div class="look-row">
+                  <span class="look-label" id="lk-backdrop_material" data-i18n="look.material">Матеріал вікна</span>
+                  <div class="seg" role="radiogroup" data-look="backdrop_material" aria-labelledby="lk-backdrop_material">
+                    <button type="button" role="radio" aria-checked="false" data-v="solid" data-i18n="look.material.solid">Суцільний</button>
+                    <button type="button" role="radio" aria-checked="false" data-v="mica">Mica</button>
+                    <button type="button" role="radio" aria-checked="false" data-v="mica_alt">Mica Alt</button>
+                    <button type="button" role="radio" aria-checked="false" data-v="acrylic">Acrylic</button>
+                  </div>
+                  <p class="look-hint" id="materialHint" aria-live="polite"></p>
+                </div>
+            </div>
+
+            <div class="card glass" id="settings-theme">
+              <h3 id="themeGridLabel" data-i18n="theme.title">Кольорова палітра</h3>
+              <div class="theme-grid" id="themeGrid" role="radiogroup" aria-labelledby="themeGridLabel"></div>
+              <div class="accent-custom" id="accentCustom">
+                <input type="color" id="accentColor" value="#3cc46f" data-i18n-aria="look.custom" aria-label="Свій колір">
+                <label for="accentColor" data-i18n="look.custom">Свій колір</label>
+                <input type="text" id="accentHex" maxlength="7" spellcheck="false" autocomplete="off" placeholder="#3cc46f" data-i18n-aria="look.hex" aria-label="HEX-код кольору" aria-describedby="accentHint">
+              </div>
+              <p class="look-hint" id="accentHint" aria-live="polite"></p>
+            </div>
+
+            <div class="card glass" id="settings-shape">
+              <h3 data-i18n="look.shape">Скло, форма й анімації</h3>
+                <div class="look-row">
+                  <span class="look-label" id="lk-glass_mode" data-i18n="look.glass">Матове скло</span>
+                  <div class="seg" role="radiogroup" data-look="glass_mode" aria-labelledby="lk-glass_mode">
+                    <button type="button" role="radio" aria-checked="false" data-v="off" data-i18n="look.glass.off">Вимкнено</button>
+                    <button type="button" role="radio" aria-checked="false" data-v="subtle" data-i18n="look.glass.subtle">Легкий</button>
+                    <button type="button" role="radio" aria-checked="false" data-v="medium" data-i18n="look.glass.medium">Виразний</button>
+                  </div>
+                  <p class="look-hint" data-i18n="look.glassHint">Розмиває тло лише на бічній панелі, верхньому острові, колонці збірок, у вікнах і меню. «Вимкнено» зовсім не навантажує відеокарту.</p>
+                </div>
+              <div class="look-cols">
+                <div class="look-row">
+                  <span class="look-label" id="lk-corner_radius" data-i18n="look.corners">Заокруглення</span>
+                  <div class="seg" role="radiogroup" data-look="corner_radius" aria-labelledby="lk-corner_radius">
+                    <button type="button" role="radio" aria-checked="false" data-v="sharp" data-i18n="look.corners.sharp">Гострі</button>
+                    <button type="button" role="radio" aria-checked="false" data-v="default" data-i18n="look.corners.default">Стандартні</button>
+                    <button type="button" role="radio" aria-checked="false" data-v="soft" data-i18n="look.corners.soft">М'які</button>
+                  </div>
+                </div>
+                <div class="look-row">
+                  <span class="look-label" id="lk-ui_density" data-i18n="look.density">Щільність</span>
+                  <div class="seg" role="radiogroup" data-look="ui_density" aria-labelledby="lk-ui_density">
+                    <button type="button" role="radio" aria-checked="false" data-v="compact" data-i18n="look.density.compact">Компактна</button>
+                    <button type="button" role="radio" aria-checked="false" data-v="comfortable" data-i18n="look.density.comfortable">Звичайна</button>
+                    <button type="button" role="radio" aria-checked="false" data-v="spacious" data-i18n="look.density.spacious">Простора</button>
+                  </div>
+                </div>
+                <div class="look-row">
+                  <span class="look-label" id="lk-ui_scale" data-i18n="look.scale">Масштаб інтерфейсу</span>
+                  <div class="seg" role="radiogroup" data-look="ui_scale" aria-labelledby="lk-ui_scale">
+                    <button type="button" role="radio" aria-checked="false" data-v="90">90%</button>
+                    <button type="button" role="radio" aria-checked="false" data-v="100">100%</button>
+                    <button type="button" role="radio" aria-checked="false" data-v="110">110%</button>
+                  </div>
+                </div>
+                <div class="look-row">
+                  <span class="look-label" id="lk-motion_mode" data-i18n="look.motion">Анімації</span>
+                  <div class="seg" role="radiogroup" data-look="motion_mode" aria-labelledby="lk-motion_mode">
+                    <button type="button" role="radio" aria-checked="false" data-v="full" data-i18n="look.motion.full">Повні</button>
+                    <button type="button" role="radio" aria-checked="false" data-v="reduced" data-i18n="look.motion.reduced">Скорочені</button>
+                    <button type="button" role="radio" aria-checked="false" data-v="none" data-i18n="look.motion.none">Без анімацій</button>
+                  </div>
+                </div>
+              </div>
+              <p class="look-hint" data-i18n="look.motionHint">Якщо анімації вимкнено у Windows, лаунчер скорочує їх і в режимі «Повні». Індикатори завантаження рухаються завжди.</p>
+            </div>
+
+            <div class="card glass" id="settings-hero">
+              <h3 data-i18n="look.home">Головна картка та списки</h3>
+              <div class="look-cols">
+                <div class="look-row">
+                  <span class="look-label" id="lk-hero_dim" data-i18n="look.dim">Затемнення банера</span>
+                  <div class="seg" role="radiogroup" data-look="hero_dim" aria-labelledby="lk-hero_dim">
+                    <button type="button" role="radio" aria-checked="false" data-v="light" data-i18n="look.dim.light">Легке</button>
+                    <button type="button" role="radio" aria-checked="false" data-v="medium" data-i18n="look.dim.medium">Середнє</button>
+                    <button type="button" role="radio" aria-checked="false" data-v="deep" data-i18n="look.dim.deep">Глибоке</button>
+                  </div>
+                </div>
+                <div class="look-row">
+                  <span class="look-label" id="lk-card_style" data-i18n="look.cards">Картки у списках</span>
+                  <div class="seg" role="radiogroup" data-look="card_style" aria-labelledby="lk-card_style">
+                    <button type="button" role="radio" aria-checked="false" data-v="filled" data-i18n="look.cards.filled">Залиті</button>
+                    <button type="button" role="radio" aria-checked="false" data-v="outlined" data-i18n="look.cards.outlined">Контурні</button>
+                    <button type="button" role="radio" aria-checked="false" data-v="glass" data-i18n="look.cards.glass">Скляні</button>
+                  </div>
+                </div>
+              </div>
+              <label class="toggle-row" for="heroAccent">
+                <span class="toggle-text">
+                  <b data-i18n="look.heroAccent">Акцентна підсвітка головної картки</b>
+                  <small data-i18n="look.heroAccentHint">М'який відтінок палітри в нижньому куті банера. Вимкни, щоб бачити фон збірки без домішок кольору.</small>
+                </span>
+                <span class="switch"><input type="checkbox" id="heroAccent" checked><span></span></span>
+              </label>
+            </div>
+            </div>
+          </section>
+
+          <section class="set-section" id="settings-language" aria-labelledby="settings-language-h">
+            <header class="set-head">
+              <h2 id="settings-language-h" data-i18n="set.language">Мова та сповіщення</h2>
+              <p data-i18n="set.languageSub">Мова лаунчера й Minecraft та звуки.</p>
             </header>
             <div class="cards">
             <div class="card glass" id="settings-lang">
@@ -630,12 +846,6 @@
                 <div class="dd-mount" id="gameLangDd"></div>
               </div>
               <p class="hint" data-i18n="settings.gameLangHint">Змінюється у всіх встановлених збірках. У грі мову теж можна змінити будь-коли.</p>
-            </div>
-
-            <div class="card glass" id="settings-theme">
-              <h3 data-i18n="theme.title">Кольорова палітра</h3>
-              <div class="theme-grid" id="themeGrid" role="radiogroup" aria-label="Palette"></div>
-              <p class="hint" data-i18n="theme.hint">Акцентний колір кнопок, перемикачів і виділення. Змінюється миттєво.</p>
             </div>
 
             <div class="card glass" id="settings-notifications">
@@ -796,13 +1006,22 @@
                 <li><a href="#settings-graphics" data-target="settings-graphics" data-section="settings-game" data-i18n="settings.graphics">Пресет графіки</a></li>
                 <li><a href="#settings-gpu" data-target="settings-gpu" data-section="settings-game" data-i18n="gpu.nav">Відеокарта</a></li>
                 <li><a href="#settings-autolaunch" data-target="settings-autolaunch" data-section="settings-game" data-i18n="set.navAutoLaunch">Автозапуск гри</a></li>
+                <li><a href="#settings-skins" data-target="settings-skins" data-section="settings-game" data-i18n="set.navSkins">Скіни та консоль</a></li>
               </ol>
             </li>
-            <li><a href="#settings-appearance" data-target="settings-appearance" class="sn-main" data-i18n="set.appearance">Мова та інтерфейс</a>
+            <li><a href="#settings-appearance" data-target="settings-appearance" class="sn-main" data-i18n="set.appearance">Зовнішній вигляд</a>
               <ol>
-                <li><a href="#settings-lang" data-target="settings-lang" data-section="settings-appearance" data-i18n="settings.lang">Мова</a></li>
+                <li><a href="#settings-style" data-target="settings-style" data-section="settings-appearance" data-i18n="look.styles">Стилі оформлення</a></li>
+                <li><a href="#settings-mode" data-target="settings-mode" data-section="settings-appearance" data-i18n="look.navWindow">Тема та матеріал</a></li>
                 <li><a href="#settings-theme" data-target="settings-theme" data-section="settings-appearance" data-i18n="theme.title">Кольорова палітра</a></li>
-                <li><a href="#settings-notifications" data-target="settings-notifications" data-section="settings-appearance" data-i18n="settings.notifications">Сповіщення</a></li>
+                <li><a href="#settings-shape" data-target="settings-shape" data-section="settings-appearance" data-i18n="look.navShape">Скло, форма, анімації</a></li>
+                <li><a href="#settings-hero" data-target="settings-hero" data-section="settings-appearance" data-i18n="look.home">Головна картка та списки</a></li>
+              </ol>
+            </li>
+            <li><a href="#settings-language" data-target="settings-language" class="sn-main" data-i18n="set.language">Мова та сповіщення</a>
+              <ol>
+                <li><a href="#settings-lang" data-target="settings-lang" data-section="settings-language" data-i18n="settings.lang">Мова</a></li>
+                <li><a href="#settings-notifications" data-target="settings-notifications" data-section="settings-language" data-i18n="settings.notifications">Сповіщення</a></li>
               </ol>
             </li>
             <li><a href="#settings-storage" data-target="settings-storage" class="sn-main" data-i18n="set.storage">Сховище та збірки</a>
@@ -836,6 +1055,8 @@
 <!-- Спливаюче меню картки збірки -->
 <div class="menu glass" id="instMenu" role="menu" hidden>
   <button type="button" role="menuitem" data-act="folder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span data-i18n="menu.folder">Відкрити папку</span></button>
+  <button type="button" role="menuitem" data-act="manage"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6"/></svg><span data-i18n="menu.manage">Сервери, світи й скріншоти…</span></button>
+  <button type="button" role="menuitem" data-act="console"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/></svg><span data-i18n="menu.console">Консоль гри</span></button>
   <button type="button" role="menuitem" data-act="mods"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.7z"/><path d="M3.3 7 12 12l8.7-5M12 22V12"/></svg><span data-i18n="menu.mods">Контент збірки</span></button>
   <button type="button" role="menuitem" data-act="repair"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/></svg><span data-i18n="menu.repair">Перевірити файли</span></button>
   <button type="button" role="menuitem" data-act="debug"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v4M14 3v4"/><rect x="6" y="7" width="12" height="13" rx="6"/><path d="M12 11v5M3 13h3M18 13h3M4 7l2.5 2M20 7l-2.5 2M4 20l2.5-2M20 20l-2.5-2"/></svg><span data-i18n="menu.debug">Перевірити збірку (Дебагер)</span></button>
@@ -843,6 +1064,7 @@
   <button type="button" role="menuitem" data-act="updates"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 4v5h-5"/></svg><span data-i18n="menu.updates">Оновити моди…</span></button>
   <button type="button" role="menuitem" data-act="coop"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M15.5 4.6a3.5 3.5 0 0 1 0 6.8M18 14.4c2.1.8 3.5 2.8 3.5 5.6"/></svg><span data-i18n="menu.coop">Гра з другом…</span></button>
   <button type="button" role="menuitem" data-act="gpu"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="9" cy="12" r="2.5"/><circle cx="16" cy="12" r="2.5"/><path d="M6 18v2M18 18v2"/></svg><span data-i18n="menu.gpu">Відеокарта…</span></button>
+  <button type="button" role="menuitem" data-act="graphics"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-9 9"/></svg><span data-i18n="menu.graphics">Пресет графіки…</span></button>
   <button type="button" role="menuitem" data-act="import"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v4H3z"/><path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8"/><path d="M12 11v6M9.5 14.5 12 17l2.5-2.5"/></svg><span data-i18n="menu.import">Імпортувати з .zip…</span></button>
   <button type="button" role="menuitem" data-act="visibility"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M15.5 4.6a3.5 3.5 0 0 1 0 6.8M18 14.4c2.1.8 3.5 2.8 3.5 5.6"/></svg><span data-i18n="menu.visibility">Видимість для друзів…</span></button>
   <button type="button" role="menuitem" data-act="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-9 9"/></svg><span data-i18n="menu.icon">Іконка збірки…</span></button>

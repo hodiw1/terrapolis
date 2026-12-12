@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod appearance;
 mod changelog;
 mod commands;
 mod config;
@@ -21,6 +22,7 @@ mod instance;
 mod java;
 mod launch;
 mod loaders;
+mod manage;
 mod manifest;
 mod migrate;
 mod minecraft;
@@ -28,16 +30,20 @@ mod mirrors;
 mod modpack;
 mod modrinth;
 mod mods;
+mod nbt;
 mod network;
 mod pack_debugger;
 mod paths;
 mod project;
 mod server_status;
+mod servers;
 mod share;
+mod skins;
 mod social;
 mod state;
 mod sync;
 mod tools;
+mod toolkit;
 mod system;
 mod updater;
 mod util;
@@ -50,6 +56,16 @@ fn main() {
         .manage(state::AppState::new())
         .setup(|app| {
             updater::cleanup_old_executable();
+            // Вікно створюється прихованим (`visible: false`) і з'являється вже з потрібною темою
+            // рамки, матеріалом і фоном — без білого чи прозорого кадру на старті.
+            if let Some(window) = app.get_webview_window("main") {
+                let look = paths::Paths::app_root(app.handle())
+                    .map(|root| tauri::async_runtime::block_on(config::load(&root)).appearance)
+                    .unwrap_or_default();
+                appearance::apply(&window, &look.theme_mode, &look.backdrop_material);
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
             // Дзеркала: спершу кеш із диска (миттєво, без мережі), потім — свіжий конфіг у фоні.
             if let Ok(root) = paths::Paths::app_root(app.handle()) {
                 mirrors::init_from_disk(&root);
@@ -118,8 +134,11 @@ fn main() {
             commands::instance_details,
             commands::server_status,
             commands::save_settings,
+            appearance::apply_window_appearance,
+            appearance::get_supported_window_materials,
             commands::mirrors_info,
             commands::apply_graphics_preset,
+            commands::set_instance_preset,
             commands::pick_folder,
             commands::set_data_dir,
             commands::open_data_folder,
@@ -182,7 +201,20 @@ fn main() {
             tools::scan_local_modpacks,
             tools::pick_modpack_folder,
             tools::import_local_instance,
-            tools::export_light_pack
+            tools::export_light_pack,
+            toolkit::instance_servers,
+            toolkit::save_instance_servers,
+            toolkit::instance_worlds,
+            toolkit::backup_world,
+            toolkit::open_world_folder,
+            toolkit::instance_screenshots,
+            toolkit::screenshot_thumb,
+            toolkit::screenshot_full,
+            toolkit::open_instance_subfolder,
+            toolkit::clean_instance,
+            toolkit::game_log,
+            toolkit::save_game_log,
+            skins::nickname_skin
         ])
         .build(tauri::generate_context!())
         .expect("помилка запуску лаунчера")

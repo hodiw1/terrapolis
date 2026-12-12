@@ -28,7 +28,7 @@ use crate::manifest::is_safe_token;
 use crate::mods::{self, is_reserved_name, Api, Resolution, ResolvedFile, Source, Target};
 use crate::paths::Paths;
 use crate::t;
-use crate::util::{download_file, noop, Checksum};
+use crate::util::{download_file, has_zip_signature, is_zip_bomb, noop, Checksum};
 use crate::curseforge;
 use crate::share::{ShareManifest, SHARE_FORMAT, SHARE_MANIFEST};
 
@@ -258,6 +258,9 @@ fn cf_folder(class_id: Option<u64>, filename: &str) -> Option<&'static str> {
 
 fn open_zip(path: &Path) -> Result<zip::ZipArchive<std::fs::File>> {
     let file = std::fs::File::open(path).ctx(tr("Не вдалося відкрити архів збірки", "Couldn't open the modpack archive"))?;
+    if !has_zip_signature(path) {
+        return fail(tr("Архів збірки пошкоджений", "The modpack archive is damaged"));
+    }
     zip::ZipArchive::new(file).ctx(tr("Архів збірки пошкоджений", "The modpack archive is damaged"))
 }
 
@@ -312,6 +315,7 @@ const SHARED_LIMITS: ExtractLimits = ExtractLimits {
 /// Розпаковує `prefixes` (по черзі, пізніші перекривають ранні) у `dest`. Повертає кількість файлів.
 fn extract_overrides(archive: &Path, prefixes: &[String], dest: &Path, limits: ExtractLimits) -> Result<(usize, usize)> {
     let mut zip = open_zip(archive)?;
+    let archive_bytes = std::fs::metadata(archive)?.len();
     let mut written = 0usize;
     let mut skipped = 0usize;
     let mut total = 0u64;
@@ -364,7 +368,7 @@ fn extract_overrides(archive: &Path, prefixes: &[String], dest: &Path, limits: E
                 }
                 copied += read as u64;
                 total += read as u64;
-                if copied > limits.entry || total > limits.total {
+                if copied > limits.entry || total > limits.total || is_zip_bomb(archive_bytes, total) {
                     drop(out);
                     let _ = std::fs::remove_file(&temp);
                     return fail(tr("Архів збірки пошкоджений або завеликий", "The modpack archive is damaged or too large"));
@@ -761,6 +765,18 @@ pub(crate) fn allowed_share_url(url: &str) -> bool {
     !host.contains('@') && SHARE_HOSTS.iter().any(|allowed| host.eq_ignore_ascii_case(allowed))
 }
 
+/// Іконки модів показує інтерфейс: адреса з пакета друга — лише CDN Modrinth / CurseForge, інакше
+/// чужий сервер бачив би IP гравця щоразу, коли той відкриває список модів.
+fn allowed_icon_url(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("https://") else {
+        return false;
+    };
+    let host = rest.split(['/', '?', '#', '\\']).next().unwrap_or("");
+    ["cdn.modrinth.com", "cdn-raw.modrinth.com", "media.forgecdn.net"]
+        .iter()
+        .any(|allowed| host.eq_ignore_ascii_case(allowed))
+}
+
 fn is_hex(value: &str, len: usize) -> bool {
     value.len() == len && value.chars().all(|c| c.is_ascii_hexdigit())
 }
@@ -868,6 +884,10 @@ pub async fn install_shared(
                 safe_pack_path(&r.filename).is_some_and(|p| p.components().count() == 1)
                     && dir.join(&r.filename).is_file()
             })
+            .map(|mut r| {
+                r.icon_url = r.icon_url.filter(|url| allowed_icon_url(url));
+                r
+            })
             .collect();
         if !records.is_empty() {
             let _ = mods::save_records(paths, &report.instance_id, kind, &records).await;
@@ -926,6 +946,22 @@ mod tests {
         zip_with(&bomb, &[("overrides/a.txt", &[b'x'; 10]), ("overrides/b.txt", &[b'y'; 10])]);
         assert!(extract_overrides(&bomb, &["overrides/".to_string()], &base.join("bomb"), tiny).is_err());
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn shared_icons_come_only_from_known_cdns() {
+        assert!(allowed_icon_url("https://cdn.modrinth.com/data/x/icon.webp"));
+        assert!(allowed_icon_url("https://media.forgecdn.net/avatars/1/2/a.png"));
+        for bad in [
+            "https://tracker.example/a.png",
+            "http://cdn.modrinth.com/a.png",
+            "https://cdn.modrinth.com.evil.com/a.png",
+            "https://cdn.modrinth.com@evil.com/a.png",
+            "https://evil.com\\@cdn.modrinth.com/a.png",
+            "data:text/html,x",
+        ] {
+            assert!(!allowed_icon_url(bad), "{bad}");
+        }
     }
 
     #[test]

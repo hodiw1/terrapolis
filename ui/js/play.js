@@ -5,6 +5,7 @@ import { ICONS } from "./icons.js";
 import { renderList } from "./instances.js";
 import { setIsland } from "./island.js";
 import { liftIn, motion } from "./progress.js";
+import { renderNickNote } from "./quick.js";
 import { updateCalm } from "./render.js";
 import { renderDisk } from "./settings.js";
 import { S, activeProfile, current, reduceMotion } from "./state.js";
@@ -89,6 +90,7 @@ export function renderPlay() {
 function renderPlayNow() {
   renderPlayButton();
   renderSplit();
+  renderNickNote();
 }
 function renderSplit() {
   const wrap = el.playWrap;
@@ -262,6 +264,13 @@ function renderPlayButton() {
   const locked = !inst || Boolean(S.busy) || Boolean(S.running);
   el.repairBtn.disabled = locked || !inst?.installed;
   el.folderBtn.disabled = !inst?.installed;
+  // «З другом»: не під час встановлення / гри цієї збірки; невстановлена — підказка в title.
+  el.coopBtn.disabled = Boolean(S.busy) || Boolean(S.updating) || S.running === inst?.id;
+  const coopTitle = inst && !inst.installed ? "coop.btnTitleInstall" : "coop.btnTitle";
+  if (el.coopBtn.dataset.i18nTitle !== coopTitle) {
+    el.coopBtn.dataset.i18nTitle = coopTitle;
+    el.coopBtn.title = t(coopTitle);
+  }
   // Власна збірка, яку ще не завантажено, — «Забути» замість «Видалити».
   const forgettable = Boolean(inst?.custom && !inst.installed);
   el.deleteBtn.disabled = (!inst?.installed && !forgettable) || Boolean(S.busy) || S.running === inst?.id;
@@ -285,8 +294,4 @@ export function renderRamNote() {
   if (show) {
     el.ramNote.innerHTML = ICONS.memory + "<span>" + esc(t("home.ramLow", { cur: formatRam(cur), rec: formatRam(rec) })) + '</span><button type="button" data-goto="settings">' + esc(t("home.ramFix")) + "</button>";
   }
-}
-export function renderNickNote() {
-  const profile = activeProfile();
-  el.nickNote.innerHTML = profile ? t("home.playingAs", { nick: esc(profile.nickname) }) : t("home.noNick");
 }

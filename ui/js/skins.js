@@ -1,6 +1,7 @@
 import { renderAccountPop, renderPresenceDot } from "./account.js";
 import { invoke } from "./api.js";
 import { el } from "./dom.js";
+import { NICK_TTL_MS, dropCached, getCached, putCached, putMissing, signature } from "./skincache.js";
 import { S, activeProfile } from "./state.js";
 
 /* ═══════════════════════════ СКІНИ ═══════════════════════════ */
@@ -8,27 +9,96 @@ import { S, activeProfile } from "./state.js";
 /** Декодовані скіни кешуються; один запит на профіль, навіть якщо його чекають кілька місць. */
 const skinJobs = new Map();
 
+/** Свіжий скін з диска (IPC) → IndexedDB. Повертає декодований скін або null. */
+async function fetchOwnSkin(id) {
+  try {
+    const bytes = await invoke("get_skin", { profileId: id });
+    if (bytes && bytes.length) return await putCached("p:" + id, new Uint8Array(bytes));
+  } catch {
+    /* пошкоджений файл — стандартний персонаж */
+  }
+  return null;
+}
+
+/**
+ * Скін ігрового ніка: спершу з IndexedDB (миттєво, без IPC), а звірка з файлом на диску — у фоні.
+ * Якщо скін на диску інший (замінили на іншому екрані / вручну), кеш і голови оновлюються.
+ */
 export function loadSkin(profile) {
   if (!profile?.has_skin) return Promise.resolve(null);
   const id = profile.id;
   let job = skinJobs.get(id);
   if (!job) {
     job = (async () => {
-      try {
-        const bytes = await invoke("get_skin", { profileId: id });
-        if (bytes && bytes.length) return await createImageBitmap(new Blob([new Uint8Array(bytes)], { type: "image/png" }));
-      } catch {
-        /* пошкоджений файл — стандартний персонаж */
+      const cached = await getCached("p:" + id);
+      if (cached?.png) {
+        try {
+          const bitmap = await createImageBitmap(cached.png);
+          revalidateOwn(id, cached.sig);
+          return bitmap;
+        } catch {
+          /* пошкоджений запис — читаємо з диска */
+        }
       }
-      return null;
+      return fetchOwnSkin(id);
     })();
     skinJobs.set(id, job);
   }
   return job;
 }
 
+function revalidateOwn(id, sig) {
+  invoke("get_skin", { profileId: id })
+    .then(async (bytes) => {
+      if (!bytes?.length) {
+        await dropCached("p:" + id);
+        return;
+      }
+      const data = new Uint8Array(bytes);
+      if (signature(data) === sig) return;
+      skinJobs.set(id, putCached("p:" + id, data).catch(() => null));
+      renderHeads();
+      document.dispatchEvent(new CustomEvent("skins:changed", { detail: { id } }));
+    })
+    .catch(() => {});
+}
+
 export function forgetSkin(id) {
   skinJobs.delete(id);
+  dropCached("p:" + id);
+  document.dispatchEvent(new CustomEvent("skins:changed", { detail: { id } }));
+}
+
+/** Голови гравців за ніком (друзі в грі): декодований аватар 8×8 або скін, з IndexedDB → Rust-кеш → Ely.by. */
+const nickJobs = new Map();
+
+export function loadNickHead(nickname) {
+  const nick = String(nickname || "").trim();
+  if (!/^[A-Za-z0-9_]{3,16}$/.test(nick)) return Promise.resolve(null);
+  const key = "n:" + nick.toLowerCase();
+  let job = nickJobs.get(key);
+  if (!job) {
+    job = (async () => {
+      const cached = await getCached(key);
+      const fresh = cached && Date.now() - cached.at < NICK_TTL_MS;
+      if (cached && fresh) return cached.head ? createImageBitmap(cached.head).catch(() => null) : null;
+      try {
+        const bytes = await invoke("nickname_skin", { nickname: nick });
+        if (!bytes?.length) {
+          await putMissing(key);
+          return null;
+        }
+        await putCached(key, new Uint8Array(bytes));
+        const stored = await getCached(key);
+        return stored?.head ? await createImageBitmap(stored.head) : null;
+      } catch {
+        // Без мережі — хоча б застарілий аватар.
+        return cached?.head ? createImageBitmap(cached.head).catch(() => null) : null;
+      }
+    })();
+    nickJobs.set(key, job);
+  }
+  return job;
 }
 function crispCanvas(canvas, cssSize) {
   const ratio = window.devicePixelRatio || 1;
@@ -46,6 +116,11 @@ export function drawHead(canvas, skin, nick, cssSize) {
   const ctx = crispCanvas(canvas, cssSize || canvas.clientWidth || 32);
   const size = canvas.width;
   ctx.clearRect(0, 0, size, size);
+  // Готовий аватар 8×8 з кешу голів.
+  if (skin && skin.width === 8) {
+    ctx.drawImage(skin, 0, 0, size, size);
+    return;
+  }
   if (skin) {
     const k = skin.width / 64;
     ctx.drawImage(skin, 8 * k, 8 * k, 8 * k, 8 * k, 0, 0, size, size);

@@ -70,6 +70,28 @@ pub struct LaunchRequest<'a> {
     pub recommended_ram_mb: Option<u32>,
     /// Rich Presence: що бачать друзі, поки гра запущена (`None` — нічого не повідомляти).
     pub presence: Option<PlaySession>,
+    /// «Зайти на сервер»: одразу підключитися до (host, port) після запуску.
+    pub server: Option<(String, u16)>,
+}
+
+/// Аргументи автопідключення до сервера. Minecraft 1.20+ має Quick Play
+/// (`--quickPlayMultiplayer host:port`), старіші версії — `--server host --port port`.
+pub fn server_args(version: &VersionJson, host: &str, port: u16) -> Vec<String> {
+    let quick_play = version.arguments.as_ref().is_some_and(|arguments| {
+        arguments.game.iter().any(|argument| match argument {
+            Argument::Plain(text) => text == "--quickPlayMultiplayer",
+            Argument::Conditional { value, .. } => match value {
+                ArgValue::One(text) => text == "--quickPlayMultiplayer",
+                ArgValue::Many(list) => list.iter().any(|t| t == "--quickPlayMultiplayer"),
+            },
+        })
+    });
+    if quick_play {
+        let host = if host.contains(':') { format!("[{host}]") } else { host.to_string() };
+        vec!["--quickPlayMultiplayer".to_string(), format!("{host}:{port}")]
+    } else {
+        vec!["--server".to_string(), host.to_string(), "--port".to_string(), port.to_string()]
+    }
 }
 
 pub fn offline_uuid(nickname: &str) -> String {
@@ -196,6 +218,9 @@ fn spawn_game(
             );
         }
     }
+    if let Some((host, port)) = &request.server {
+        game.extend(server_args(&a.version, host, *port));
+    }
 
     let main_class = a
         .version
@@ -232,30 +257,6 @@ fn spawn_game(
 /// Останній звіт про краш збірки (для «Скопіювати звіт»).
 pub fn latest_crash_report(game_dir: &Path) -> Option<PathBuf> {
     diagnostics::crash_report_since(game_dir, SystemTime::UNIX_EPOCH)
-}
-
-/// Підкладає скін активного профілю для мода CustomSkinLoader (якщо він є у збірці).
-/// Без мода файл просто лежить і нічого не ламає.
-pub async fn place_skin(
-    paths: &Paths,
-    game_dir: &Path,
-    profile_id: &str,
-    nickname: &str,
-    has_skin: bool,
-) {
-    let target_dir = game_dir
-        .join("CustomSkinLoader")
-        .join("LocalSkin")
-        .join("skins");
-    let target = target_dir.join(format!("{nickname}.png"));
-    if has_skin {
-        let source = paths.skin_file(profile_id);
-        if source.is_file() && tokio::fs::create_dir_all(&target_dir).await.is_ok() {
-            let _ = tokio::fs::copy(&source, &target).await;
-        }
-    } else if target.is_file() {
-        let _ = tokio::fs::remove_file(&target).await;
-    }
 }
 
 pub async fn prepare(
@@ -525,5 +526,27 @@ pub async fn kill_tree(pid: u32) -> Result<()> {
             "не вдалося закрити гру — спробуй ще раз",
             "failed to close the game — try again",
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn version(json: &str) -> VersionJson {
+        serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn server_join_uses_quick_play_when_supported() {
+        let modern = version(
+            r#"{"id":"1.21.1","arguments":{"game":["--username","${auth_player_name}",
+                {"rules":[{"action":"allow","features":{"is_quick_play_multiplayer":true}}],
+                 "value":["--quickPlayMultiplayer","${quick_play_multiplayer}"]}]}}"#,
+        );
+        assert_eq!(server_args(&modern, "mc.example.org", 25565), ["--quickPlayMultiplayer", "mc.example.org:25565"]);
+        assert_eq!(server_args(&modern, "::1", 25570), ["--quickPlayMultiplayer", "[::1]:25570"]);
+        let legacy = version(r#"{"id":"1.12.2","minecraftArguments":"--username ${auth_player_name}"}"#);
+        assert_eq!(server_args(&legacy, "play.ua", 25570), ["--server", "play.ua", "--port", "25570"]);
     }
 }

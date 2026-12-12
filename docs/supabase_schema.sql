@@ -67,7 +67,7 @@ begin
   if v_legacy then
     execute format('create schema %I', v_schema);
     execute format('revoke all on schema %I from public, anon, authenticated', v_schema);
-    foreach v_table in array array['upload_tickets', 'pack_requests', 'shared_packs',
+    foreach v_table in array array['user_characters', 'upload_tickets', 'pack_requests', 'shared_packs',
                                    'friendships', 'presence', 'users'] loop
       if to_regclass('public.' || v_table) is not null then
         execute format('alter table public.%I set schema %I', v_table, v_schema);
@@ -95,7 +95,9 @@ begin
                         'search_users', 'send_friend_request', 'respond_friend_request',
                         'remove_friend', 'publish_pack', 'finish_pack_upload', 'unpublish_pack',
                         'request_pack_access', 'respond_pack_request', 'get_pack_download',
-                        'account_info', 'rename_account', 'delete_account_prepare', 'delete_account')
+                        'account_info', 'rename_account', 'delete_account_prepare', 'delete_account',
+                        'tp_lock', 'tp_rate_check', 'tp_rate_hit', 'tp_client_key', 'tp_friend_count',
+                        'tp_character_slot')
   loop
     execute format('drop function public.%I(%s) cascade', r.proname, r.args);
   end loop;
@@ -116,6 +118,16 @@ begin
   loop
     execute format('drop policy %I on storage.objects', r.policyname);
     raise notice 'Terrapolis: removed foreign storage policy "%" on shared-packs', r.policyname;
+  end loop;
+  -- Політика без умови на bucket_id діє на ВСІ бакети, зокрема й на shared-packs. Вона може
+  -- належати іншому застосунку в цьому ж проєкті, тож не видаляємо, а лише попереджаємо.
+  for r in
+    select policyname from pg_policies
+    where schemaname = 'storage' and tablename = 'objects'
+      and policyname not like 'tp\_shared\_packs\_%'
+      and (coalesce(qual, '') || ' ' || coalesce(with_check, '')) not like '%bucket_id%'
+  loop
+    raise warning 'Terrapolis: storage policy "%" has no bucket_id condition and also applies to shared-packs — review it', r.policyname;
   end loop;
 end;
 $$;
@@ -200,16 +212,47 @@ create table if not exists public.upload_tickets (
 -- false — квиток лише на видалення архіву (старий або знятий з публікації шлях).
 alter table public.upload_tickets add column if not exists can_write boolean not null default true;
 
+-- Антиспам: журнал дій для лімітів «не більше N за період» (записи старші за добу прибираються).
+-- bucket — '<дія>:<id користувача або хеш IP>'; самих IP-адрес тут немає.
+create table if not exists public.rate_events (
+  id          bigint generated always as identity primary key,
+  bucket      text not null,
+  created_at  timestamptz not null default now()
+);
+create index if not exists rate_events_bucket on public.rate_events (bucket, created_at);
+create index if not exists rate_events_created on public.rate_events (created_at);
+
+-- Секретна сіль для хешу IP: без неї хеш IPv4 легко підібрати перебором.
+create table if not exists public.server_secrets (
+  name   text primary key,
+  value  text not null
+);
+insert into public.server_secrets (name, value)
+values ('ip_salt', encode(extensions.gen_random_bytes(32), 'hex'))
+on conflict (name) do nothing;
+
+-- Ігрові ніки, під якими гравець грав за останню добу (щонайбільше 5 — як слотів у лаунчері).
+create table if not exists public.user_characters (
+  user_id    uuid not null references public.users (id) on delete cascade,
+  character  text not null,
+  last_used  timestamptz not null default now(),
+  primary key (user_id, character)
+);
+
 alter table public.users          enable row level security;
 alter table public.presence       enable row level security;
 alter table public.friendships    enable row level security;
 alter table public.shared_packs   enable row level security;
 alter table public.pack_requests  enable row level security;
 alter table public.upload_tickets enable row level security;
+alter table public.rate_events     enable row level security;
+alter table public.server_secrets  enable row level security;
+alter table public.user_characters enable row level security;
 
 revoke all on table public.users, public.presence, public.friendships,
-                    public.shared_packs, public.pack_requests, public.upload_tickets
-  from anon, authenticated;
+                    public.shared_packs, public.pack_requests, public.upload_tickets,
+                    public.rate_events, public.server_secrets, public.user_characters
+  from public, anon, authenticated;
 
 -- ───────────────────────────── допоміжні функції ─────────────────────────────
 
@@ -285,6 +328,136 @@ as $$
   );
 $$;
 
+-- ── ліміти й антиспам ──
+-- Блокування до кінця транзакції: без нього паралельні запити обійшли б перевірку «count < N».
+create or replace function public.tp_lock(p_key text)
+returns void
+language sql
+security definer
+set search_path = public
+as $$
+  select pg_advisory_xact_lock(hashtextextended(p_key, 0));
+$$;
+
+-- Не більше p_max подій у p_bucket за p_window (вікно — до доби), інакше помилка p_error.
+create or replace function public.tp_rate_check(
+  p_bucket text, p_max integer, p_window interval, p_error text default 'rate_limited'
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  perform public.tp_lock('rate:' || p_bucket);
+  if (select count(*) from public.rate_events
+       where bucket = p_bucket and created_at > now() - p_window) >= p_max then
+    raise exception '%', p_error;
+  end if;
+end;
+$$;
+
+create or replace function public.tp_rate_hit(p_bucket text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  -- skip locked: паралельні запити не чекають одне на одного через прибирання.
+  delete from public.rate_events where id in (
+    select id from public.rate_events where created_at < now() - interval '1 day'
+     limit 500 for update skip locked
+  );
+  insert into public.rate_events (bucket) values (p_bucket);
+end;
+$$;
+
+-- Анонімний ключ клієнта для ліміту реєстрацій: HMAC від IP (IPv6 — від мережі /64).
+-- cf-connecting-ip ставить Cloudflare перед Supabase; перший елемент x-forwarded-for клієнт
+-- може підробити, тож він лише запасний, а register_account має ще й загальну межу.
+create or replace function public.tp_client_key()
+returns text
+language plpgsql
+stable
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v_headers json;
+  v_ip inet;
+begin
+  begin
+    v_headers := nullif(current_setting('request.headers', true), '')::json;
+    v_ip := trim(coalesce(
+      nullif(v_headers ->> 'cf-connecting-ip', ''),
+      nullif(split_part(coalesce(v_headers ->> 'x-forwarded-for', ''), ',', 1), '')
+    ))::inet;
+  exception when others then
+    return null;
+  end;
+  if v_ip is null then
+    return null;
+  end if;
+  if family(v_ip) = 6 then
+    v_ip := network(set_masklen(v_ip, 64));
+  end if;
+  return encode(extensions.hmac(host(v_ip), (select value from public.server_secrets where name = 'ip_salt'), 'sha256'), 'hex');
+end;
+$$;
+
+-- Друзі + власні вихідні заявки. Вхідні не рахуються: інакше чужі заявки забирали б місця гравця.
+create or replace function public.tp_friend_count(p_user uuid)
+returns bigint
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select count(*) from public.friendships
+   where (status = 'accepted' and p_user in (requester, addressee))
+      or (status = 'pending' and requester = p_user);
+$$;
+
+-- Нік для присутності: щонайбільше 5 різних за добу. Шостий не ламає heartbeat — друзі просто
+-- не побачать ніка (повертається '').
+create or replace function public.tp_character_slot(p_user uuid, p_character text)
+returns text
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_key text := lower(coalesce(p_character, ''));
+begin
+  if v_key = '' then
+    return '';
+  end if;
+  perform public.tp_lock('character:' || p_user::text);
+  delete from public.user_characters where user_id = p_user and last_used < now() - interval '1 day';
+  if exists (select 1 from public.user_characters where user_id = p_user and character = v_key) then
+    -- Heartbeat іде щохвилини — оновлюємо запис не частіше ніж раз на годину.
+    update public.user_characters set last_used = now()
+     where user_id = p_user and character = v_key and last_used < now() - interval '1 hour';
+    return p_character;
+  end if;
+  if (select count(*) from public.user_characters where user_id = p_user) >= 5 then
+    return '';
+  end if;
+  insert into public.user_characters (user_id, character) values (p_user, v_key);
+  return p_character;
+end;
+$$;
+
+revoke execute on function
+  public.tp_lock(text),
+  public.tp_rate_check(text, integer, interval, text),
+  public.tp_rate_hit(text),
+  public.tp_client_key(),
+  public.tp_friend_count(uuid),
+  public.tp_character_slot(uuid, text)
+from public, anon, authenticated;
+
 revoke execute on function public.tp_auth(uuid, text) from public, anon, authenticated;
 revoke execute on function public.tp_are_friends(uuid, uuid) from public, anon, authenticated;
 revoke execute on function public.tp_clean(text) from public, anon, authenticated;
@@ -306,6 +479,7 @@ declare
   v_id uuid;
   v_hash text;
   v_name text;
+  v_client text;
 begin
   if p_username is null or p_username !~ '^[A-Za-z0-9_]{3,20}$' then
     raise exception 'invalid_username';
@@ -328,12 +502,25 @@ begin
     raise exception 'username_taken';
   end if;
 
+  -- Захист від масових реєстрацій: повторний вхід (вище) не рахується, лише нові акаунти.
+  -- 10 за годину й 30 за добу з однієї адреси (із запасом для спільного NAT) і 300 за годину загалом.
+  v_client := public.tp_client_key();
+  if v_client is not null then
+    perform public.tp_rate_check('register:' || v_client, 10, interval '1 hour');
+    perform public.tp_rate_check('register:' || v_client, 30, interval '1 day');
+  end if;
+  perform public.tp_rate_check('register', 300, interval '1 hour');
+
   begin
     insert into public.users (username, token_hash) values (p_username, p_token_hash)
       returning id into v_id;
   exception when unique_violation then
     raise exception 'username_taken';
   end;
+  perform public.tp_rate_hit('register');
+  if v_client is not null then
+    perform public.tp_rate_hit('register:' || v_client);
+  end if;
   insert into public.presence (user_id, status) values (v_id, 'online');
   return json_build_object('id', v_id, 'username', p_username, 'created', true);
 end;
@@ -422,11 +609,16 @@ begin
   if exists (select 1 from public.users where lower(username) = v_name and id <> p_user) then
     raise exception 'username_taken';
   end if;
+  if exists (select 1 from public.users where id = p_user and username = v_name) then
+    return json_build_object('id', p_user, 'username', v_name);
+  end if;
+  perform public.tp_rate_check('rename:' || p_user::text, 5, interval '1 day');
   begin
     update public.users set username = v_name where id = p_user;
   exception when unique_violation then
     raise exception 'username_taken';
   end;
+  perform public.tp_rate_hit('rename:' || p_user::text);
   return json_build_object('id', p_user, 'username', v_name);
 end;
 $$;
@@ -448,12 +640,20 @@ begin
   if not exists (select 1 from public.users where id = p_user and username = lower(coalesce(p_username, ''))) then
     raise exception 'confirm_mismatch';
   end if;
-  insert into public.upload_tickets (path, owner, expires_at, can_write)
-  select p_user::text || '/' || sp.object_key::text || '.zip', p_user, now() + interval '5 minutes', false
-    from public.shared_packs sp where sp.owner = p_user
-  on conflict (path) do update set expires_at = excluded.expires_at, can_write = false;
-  select coalesce(json_agg(p_user::text || '/' || sp.object_key::text || '.zip'), '[]'::json)
-    into v_paths from public.shared_packs sp where sp.owner = p_user;
+  -- Поточні архіви + «сироти» в теці гравця (старі копії, які не вдалося прибрати раніше).
+  with paths as (
+    select p_user::text || '/' || sp.object_key::text || '.zip' as path
+      from public.shared_packs sp where sp.owner = p_user
+    union
+    select o.name from storage.objects o
+     where o.bucket_id = 'shared-packs' and o.name like p_user::text || '/%'
+  ), tickets as (
+    insert into public.upload_tickets (path, owner, expires_at, can_write)
+    select p.path, p_user, now() + interval '5 minutes', false from paths p
+    on conflict (path) do update set expires_at = excluded.expires_at, can_write = false
+    returning path
+  )
+  select coalesce(json_agg(t.path), '[]'::json) into v_paths from tickets t;
   return json_build_object('paths', v_paths);
 end;
 $$;
@@ -532,6 +732,7 @@ begin
   if coalesce(p_instance_id, '') !~ '^[A-Za-z0-9_.-]{0,64}$' then
     raise exception 'invalid_instance';
   end if;
+  v_character := public.tp_character_slot(p_user, v_character);
   -- Час старту — з годинника сервера (без розсинхрону годинників друзів), але сесія,
   -- що вже триває (перезапуск лаунчера під час гри), зберігає свій справжній старт.
   v_started := case
@@ -598,7 +799,8 @@ begin
           case when s.status = 'playing' then p.character else '' end as character,
           case when s.status = 'playing' then p.pack_name else '' end as pack_name,
           case when s.status = 'playing' then p.pack_type else '' end as pack_type,
-          case when s.status = 'playing' then p.instance_id else '' end as instance_id,
+          -- Локальний id потрібен друзям лише для збірок проєкту; для власних він не передається.
+          case when s.status = 'playing' and p.pack_type = 'project' then p.instance_id else '' end as instance_id,
           case when s.status = 'playing' then p.project_code else '' end as project_code,
           case when s.status = 'playing' then p.project_name else '' end as project_name,
           case when s.status = 'playing' and sp.id is not null then sp.id end as shared_pack_id,
@@ -722,6 +924,7 @@ begin
   if v_target = p_user then
     raise exception 'cannot_add_self';
   end if;
+  perform public.tp_lock('friends:' || p_user::text);
 
   select * into v_row from public.friendships
    where least(requester, addressee) = least(p_user, v_target)
@@ -734,20 +937,36 @@ begin
       return json_build_object('status', 'already_sent');
     else
       -- Зустрічна заявка: друг уже запросив нас — просто приймаємо.
+      if public.tp_friend_count(p_user) >= 300 then
+        raise exception 'too_many';
+      end if;
       update public.friendships set status = 'accepted' where id = v_row.id;
       return json_build_object('status', 'accepted');
     end if;
   end if;
 
-  if (select count(*) from public.friendships where p_user in (requester, addressee)) >= 300 then
+  if public.tp_friend_count(p_user) >= 300 then
     raise exception 'too_many';
   end if;
+  if (select count(*) from public.friendships where requester = p_user and status = 'pending') >= 50 then
+    raise exception 'too_many_pending';
+  end if;
+  -- Чужа скринька заявок теж не безмежна (флуд із багатьох акаунтів).
+  if (select count(*) from public.friendships where addressee = v_target and status = 'pending') >= 200 then
+    raise exception 'inbox_full';
+  end if;
+  -- Відхилену заявку тій самій людині можна повторити лише за добу.
+  perform public.tp_rate_check('friend_denied:' || p_user::text || ':' || v_target::text, 1, interval '1 day', 'friend_cooldown');
+  -- «Надіслати → скасувати → надіслати» теж рахується: ліміт на дії, а не лише на наявні заявки.
+  perform public.tp_rate_check('friend:' || p_user::text, 30, interval '1 hour');
+  perform public.tp_rate_check('friend:' || p_user::text, 100, interval '1 day');
   begin
     insert into public.friendships (requester, addressee) values (p_user, v_target);
   exception when unique_violation then
     -- Подвійний клік / зустрічна заявка в ту саму мить.
     return json_build_object('status', 'already_sent');
   end;
+  perform public.tp_rate_hit('friend:' || p_user::text);
   return json_build_object('status', 'sent');
 end;
 $$;
@@ -759,17 +978,28 @@ language plpgsql
 security definer
 set search_path = public, extensions
 as $$
+declare
+  v_requester uuid;
 begin
   perform public.tp_auth(p_user, p_token);
+  perform public.tp_lock('friends:' || p_user::text);
   if p_accept then
+    if public.tp_friend_count(p_user) >= 300 then
+      raise exception 'too_many';
+    end if;
     update public.friendships set status = 'accepted'
-     where id = p_request and addressee = p_user and status = 'pending';
+     where id = p_request and addressee = p_user and status = 'pending'
+     returning requester into v_requester;
   else
     delete from public.friendships
-     where id = p_request and addressee = p_user and status = 'pending';
+     where id = p_request and addressee = p_user and status = 'pending'
+     returning requester into v_requester;
   end if;
-  if not found then
+  if v_requester is null then
     raise exception 'request_not_found';
+  end if;
+  if not coalesce(p_accept, false) then
+    perform public.tp_rate_hit('friend_denied:' || v_requester::text || ':' || p_user::text);
   end if;
 end;
 $$;
@@ -835,9 +1065,24 @@ begin
   if p_sha256 is null or p_sha256 !~ '^[0-9a-f]{64}$' then
     raise exception 'invalid_hash';
   end if;
+  perform public.tp_lock('packs:' || p_user::text);
   if (select count(*) from public.shared_packs where owner = p_user and local_id <> p_local_id) >= 30 then
     raise exception 'too_many_packs';
   end if;
+  -- Кожна публікація дає новий шлях. Без цих меж змінений клієнт міг би заливати архів за архівом,
+  -- не видаляючи старих: 30 збірок + запас на копії, які ще не прибрано.
+  if (select count(*) from storage.objects
+       where bucket_id = 'shared-packs' and name like p_user::text || '/%') >= 45 then
+    raise exception 'storage_quota';
+  end if;
+  perform public.tp_rate_check('publish:' || p_user::text, 60, interval '1 hour');
+  perform public.tp_rate_check('publish:' || p_user::text, 200, interval '1 day');
+  perform public.tp_rate_hit('publish:' || p_user::text);
+  -- Квиток на запис — лише один на збірку: попередня незавершена публікація втрачає право запису.
+  update public.upload_tickets t set can_write = false
+    from public.shared_packs sp
+   where sp.owner = p_user and sp.local_id = p_local_id
+     and t.path = p_user::text || '/' || sp.object_key::text || '.zip';
 
   select object_key into v_old_key from public.shared_packs
    where owner = p_user and local_id = p_local_id;
@@ -885,14 +1130,26 @@ set search_path = public, extensions
 as $$
 declare
   v_key uuid;
+  v_size bigint;
 begin
   perform public.tp_auth(p_user, p_token);
-  update public.shared_packs set ready = true, updated_at = now()
-   where id = p_pack and owner = p_user
-   returning object_key into v_key;
+  select object_key, size_bytes into v_key, v_size from public.shared_packs
+   where id = p_pack and owner = p_user for update;
   if v_key is null then
     raise exception 'pack_not_found';
   end if;
+  -- Розмір і тип беремо з метаданих Storage, а не зі слів клієнта: збірка стає видимою друзям,
+  -- лише коли саме заявлений архів справді завантажено.
+  if not exists (
+    select 1 from storage.objects o
+     where o.bucket_id = 'shared-packs'
+       and o.name = p_user::text || '/' || v_key::text || '.zip'
+       and (o.metadata ->> 'size')::bigint = v_size
+       and o.metadata ->> 'mimetype' = 'application/zip'
+  ) then
+    raise exception 'upload_mismatch';
+  end if;
+  update public.shared_packs set ready = true, updated_at = now() where id = p_pack;
   delete from public.upload_tickets where path = p_user::text || '/' || v_key::text || '.zip';
 end;
 $$;
@@ -950,6 +1207,18 @@ begin
                 and created_at > now() - interval '10 minutes') then
     raise exception 'request_cooldown';
   end if;
+  -- Запит уже чекає або схвалений — нічого нового не створюємо й ліміт не витрачаємо.
+  select status into v_status from public.pack_requests
+   where pack_id = p_pack and requester = p_user and status in ('pending', 'approved');
+  if v_status is not null then
+    return json_build_object('status', v_status);
+  end if;
+  perform public.tp_lock('pack_requests:' || p_user::text);
+  if (select count(*) from public.pack_requests where requester = p_user and status = 'pending') >= 30 then
+    raise exception 'too_many_pending';
+  end if;
+  perform public.tp_rate_check('pack_request:' || p_user::text, 30, interval '1 hour');
+  perform public.tp_rate_hit('pack_request:' || p_user::text);
   insert into public.pack_requests as r (pack_id, requester)
   values (p_pack, p_user)
   on conflict (pack_id, requester) do update
@@ -1074,6 +1343,18 @@ insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_typ
 values ('shared-packs', 'shared-packs', true, 47185920, array['application/zip'])
 on conflict (id) do update
   set public = true, file_size_limit = 47185920, allowed_mime_types = array['application/zip'];
+
+-- publish_pack, finish_pack_upload і delete_account_prepare читають storage.objects від імені власника
+-- функцій. Якщо RLS сховала б від нього рядки, кожна публікація падала б з upload_mismatch —
+-- краще зупинити скрипт одразу. У Supabase SQL Editor (роль postgres) ця умова виконується.
+do $$
+begin
+  if not exists (select 1 from pg_roles where rolname = current_user and (rolbypassrls or rolsuper))
+     or not has_table_privilege(current_user, 'storage.objects', 'select') then
+    raise exception 'Terrapolis: run this script as the "postgres" role (it must be able to read storage.objects)';
+  end if;
+end;
+$$;
 
 -- Публічне читання (`/object/public/...`) працює без політик (потрібен секретний шлях).
 -- Політики нижче керують записом, перезаписом (x-upsert), видаленням і переліком через API:

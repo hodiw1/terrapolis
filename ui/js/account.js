@@ -12,7 +12,7 @@ import { switchTab } from "./render.js";
 import { drawHead, loadSkin } from "./skins.js";
 import { renderFriendsBadge } from "./social.js";
 import { strictConfirm } from "./settings.js";
-import { S, activeProfile } from "./state.js";
+import { S, activeProfile, reduceMotion } from "./state.js";
 import { toast } from "./toast.js";
 import { hideTip } from "./tooltip.js";
 import { confirmDialog, errHuman, leave, showError } from "./ui.js";
@@ -70,9 +70,6 @@ export function renderAccountCard() {
 
 const ACC = { seq: 0, details: null, renaming: false, deleting: false };
 
-/** Перемикач підрозділів. Обидві панелі — в одній сітці, тож ширина не стрибає. */
-const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-
 /** Перезапуск анімації появи підрозділу: зняти клас → reflow → поставити знову.
     Клас знімається по animationend, тож тимчасовий overflow-y: hidden вкладки не залишається. */
 function playPaneEnter(node) {
@@ -88,6 +85,7 @@ for (const p of [el.accSkins, el.accManage]) {
   });
 }
 
+/** Перемикач підрозділів. Обидві панелі — в одній сітці, тож ширина не стрибає. */
 export function setAccountPane(name, focus = false) {
   const pane = name === "manage" ? "manage" : "skins";
   const changed = S.accPane !== pane;

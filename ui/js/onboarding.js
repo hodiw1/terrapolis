@@ -5,7 +5,7 @@ import { $, el } from "./dom.js";
 import { applyI18n, t } from "./i18n.js";
 import { closeMenu, loadProject, renderTop, stopServerPing } from "./instances.js";
 import { holdIsland, setIsland } from "./island.js";
-import { renderNickNote } from "./play.js";
+import { renderNickNote } from "./quick.js";
 import { applyProfiles, nickState } from "./profiles.js";
 import { motion } from "./progress.js";
 import { setLoading } from "./project.js";
@@ -14,7 +14,7 @@ import { paintSounds } from "./settings.js";
 import { renderHeads } from "./skins.js";
 import { startSocial, stopSocial } from "./social.js";
 import { NICK_RE, S, USER_RE, activeProfile } from "./state.js";
-import { THEMES, applyTheme, markTheme, renderThemeGrid } from "./theme.js";
+import { DEFAULT_THEME, applyTheme, isKnownTheme, markTheme, onboardingThemes, renderThemeGrid } from "./theme.js";
 import { toast } from "./toast.js";
 import { errHuman, openModal } from "./ui.js";
 import { esc } from "./util.js";
@@ -205,10 +205,10 @@ function prepareOnboardingScreen() {
 }
 export function showOnboarding() {
   prepareOnboardingScreen();
-  OB.theme = THEMES[S.settings?.theme] ? S.settings.theme : "emerald";
+  OB.theme = isKnownTheme(S.settings?.theme) ? S.settings.theme : DEFAULT_THEME;
   OB.nickTouched = false;
   applyTheme(OB.theme);
-  renderThemeGrid(el.obThemes, OB.theme);
+  renderThemeGrid(el.obThemes, OB.theme, onboardingThemes(OB.theme));
   const profile = activeProfile();
   if (profile && !el.obNick.value) {
     el.obNick.value = profile.nickname;

@@ -21,8 +21,9 @@ use tokio::sync::Notify;
 
 use crate::commands::{load_ctx, running_error, update_config, ProfilesView, MAX_PROFILES};
 use crate::config::{
-    self, derive_device_account_token, new_id, normalize_username, parse_recovery_code, recovery_code,
-    suggested_username, token_hash, validate_nickname, validate_username, Config, Profile, THEMES,
+    self, derive_device_account_token, is_theme, new_id, normalize_username, parse_recovery_code, recovery_code,
+    suggested_username, token_hash, validate_nickname, validate_username, Config, Profile, CUSTOM_THEME,
+    THEMES,
 };
 use crate::constants::{PRESENCE_HEARTBEAT_SECS, SHARED_PACKS_BUCKET, SUPABASE_ANON_KEY, SUPABASE_URL};
 use crate::custom::{is_uuid, CustomSpec};
@@ -108,6 +109,30 @@ fn human_code(code: &str) -> String {
         "storage_denied" => tr(
             "Сховище відхилило архів збірки (перевір політики бакета shared-packs)",
             "Storage rejected the modpack archive (check the shared-packs bucket policies)",
+        ),
+        "rate_limited" => tr(
+            "Забагато дій за короткий час — спробуй трохи пізніше",
+            "Too many actions in a short time — try again a bit later",
+        ),
+        "too_many_pending" => tr(
+            "Забагато запитів без відповіді — дочекайся відповіді або скасуй частину з них",
+            "Too many unanswered requests — wait for replies or cancel some of them",
+        ),
+        "inbox_full" => tr(
+            "У цього гравця забагато заявок без відповіді — спробуй пізніше",
+            "This player has too many unanswered requests — try again later",
+        ),
+        "friend_cooldown" => tr(
+            "Гравець відхилив твою заявку — надіслати нову можна за добу",
+            "The player declined your request — you can send a new one in a day",
+        ),
+        "storage_quota" => tr(
+            "У хмарі забагато твоїх архівів — припини ділитися частиною збірок і спробуй знову",
+            "You have too many archives in the cloud — stop sharing some modpacks and try again",
+        ),
+        "upload_mismatch" => tr(
+            "Архів у хмарі не збігається з опублікованим — спробуй поділитися ще раз",
+            "The uploaded archive doesn't match the published one — try sharing again",
         ),
         "request_cooldown" => tr(
             "Друг щойно відхилив запит — спробуй знову за 10 хвилин",
@@ -851,7 +876,7 @@ async fn claim(
     let with_code = recovered.is_some();
     if let Some((nickname, theme)) = &extra {
         validate_nickname(nickname)?;
-        if !THEMES.contains(&theme.as_str()) {
+        if !THEMES.contains(&theme.as_str()) && theme != CUSTOM_THEME {
             return fail("unknown theme");
         }
     }
@@ -967,7 +992,10 @@ async fn claim(
         config.account_synced = synced;
         config.account_conflict = false;
         if let Some((nickname, theme)) = extra {
-            config.theme = theme;
+            // Повторний вхід із власним акцентом: палітра `custom` дійсна, лише поки його збережено.
+            if is_theme(&theme, &config.appearance.custom_accent) {
+                config.theme = theme;
+            }
             if let Some(existing) = config
                 .profiles
                 .iter()

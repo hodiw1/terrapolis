@@ -50,6 +50,8 @@ struct Hit {
     /// Версії Minecraft, для яких є файли (для готових збірок — показуємо найновішу).
     #[serde(default)]
     versions: Vec<String>,
+    #[serde(default)]
+    project_type: String,
 }
 
 #[derive(Deserialize)]
@@ -61,28 +63,39 @@ struct SearchResponse {
     offset: u64,
 }
 
+/// Фасети пошуку. `strict = false` — fallback для нішевих модів: лише тип проєкту й категорія,
+/// без жорсткого фільтра версії гри та завантажувача.
+pub fn search_facets(target: &Target, category: Option<&str>, strict: bool) -> Vec<serde_json::Value> {
+    let mut facets = vec![json!([format!("project_type:{}", target.kind.modrinth_type())])];
+    if strict {
+        if !target.minecraft_version.is_empty() {
+            facets.push(json!([format!("versions:{}", target.minecraft_version)]));
+        }
+        let loaders: Vec<String> = target
+            .loaders()
+            .iter()
+            .map(|loader| format!("categories:{loader}"))
+            .collect();
+        if !loaders.is_empty() {
+            facets.push(json!(loaders));
+        }
+    }
+    if let Some(category) = category.filter(|c| !c.is_empty()) {
+        facets.push(json!([format!("categories:{category}")]));
+    }
+    facets
+}
+
 pub async fn search(
     client: &Client,
     target: &Target,
     query: &str,
     category: Option<&str>,
     offset: u32,
+    strict: bool,
 ) -> Result<SearchPage> {
-    let loaders: Vec<String> = target
-        .loaders()
-        .iter()
-        .map(|loader| format!("categories:{loader}"))
-        .collect();
-    let mut facets = vec![json!([format!("project_type:{}", target.kind.modrinth_type())])];
-    if !target.minecraft_version.is_empty() {
-        facets.push(json!([format!("versions:{}", target.minecraft_version)]));
-    }
-    if !loaders.is_empty() {
-        facets.push(json!(loaders));
-    }
-    if let Some(category) = category.filter(|c| !c.is_empty()) {
-        facets.push(json!([format!("categories:{category}")]));
-    }
+    let facets = search_facets(target, category, strict);
+    // Із запитом — релевантність (точна назва маловідомого мода не губиться під популярними).
     let index = if query.trim().is_empty() { "downloads" } else { "relevance" };
     let page: SearchResponse = get(
         client,
@@ -112,9 +125,73 @@ pub async fn search(
                 author: hit.author,
                 categories: hit.display_categories,
                 game_versions: hit.versions.into_iter().rev().take(3).collect(),
+                project_type: kind_of(&hit.project_type).to_string(),
+                ..ModHit::default()
             })
             .collect(),
+        ..SearchPage::default()
     })
+}
+
+/// `project_type` Modrinth → тип контенту каталогу.
+fn kind_of(project_type: &str) -> &'static str {
+    match project_type {
+        "resourcepack" => "resourcepack",
+        "shader" => "shader",
+        "modpack" => "modpack",
+        "mod" | "plugin" | "datapack" => "mod",
+        _ => "",
+    }
+}
+
+#[derive(Deserialize)]
+struct Member {
+    #[serde(default)]
+    role: String,
+    user: MemberUser,
+}
+
+#[derive(Deserialize)]
+struct MemberUser {
+    username: String,
+}
+
+/// Проєкт за slug або id (`GET /v2/project/{id}`) — для прямих посилань і точного slug.
+pub async fn lookup(client: &Client, target: &Target, project: &str) -> Result<Option<ModHit>> {
+    let response = client
+        .get(format!("{API}/project/{project}"))
+        .timeout(TIMEOUT)
+        .send()
+        .await?;
+    if response.status().as_u16() == 404 {
+        return Ok(None);
+    }
+    let info: ProjectFull = response.error_for_status()?.json().await?;
+    // Автор — з команди проєкту (не критично: без нього картка теж працює).
+    let author = get::<Vec<Member>>(client, &format!("/project/{}/members", info.id), &[])
+        .await
+        .ok()
+        .and_then(|members| {
+            let owner = members.iter().find(|m| m.role.eq_ignore_ascii_case("owner")).map(|m| m.user.username.clone());
+            owner.or_else(|| members.first().map(|m| m.user.username.clone()))
+        })
+        .unwrap_or_default();
+    let fits = crate::mods::compatible(target, &info.game_versions, &info.loaders)
+        && kind_of(&info.project_type) == target.kind.modrinth_type();
+    Ok(Some(ModHit {
+        id: info.id,
+        slug: info.slug,
+        title: info.title,
+        description: info.description,
+        icon_url: info.icon_url.filter(|url| url.starts_with("https://")),
+        downloads: info.downloads,
+        author,
+        categories: info.categories,
+        game_versions: info.game_versions.into_iter().rev().take(3).collect(),
+        project_type: kind_of(&info.project_type).to_string(),
+        check_version: !fits,
+        source: "modrinth".to_string(),
+    }))
 }
 
 /// Повна картка проєкту (`GET /v2/project/{id}`) для вікна «Про мод».

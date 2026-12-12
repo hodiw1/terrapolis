@@ -15,6 +15,8 @@ use crate::i18n::tr;
 
 /// Вибір відеокарти в налаштуваннях лаунчера.
 pub const GPU_PREFERENCES: [&str; 3] = ["auto", "discrete", "integrated"];
+/// Стандартний вибір для нових налаштувань і збірок: дискретна відеокарта.
+pub const DEFAULT_GPU: &str = "discrete";
 
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]
 pub struct Gpu {
@@ -248,6 +250,37 @@ pub fn chosen_gpu<'a>(gpus: &'a [Gpu], preference: &str) -> Option<&'a Gpu> {
     }
 }
 
+/// Чи є серед адаптерів дискретна відеокарта.
+pub fn has_discrete(gpus: &[Gpu]) -> bool {
+    gpus.iter().any(|g| g.kind == "discrete")
+}
+
+/// Автоматичний вибір для гравця, який ще не обирав сам: дискретна, якщо вона є
+/// (або список адаптерів невідомий — WMI не відповів), інакше `auto`.
+pub fn default_preference(gpus: &[Gpu]) -> &'static str {
+    let real = gpus.iter().any(|g| g.kind != "virtual");
+    if !real || has_discrete(gpus) {
+        DEFAULT_GPU
+    } else {
+        "auto"
+    }
+}
+
+/// Вибір, який справді піде в реєстр перед стартом `javaw.exe`. Обраної відеокарти фізично
+/// немає (наприклад, «Дискретна» на ноутбуці лише з iGPU) — `auto`, щоб не зламати запуск.
+/// Невідомий список адаптерів не змінює вибору гравця.
+pub fn effective_preference<'a>(preference: &'a str, gpus: &[Gpu]) -> &'a str {
+    let real: Vec<&Gpu> = gpus.iter().filter(|g| g.kind != "virtual").collect();
+    if real.is_empty() {
+        return preference;
+    }
+    match preference {
+        "discrete" if !real.iter().any(|g| g.kind == "discrete") => "auto",
+        "integrated" if !real.iter().any(|g| g.kind == "integrated") => "auto",
+        other => other,
+    }
+}
+
 /// Технічна секція для звіту про краш (англійською — її читає адміністратор).
 pub struct ReportContext<'a> {
     pub ram_mb: u32,
@@ -476,5 +509,36 @@ mod tests {
         assert_eq!(preference_value("integrated"), Some("GpuPreference=1;"));
         assert_eq!(preference_value("auto"), None);
         assert_eq!(preference_value("garbage"), None);
+    }
+
+    fn gpu(kind: &str) -> Gpu {
+        Gpu { name: format!("{kind} gpu"), kind: kind.into(), ..Gpu::default() }
+    }
+
+    #[test]
+    fn discrete_is_default_only_when_present() {
+        assert_eq!(DEFAULT_GPU, "discrete");
+        let laptop = [gpu("integrated"), gpu("discrete")];
+        let igpu_only = [gpu("integrated"), gpu("virtual")];
+        assert!(has_discrete(&laptop));
+        assert!(!has_discrete(&igpu_only));
+        assert_eq!(default_preference(&laptop), "discrete");
+        assert_eq!(default_preference(&igpu_only), "auto");
+        // WMI не відповів — лишаємо дискретну (на ПК з однією відеокартою Windows візьме її).
+        assert_eq!(default_preference(&[]), "discrete");
+    }
+
+    #[test]
+    fn missing_gpu_falls_back_to_auto_before_launch() {
+        let laptop = [gpu("integrated"), gpu("discrete")];
+        let igpu_only = [gpu("integrated")];
+        let desktop = [gpu("discrete")];
+        assert_eq!(effective_preference("discrete", &laptop), "discrete");
+        assert_eq!(preference_value(effective_preference("discrete", &laptop)), Some("GpuPreference=2;"));
+        assert_eq!(effective_preference("discrete", &igpu_only), "auto");
+        assert_eq!(effective_preference("integrated", &desktop), "auto");
+        assert_eq!(effective_preference("integrated", &laptop), "integrated");
+        assert_eq!(effective_preference("auto", &laptop), "auto");
+        assert_eq!(effective_preference("discrete", &[]), "discrete");
     }
 }

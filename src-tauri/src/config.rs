@@ -4,14 +4,25 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
+use crate::appearance::{self, Appearance};
 use crate::constants::{DEFAULT_GAME_LANG, DEFAULT_PRESET, DEFAULT_UI_LANG};
 use crate::error::{fail, AppError, Result};
 use crate::i18n::tr;
 
 pub const PRESETS: [&str; 4] = ["low", "medium", "high", "ultra"];
 /// Кольорові палітри (акцент інтерфейсу). Самі кольори — у `ui/js/theme.js` (THEMES).
-pub const THEMES: [&str; 6] = ["emerald", "cobalt", "amber", "ruby", "amethyst", "graphite"];
+pub const THEMES: [&str; 12] = [
+    "emerald", "cobalt", "amber", "ruby", "amethyst", "graphite", "ocean", "sakura", "mint", "indigo",
+    "terracotta", "mono",
+];
 pub const DEFAULT_THEME: &str = "emerald";
+/// Палітра з власним акцентом гравця (`Appearance::custom_accent`).
+pub const CUSTOM_THEME: &str = "custom";
+
+/// Чи можна зберегти таку палітру: готова — завжди, `custom` — лише разом із коректним HEX.
+pub fn is_theme(theme: &str, custom_accent: &str) -> bool {
+    THEMES.contains(&theme) || (theme == CUSTOM_THEME && appearance::normalize_hex(custom_accent).is_some())
+}
 pub const UI_LANGS: [&str; 2] = ["uk", "en"];
 pub const GAME_LANGS: [&str; 10] = [
     "uk_ua", "en_us", "en_gb", "pl_pl", "de_de", "fr_fr", "es_es", "cs_cz", "ru_ru", "be_by",
@@ -145,9 +156,12 @@ pub struct Config {
     /// Ключ CurseForge Core API (https://console.curseforge.com). Без нього працює лише Modrinth.
     #[serde(default)]
     pub curseforge_api_key: String,
-    /// Акцентна палітра інтерфейсу (див. [`THEMES`]).
+    /// Акцентна палітра інтерфейсу (див. [`THEMES`] і [`CUSTOM_THEME`]).
     #[serde(default = "default_theme")]
     pub theme: String,
+    /// Тема, матеріал вікна, скло, радіуси, щільність і решта вигляду (з v0.5.5).
+    #[serde(default, deserialize_with = "appearance::lenient")]
+    pub appearance: Appearance,
     /// Гравець пройшов майстер першого запуску (@username + нік + палітра → проєкт або «Пропустити»).
     #[serde(default)]
     pub onboarded: bool,
@@ -158,12 +172,31 @@ pub struct Config {
     #[serde(default = "default_true")]
     pub notification_sounds: bool,
     /// Відеокарта для гри: `auto` | `discrete` | `integrated` (див. [`crate::hardware`]).
+    /// За замовчуванням — `discrete`; на ПК без дискретної відеокарти — `auto`
+    /// (див. [`Config::reconcile_gpu`]).
     #[serde(default = "default_gpu")]
     pub gpu_preference: String,
+    /// Гравець сам обрав відеокарту в налаштуваннях — лаунчер більше не підбирає її автоматично.
+    #[serde(default)]
+    pub gpu_user_set: bool,
+    /// Версія правил вибору відеокарти: 0 — до v0.5.5 (стандартним було `auto`).
+    #[serde(default)]
+    pub gpu_schema: u32,
+    /// Оптимізувати конфіг CustomSkinLoader перед запуском (локальний кеш і швидкі джерела першими).
+    /// Без конфігу у збірці оптимізований створюється завжди; власний конфіг гравця з вимкненим
+    /// прапорцем не чіпається.
+    #[serde(default = "default_true")]
+    pub skin_optimization: bool,
+    /// Кнопка «Консоль гри» на головному екрані (журнал stdout/stderr у реальному часі).
+    #[serde(default)]
+    pub show_console: bool,
 }
 
+/// Поточна версія правил вибору відеокарти (див. [`Config::gpu_schema`]).
+pub const GPU_SCHEMA: u32 = 1;
+
 fn default_gpu() -> String {
-    "auto".to_string()
+    crate::hardware::DEFAULT_GPU.to_string()
 }
 
 impl Default for Config {
@@ -191,10 +224,15 @@ impl Default for Config {
             auto_launch_after_install: false,
             curseforge_api_key: String::new(),
             theme: default_theme(),
+            appearance: Appearance::default(),
             onboarded: false,
             invisible: false,
             notification_sounds: true,
             gpu_preference: default_gpu(),
+            gpu_user_set: false,
+            gpu_schema: GPU_SCHEMA,
+            skin_optimization: true,
+            show_console: false,
         }
     }
 }
@@ -226,8 +264,24 @@ impl Config {
         if !GAME_LANGS.contains(&self.game_lang.as_str()) {
             self.game_lang = default_game_lang();
         }
-        if !THEMES.contains(&self.theme.as_str()) {
+        self.appearance.normalize();
+        if !is_theme(&self.theme, &self.appearance.custom_accent) {
             self.theme = default_theme();
+        }
+        if !crate::hardware::GPU_PREFERENCES.contains(&self.gpu_preference.as_str()) {
+            self.gpu_preference = default_gpu();
+            self.gpu_user_set = false;
+        }
+        // Конфіг до v0.5.5: стандартним було `auto`, тепер — дискретна (якщо вона є, див.
+        // [`Config::reconcile_gpu`]). «Вбудована» — свідомий вибір гравця, його не чіпаємо;
+        // «Дискретна» збігається з новим стандартом і далі підбирається автоматично.
+        if self.gpu_schema < GPU_SCHEMA {
+            if self.gpu_preference == "integrated" {
+                self.gpu_user_set = true;
+            } else if !self.gpu_user_set {
+                self.gpu_preference = default_gpu();
+            }
+            self.gpu_schema = GPU_SCHEMA;
         }
         // Конфіг до v0.4.1 (міграція при оновленні): у кого вже є нік, той повний майстер
         // не бачить — лише коротке вікно вибору @username (`needs_username`). Ніки, скіни,
@@ -323,7 +377,7 @@ impl Config {
     }
 
     /// Скидання «технічних» налаштувань (Danger Zone): лишаються акаунт, ніки, проєкт,
-    /// мова інтерфейсу та палітра — усе інше повертається до стандартних значень.
+    /// мова інтерфейсу, палітра й оформлення — усе інше повертається до стандартних значень.
     pub fn reset_technical(&self) -> Config {
         Config {
             account_id: self.account_id.clone(),
@@ -338,12 +392,29 @@ impl Config {
             project: self.project.clone(),
             ui_lang: self.ui_lang.clone(),
             theme: self.theme.clone(),
+            appearance: self.appearance.clone(),
             onboarded: self.onboarded,
             invisible: self.invisible,
             notification_sounds: self.notification_sounds,
             gpu_preference: self.gpu_preference.clone(),
+            gpu_user_set: self.gpu_user_set,
             ..Config::default()
         }
+    }
+
+    /// Автоматичний вибір відеокарти за знайденими адаптерами, доки гравець не обрав її сам:
+    /// є дискретна (або список невідомий) — `discrete`, лише вбудована — `auto`.
+    /// Повертає `true`, якщо вибір змінився і конфіг треба зберегти.
+    pub fn reconcile_gpu(&mut self, gpus: &[crate::hardware::Gpu]) -> bool {
+        if self.gpu_user_set {
+            return false;
+        }
+        let wanted = crate::hardware::default_preference(gpus);
+        if self.gpu_preference == wanted {
+            return false;
+        }
+        self.gpu_preference = wanted.to_string();
+        true
     }
 
     pub fn active_profile(&self) -> Option<&Profile> {
@@ -732,10 +803,146 @@ mod tests {
     }
 
     #[test]
+    fn discrete_gpu_is_the_default() {
+        let fresh = Config::default();
+        assert_eq!(fresh.gpu_preference, "discrete");
+        assert!(!fresh.gpu_user_set);
+        let parsed = parse("{}");
+        assert_eq!(parsed.gpu_preference, "discrete");
+        assert!(!parsed.gpu_user_set);
+        assert_eq!(parse(r#"{"gpu_preference":"rtx"}"#).gpu_preference, "discrete");
+    }
+
+    #[test]
+    fn old_auto_gpu_migrates_to_discrete_but_explicit_choices_stay() {
+        // v0.5.4: «Авто» було стандартним — тепер дискретна.
+        let old = parse(r#"{"gpu_preference":"auto"}"#);
+        assert_eq!(old.gpu_preference, "discrete");
+        assert!(!old.gpu_user_set);
+        assert_eq!(old.gpu_schema, GPU_SCHEMA);
+        // «Вбудована» гравець обрав сам.
+        let integrated = parse(r#"{"gpu_preference":"integrated"}"#);
+        assert_eq!(integrated.gpu_preference, "integrated");
+        assert!(integrated.gpu_user_set);
+        // Після міграції явне «Авто» зберігається між запусками.
+        let explicit = parse(r#"{"gpu_preference":"auto","gpu_user_set":true,"gpu_schema":1}"#);
+        assert_eq!(explicit.gpu_preference, "auto");
+        let reloaded = parse(&serde_json::to_string(&explicit).unwrap());
+        assert_eq!(reloaded.gpu_preference, "auto");
+        assert!(reloaded.reset_technical().gpu_user_set);
+    }
+
+    #[test]
+    fn gpu_follows_hardware_until_the_player_chooses() {
+        use crate::hardware::Gpu;
+        let gpu = |kind: &str| Gpu { name: kind.into(), kind: kind.into(), ..Gpu::default() };
+        let mut config = parse("{}");
+        // Ноутбук лише з iGPU — «Авто», щоб запуск не зламався.
+        assert!(config.reconcile_gpu(&[gpu("integrated")]));
+        assert_eq!(config.gpu_preference, "auto");
+        // З'явилася дискретна — знову «Дискретна».
+        assert!(config.reconcile_gpu(&[gpu("integrated"), gpu("discrete")]));
+        assert_eq!(config.gpu_preference, "discrete");
+        assert!(!config.reconcile_gpu(&[gpu("discrete")]));
+        // Гравець обрав сам — автоматика більше не втручається.
+        config.gpu_preference = "integrated".into();
+        config.gpu_user_set = true;
+        assert!(!config.reconcile_gpu(&[gpu("discrete")]));
+        assert_eq!(config.gpu_preference, "integrated");
+    }
+
+    #[test]
     fn unknown_theme_falls_back() {
         let config = parse(r#"{"theme":"neon-pink"}"#);
         assert_eq!(config.theme, DEFAULT_THEME);
         assert!(!config.onboarded);
+    }
+
+    #[test]
+    fn every_palette_round_trips() {
+        for theme in THEMES {
+            let config = parse(&format!(r#"{{"theme":"{theme}"}}"#));
+            assert_eq!(config.theme, theme);
+            assert_eq!(parse(&serde_json::to_string(&config).unwrap()).theme, theme);
+        }
+    }
+
+    #[test]
+    fn old_config_gets_the_standard_appearance() {
+        // v0.4.0 … v0.5.4: блоку `appearance` ще немає — вигляд лишається звичним, дані на місці.
+        let config = parse(V040_CONFIG);
+        assert_eq!(config.appearance, Appearance::default());
+        assert_eq!(config.theme, "amethyst");
+        assert_eq!(config.profiles.len(), 2);
+        assert_eq!(config.appearance.theme_mode, "dark");
+        assert_eq!(config.appearance.backdrop_material, "solid");
+        assert_eq!(config.appearance.glass_mode, "off");
+        assert_eq!(config.appearance.ui_scale, 100);
+    }
+
+    #[test]
+    fn appearance_round_trips_and_survives_reset() {
+        let mut config = account();
+        config.theme = CUSTOM_THEME.into();
+        config.appearance = Appearance {
+            theme_mode: "light".into(),
+            backdrop_material: "mica_alt".into(),
+            glass_mode: "medium".into(),
+            custom_accent: "#e11d48".into(),
+            corner_radius: "soft".into(),
+            ui_density: "compact".into(),
+            ui_scale: 110,
+            hero_dim: "deep".into(),
+            hero_accent: false,
+            card_style: "glass".into(),
+            motion_mode: "reduced".into(),
+        };
+        let reloaded = parse(&serde_json::to_string(&config).unwrap());
+        assert_eq!(reloaded.appearance, config.appearance);
+        assert_eq!(reloaded.theme, CUSTOM_THEME);
+        let reset = reloaded.reset_technical();
+        assert_eq!(reset.appearance, config.appearance);
+        assert_eq!(reset.theme, CUSTOM_THEME);
+    }
+
+    #[test]
+    fn partial_appearance_is_completed_with_defaults() {
+        let config = parse(r##"{"appearance":{"theme_mode":"system","custom_accent":"#ABC","ui_scale":55,"future":1}}"##);
+        assert_eq!(
+            config.appearance,
+            Appearance { theme_mode: "system".into(), custom_accent: "#aabbcc".into(), ..Appearance::default() }
+        );
+    }
+
+    #[test]
+    fn broken_appearance_never_costs_the_account() {
+        // Не той тип поля всередині `appearance` не має скинути весь конфіг разом з акаунтом.
+        let mut value = serde_json::to_value(account()).unwrap();
+        for broken in [
+            serde_json::json!("dark"),
+            serde_json::json!(null),
+            serde_json::json!([1, 2]),
+            serde_json::json!({ "ui_scale": "big", "theme_mode": 7 }),
+        ] {
+            value["appearance"] = broken;
+            let config = parse(&value.to_string());
+            assert_eq!(config.username, "steveua");
+            assert_eq!(config.profiles.len(), 2);
+            assert!(config.online_account().is_some());
+            assert_eq!(config.appearance, Appearance::default());
+        }
+    }
+
+    #[test]
+    fn custom_palette_needs_a_valid_colour() {
+        let config = parse(r##"{"theme":"custom","appearance":{"custom_accent":"F43F5E"}}"##);
+        assert_eq!(config.theme, CUSTOM_THEME);
+        assert_eq!(config.appearance.custom_accent, "#f43f5e");
+        for bad in [r#"{"theme":"custom"}"#, r#"{"theme":"custom","appearance":{"custom_accent":"red"}}"#] {
+            let config = parse(bad);
+            assert_eq!(config.theme, DEFAULT_THEME, "{bad}");
+            assert!(config.appearance.custom_accent.is_empty(), "{bad}");
+        }
     }
 
     fn account() -> Config {

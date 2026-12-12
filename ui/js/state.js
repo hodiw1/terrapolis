@@ -2,7 +2,25 @@ export const NICK_RE = /^[A-Za-z0-9_]{3,16}$/;
 /** @username акаунта Terrapolis (збігається з `config::validate_username`). */
 export const USER_RE = /^[A-Za-z0-9_]{3,20}$/;
 export const MB = 1024 * 1024;
-export const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+/* Скорочені анімації: або так налаштовано у Windows, або гравець обрав «Скорочені» / «Без анімацій». */
+const systemReduce = matchMedia("(prefers-reduced-motion: reduce)");
+const motionWatchers = new Set();
+let motionMode = "full";
+export const reduceMotion = {
+  get matches() {
+    return motionMode !== "full" || systemReduce.matches;
+  },
+  addEventListener(type, watcher) {
+    systemReduce.addEventListener?.(type, watcher);
+    motionWatchers.add(watcher);
+  }
+};
+/** `full` | `reduced` | `none` — з налаштувань (викликає theme.js). */
+export function setMotionMode(mode) {
+  if (mode === motionMode) return;
+  motionMode = mode;
+  for (const watcher of motionWatchers) watcher();
+}
 /** CurseForge у каталозі контенту (потрібен API-ключ гравця). Має збігатися з
  *  `ENABLE_CURSEFORGE` у src-tauri/src/constants.rs. */
 export const ENABLE_CURSEFORGE = true;

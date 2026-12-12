@@ -34,7 +34,7 @@ use crate::project;
 use crate::social::{self, rpc_as, CloudError};
 use crate::state::AppState;
 use crate::t;
-use crate::util::{download_file, noop, sha256_file, Checksum};
+use crate::util::{download_file_max, noop, sha256_file, Checksum};
 
 pub const SHARE_MANIFEST: &str = "terrapolis-pack.json";
 pub const SHARE_FORMAT: u32 = 1;
@@ -923,7 +923,9 @@ pub async fn download_friend_pack(
     let downloads = paths.cache.join("shared");
     tokio::fs::create_dir_all(&downloads).await?;
     let archive = downloads.join(format!("friend-{pack_id}.zip"));
-    download_file(&state.client, &social::public_object_url(&path), &archive, &Checksum::Sha256(sha256), &noop).await?;
+    let limit = if size > 0 { size } else { MAX_SHARED_PACK_BYTES };
+    let url = social::public_object_url(&path);
+    download_file_max(&state.client, &url, &archive, &Checksum::Sha256(sha256), &noop, limit).await?;
     // Хеш збігся з тим, що записав власник, але розмір перевіряємо окремо (захист від підміни запису).
     let downloaded = tokio::fs::metadata(&archive).await.map(|m| m.len()).unwrap_or(u64::MAX);
     if downloaded > MAX_SHARED_PACK_BYTES {

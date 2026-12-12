@@ -214,6 +214,7 @@ async fn try_download(
     checksum: &Checksum,
     on_bytes: &(dyn Fn(u64) + Send + Sync),
     header_timeout: Option<Duration>,
+    max_bytes: u64,
 ) -> Result<()> {
     if !is_public_url(url) {
         return fail(format!("blocked address: {url}"));
@@ -248,6 +249,10 @@ async fn try_download(
         }
         return fail(format!("HTTP {status}: {url}"));
     }
+    if response.content_length().is_some_and(|len| len > max_bytes) {
+        return fail(format!("{TOO_LARGE}: {url}"));
+    }
+    let mut received = 0u64;
     let mut stream = response.bytes_stream();
     let mut file = tokio::fs::File::create(&temp).await?;
     let mut hasher = Hasher::new(checksum);
@@ -261,6 +266,13 @@ async fn try_download(
                 return Err(error.into());
             }
         };
+        // Content-Length може бракувати або брехати — рахуємо фактично отримані байти.
+        received += chunk.len() as u64;
+        if received > max_bytes {
+            drop(file);
+            let _ = tokio::fs::remove_file(&temp).await;
+            return fail(format!("{TOO_LARGE}: {url}"));
+        }
         hasher.update(&chunk);
         file.write_all(&chunk).await?;
         on_bytes(chunk.len() as u64);
@@ -280,10 +292,13 @@ async fn try_download(
     Ok(())
 }
 
-/// Локальна проблема з диском чи правами: інші дзеркала не допоможуть.
+const TOO_LARGE: &str = "file exceeds the size limit";
+
+/// Локальна проблема (диск, права) або завеликий файл: інші дзеркала не допоможуть.
 fn is_local_failure(message: &str) -> bool {
     let lower = message.to_lowercase();
-    lower.contains("os error 112")
+    lower.starts_with(TOO_LARGE)
+        || lower.contains("os error 112")
         || lower.contains("os error 39")
         || lower.contains("not enough space")
         || lower.contains("no space left")
@@ -310,10 +325,23 @@ pub async fn download_file(
     checksum: &Checksum,
     on_bytes: &(dyn Fn(u64) + Send + Sync),
 ) -> Result<()> {
+    download_file_max(client, url, dest, checksum, on_bytes, u64::MAX).await
+}
+
+/// Те саме, але не більше `max_bytes`: для файлів від інших гравців завантаження
+/// обривається одразу, а не після того, як диск уже заповнено.
+pub async fn download_file_max(
+    client: &Client,
+    url: &str,
+    dest: &Path,
+    checksum: &Checksum,
+    on_bytes: &(dyn Fn(u64) + Send + Sync),
+    max_bytes: u64,
+) -> Result<()> {
     let candidates = mirrors::download_candidates(url);
     let mut last_error = String::new();
     let attempt = |candidate: String, timeout: Option<Duration>| async move {
-        try_download(client, &candidate, dest, checksum, on_bytes, timeout)
+        try_download(client, &candidate, dest, checksum, on_bytes, timeout, max_bytes)
             .await
             .map(|()| candidate)
     };
@@ -384,9 +412,37 @@ pub async fn download_file(
     fail(format!("не вдалося завантажити {url}: {last_error}"))
 }
 
+/// Java і бібліотеки гри: із запасом, але не безмежно.
+const MAX_UNZIP_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+const MAX_ZIP_TEXT_BYTES: u64 = 16 * 1024 * 1024;
+
+/// Справжній ZIP починається з локального заголовка `PK\x03\x04`. Бібліотека zip шукає лише
+/// каталог у кінці файлу й тому прийняла б і .exe чи картинку з приклеєним архівом.
+pub fn has_zip_signature(path: &Path) -> bool {
+    let mut magic = [0u8; 4];
+    std::fs::File::open(path)
+        .and_then(|mut file| std::io::Read::read_exact(&mut file, &mut magic))
+        .is_ok()
+        && magic == *b"PK\x03\x04"
+}
+
+/// Нижче цього обсягу стиснення не перевіряється (у тестах поріг менший, щоб не пакувати сотні МБ).
+const BOMB_FLOOR: u64 = if cfg!(test) { 4 * 1024 * 1024 } else { 256 * 1024 * 1024 };
+
+/// Zip-бомба: розпаковано понад 256 МБ і понад 100× від розміру архіву (справжні збірки
+/// стискаються щонайбільше в кілька десятків разів).
+pub fn is_zip_bomb(archive_bytes: u64, unpacked_bytes: u64) -> bool {
+    unpacked_bytes > BOMB_FLOOR && unpacked_bytes / 100 > archive_bytes
+}
+
 pub fn extract_zip(zip_path: &Path, dest: &Path, exclude_prefixes: &[String]) -> Result<()> {
+    extract_zip_max(zip_path, dest, exclude_prefixes, MAX_UNZIP_BYTES)
+}
+
+fn extract_zip_max(zip_path: &Path, dest: &Path, exclude_prefixes: &[String], max_bytes: u64) -> Result<()> {
     let file = std::fs::File::open(zip_path)?;
     let mut archive = zip::ZipArchive::new(file)?;
+    let mut left = max_bytes;
     for index in 0..archive.len() {
         let mut entry = archive.by_index(index)?;
         let Some(relative) = entry.enclosed_name() else {
@@ -408,7 +464,14 @@ pub fn extract_zip(zip_path: &Path, dest: &Path, exclude_prefixes: &[String]) ->
             std::fs::create_dir_all(parent)?;
         }
         let mut out_file = std::fs::File::create(&out_path)?;
-        std::io::copy(&mut entry, &mut out_file)?;
+        // Фактичні байти, а не розмір із заголовка (він може брехати).
+        let written = std::io::copy(&mut std::io::Read::take(&mut entry, left.saturating_add(1)), &mut out_file)?;
+        if written > left {
+            drop(out_file);
+            let _ = std::fs::remove_file(&out_path);
+            return fail(format!("zip archive is too large: {}", zip_path.display()));
+        }
+        left -= written;
     }
     Ok(())
 }
@@ -416,19 +479,59 @@ pub fn extract_zip(zip_path: &Path, dest: &Path, exclude_prefixes: &[String]) ->
 pub fn read_zip_text(zip_path: &Path, name: &str) -> Result<Option<String>> {
     let file = std::fs::File::open(zip_path)?;
     let mut archive = zip::ZipArchive::new(file)?;
-    let mut entry = match archive.by_name(name) {
+    let entry = match archive.by_name(name) {
         Ok(entry) => entry,
         Err(zip::result::ZipError::FileNotFound) => return Ok(None),
         Err(error) => return Err(error.into()),
     };
     let mut text = String::new();
-    std::io::Read::read_to_string(&mut entry, &mut text)?;
+    std::io::Read::read_to_string(&mut std::io::Read::take(entry, MAX_ZIP_TEXT_BYTES + 1), &mut text)?;
+    if text.len() as u64 > MAX_ZIP_TEXT_BYTES {
+        return fail(format!("{name} is too large: {}", zip_path.display()));
+    }
     Ok(Some(text))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn zip_signature_and_bomb_limits() {
+        use std::io::Write;
+        let dir = std::env::temp_dir().join(format!("tp-zip-{}", crate::config::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let good = dir.join("good.zip");
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&good).unwrap());
+        zip.start_file("a.txt", zip::write::SimpleFileOptions::default()).unwrap();
+        zip.write_all(&[b'x'; 1000]).unwrap();
+        zip.finish().unwrap();
+        assert!(has_zip_signature(&good));
+
+        // Програма з приклеєним архівом: бібліотека zip її відкриває, перевірка підпису — ні.
+        let mut bytes = b"MZ fake program".to_vec();
+        bytes.extend(std::fs::read(&good).unwrap());
+        let fake = dir.join("fake.zip");
+        std::fs::write(&fake, &bytes).unwrap();
+        assert!(zip::ZipArchive::new(std::fs::File::open(&fake).unwrap()).is_ok());
+        assert!(!has_zip_signature(&fake));
+        std::fs::write(&fake, b"PK").unwrap();
+        assert!(!has_zip_signature(&fake) && !has_zip_signature(&dir.join("none.zip")));
+
+        assert!(extract_zip_max(&good, &dir.join("ok"), &[], 1000).is_ok());
+        assert!(extract_zip_max(&good, &dir.join("big"), &[], 999).is_err());
+        assert!(!dir.join("big").join("a.txt").exists());
+
+        let mb = 1024 * 1024;
+        assert!(is_zip_bomb(mb, 300 * mb) && !is_zip_bomb(1, BOMB_FLOOR) && !is_zip_bomb(40 * mb, 1024 * mb));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn size_limit_is_not_retried_on_other_mirrors() {
+        assert!(is_local_failure(&format!("{TOO_LARGE}: https://x")));
+        assert!(!is_local_failure("HTTP 404: https://x/file"));
+    }
 
     #[test]
     fn local_and_non_web_addresses_are_blocked() {

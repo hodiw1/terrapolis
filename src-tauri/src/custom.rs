@@ -244,7 +244,7 @@ pub async fn icon_data_url(paths: &Paths, id: &str) -> String {
     }
 }
 
-fn base64(bytes: &[u8]) -> String {
+pub(crate) fn base64(bytes: &[u8]) -> String {
     const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for chunk in bytes.chunks(3) {
@@ -376,13 +376,32 @@ struct MojangEntry {
     kind: String,
 }
 
+/// Які типи версій показувати у списку (перемикачі «Релізи / Снапшоти / Старі Beta та Alpha»).
+#[derive(Clone, Copy, Debug)]
+pub struct VersionKinds {
+    pub releases: bool,
+    pub snapshots: bool,
+    pub old: bool,
+}
+
+impl VersionKinds {
+    pub fn allows(&self, kind: &str) -> bool {
+        match kind {
+            "release" => self.releases,
+            "snapshot" => self.snapshots,
+            "old_beta" | "old_alpha" => self.old,
+            _ => false,
+        }
+    }
+}
+
 /// Версії Minecraft з офіційного списку Mojang (від найновішої).
-pub async fn minecraft_versions(client: &Client, snapshots: bool) -> Result<Vec<McVersion>> {
+pub async fn minecraft_versions(client: &Client, kinds: VersionKinds) -> Result<Vec<McVersion>> {
     let list: MojangList = fetch_json(client, VERSION_MANIFEST_URL).await?;
     Ok(list
         .versions
         .into_iter()
-        .filter(|v| snapshots || v.kind == "release")
+        .filter(|v| kinds.allows(&v.kind))
         .map(|v| McVersion {
             id: v.id,
             kind: v.kind,

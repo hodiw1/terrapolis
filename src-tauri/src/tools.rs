@@ -49,9 +49,17 @@ fn needs_loader(spec: &CustomSpec) -> Result<()> {
 
 // ───────────────────────────── відомості про ПК і відеокарта ─────────────────────────────
 
+/// Характеристики ПК. Заодно, доки гравець не обрав відеокарту сам, вибір підлаштовується під
+/// знайдені адаптери: є дискретна — «Дискретна», лише вбудована — «Авто».
 #[tauri::command]
-pub async fn get_pc_specs() -> Result<PcSpecs> {
-    Ok(hardware::specs().await)
+pub async fn get_pc_specs(app: AppHandle, state: State<'_, AppState>) -> Result<PcSpecs> {
+    let specs = hardware::specs().await;
+    let (config, _) = load_ctx(&app).await?;
+    if !config.gpu_user_set && hardware::default_preference(&specs.gpus) != config.gpu_preference {
+        let gpus = specs.gpus.clone();
+        let _ = update_config(&app, &state, move |config| Ok(config.reconcile_gpu(&gpus))).await;
+    }
+    Ok(specs)
 }
 
 /// Відеокарта лише для цієї власної збірки (`""` — як у налаштуваннях лаунчера).

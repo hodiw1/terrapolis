@@ -16,10 +16,11 @@ use crate::error::{fail, AppError, Context, Result};
 use crate::i18n::tr;
 use crate::manifest::{self, safe_relative, Manifest};
 use crate::t;
+use crate::util::{has_zip_signature, is_zip_bomb};
 
-const MAX_ENTRY_BYTES: u64 = 4 * 1024 * 1024 * 1024;
-const MAX_TOTAL_BYTES: u64 = 24 * 1024 * 1024 * 1024;
-const MAX_ENTRIES: usize = 200_000;
+const MAX_ENTRY_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+const MAX_TOTAL_BYTES: u64 = 8 * 1024 * 1024 * 1024;
+const MAX_ENTRIES: usize = 50_000;
 
 #[derive(Serialize, Clone, Debug, Default)]
 pub struct ImportReport {
@@ -56,6 +57,12 @@ fn normalize_base(base: &str) -> String {
 }
 
 fn open(zip_path: &Path) -> Result<zip::ZipArchive<std::fs::File>> {
+    if zip_path.is_file() && !has_zip_signature(zip_path) {
+        return fail(tr(
+            "Файл не схожий на .zip архів збірки",
+            "This file doesn't look like a modpack .zip archive",
+        ));
+    }
     let file = std::fs::File::open(zip_path).ctx(tr(
         "Не вдалося відкрити архів",
         "Couldn't open the archive",
@@ -147,6 +154,7 @@ pub fn extract(
     report: &mut ImportReport,
 ) -> Result<Vec<(String, String)>> {
     let mut archive = open(zip_path)?;
+    let archive_bytes = std::fs::metadata(zip_path)?.len();
     let mut written: Vec<(String, String)> = Vec::new();
     if archive.len() > MAX_ENTRIES {
         return fail(tr("Архів завеликий", "The archive is too large"));
@@ -200,7 +208,7 @@ pub fn extract(
             }
             copied += read as u64;
             total += read as u64;
-            if copied > MAX_ENTRY_BYTES || total > MAX_TOTAL_BYTES {
+            if copied > MAX_ENTRY_BYTES || total > MAX_TOTAL_BYTES || is_zip_bomb(archive_bytes, total) {
                 drop(out);
                 let _ = std::fs::remove_file(&temp);
                 return fail(tr("Архів пошкоджений або завеликий", "The archive is damaged or too large"));
@@ -226,6 +234,33 @@ mod tests {
         assert_eq!(normalize_base(""), "");
         assert_eq!(normalize_base("\\MyPack\\"), "MyPack/");
         assert_eq!(normalize_base("a/b"), "a/b/");
+    }
+
+    #[test]
+    fn only_real_zip_archives_are_opened() {
+        let dir = std::env::temp_dir().join(format!("tp-import-{}", crate::config::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("pack.zip");
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+        zip.start_file("mods/a.jar", zip::write::SimpleFileOptions::default()).unwrap();
+        zip.write_all(b"jar").unwrap();
+        // 6 МБ нулів в архіві на кілька КБ — zip-бомба.
+        zip.start_file("config/bomb.bin", zip::write::SimpleFileOptions::default()).unwrap();
+        let zeros = vec![0u8; 1024 * 1024];
+        for _ in 0..6 {
+            zip.write_all(&zeros).unwrap();
+        }
+        zip.finish().unwrap();
+        assert_eq!(inspect(&path, "").unwrap().prefix, "");
+        let out = dir.join("out");
+        assert!(extract(&path, "", &out, &mut ImportReport::default()).is_err());
+        assert!(!out.join("config/bomb.bin").exists() && !out.join("config/bomb.bin.part").exists());
+
+        let mut bytes = b"\x89PNG".to_vec();
+        bytes.extend(std::fs::read(&path).unwrap());
+        std::fs::write(&path, bytes).unwrap();
+        assert!(inspect(&path, "").is_err());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

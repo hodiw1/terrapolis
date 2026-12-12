@@ -388,6 +388,11 @@ export function openMenu(button, id) {
   item("coop").hidden = !tools;
   item("coop").disabled = locked;
   item("gpu").hidden = !target?.custom;
+  // Пресет графіки — окремо для кожної збірки, що вже є на диску.
+  item("graphics").hidden = !target?.installed && !target?.custom;
+  // Сервери / світи / скріншоти й консоль — для будь-якої збірки, що вже є на диску.
+  item("manage").hidden = !target?.installed && !target?.custom;
+  item("console").hidden = !target?.installed;
   item("folder").disabled = !target?.installed && !target?.custom;
   // Контент: власна збірка — повний каталог (ванільна — ресурс-паки); збірка проєкту — перегляд модів.
   item("mods").hidden = vanilla && !target?.custom;

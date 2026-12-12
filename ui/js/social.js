@@ -12,7 +12,7 @@ import { settled } from "./motion.js";
 import { renderPlay } from "./play.js";
 import { setLoading } from "./project.js";
 import { switchTab } from "./render.js";
-import { drawHead } from "./skins.js";
+import { drawHead, loadNickHead } from "./skins.js";
 import { S, USER_RE, dormant } from "./state.js";
 import { toast } from "./toast.js";
 import { closeModal, confirmDialog, errHuman, openModal, showError } from "./ui.js";
@@ -231,7 +231,7 @@ function friendRow(f, index, animate) {
     ? `<button class="icon-sm fr-packs" type="button" data-fact="packs" title="${esc(t("friends.packs", { n: packs.length }))}" aria-label="${esc(t("friends.packs", { n: packs.length }))}">${ICONS.layers}<b>${packs.length}</b></button>`
     : "";
   return `<div class="friend-row st-${status}${animate ? " enter" : ""}" data-friend="${esc(f.user_id)}" style="animation-delay:${Math.min(index, 8) * 30}ms">
-    <span class="fr-avatar"><canvas class="head" data-fhead="${esc(f.username)}" width="40" height="40" aria-hidden="true"></canvas><i class="fr-dot" aria-hidden="true"></i></span>
+    <span class="fr-avatar"><canvas class="head" data-fhead="${esc(f.username)}" data-fnick="${esc(friendNick(f))}" width="40" height="40" aria-hidden="true"></canvas><i class="fr-dot" aria-hidden="true"></i></span>
     <span class="fr-body">
       <span class="fr-name"><b>@${esc(f.username)}</b><span class="fr-pill">${esc(t("st." + status))}</span></span>
       <small class="fr-line">${line}</small>
@@ -246,8 +246,28 @@ function personRow(attrs, username, sub, buttons) {
 function smallButton(attr, value, label, kind = "ghost") {
   return `<button class="btn btn-${kind} btn-sm" type="button" ${attr}="${value}"><span class="btn-spin" aria-hidden="true"></span><span class="btn-text">${esc(label)}</span></button>`;
 }
+/** Останній ігровий нік друга (пам'ятаємо й після виходу з гри — аватар не «блимає» літерою). */
+const NICKS_KEY = "tp.friendNicks";
+let knownNicks = null;
+function friendNick(f) {
+  knownNicks ??= storageGet(NICKS_KEY) || {};
+  const nick = String(f.character || "").trim();
+  if (nick && /^[A-Za-z0-9_]{3,16}$/.test(nick) && knownNicks[f.user_id] !== nick) {
+    knownNicks[f.user_id] = nick;
+    storageSet(NICKS_KEY, knownNicks);
+  }
+  return nick || knownNicks[f.user_id] || "";
+}
+/** Літера одразу, а голова скіна — з кешу IndexedDB (миттєво) або з кешу текстур лаунчера. */
 function paintHeads(root) {
-  for (const canvas of root.querySelectorAll("canvas[data-fhead]")) drawHead(canvas, null, canvas.dataset.fhead, canvas.width);
+  for (const canvas of root.querySelectorAll("canvas[data-fhead]")) {
+    drawHead(canvas, null, canvas.dataset.fhead, canvas.width);
+    const nick = canvas.dataset.fnick;
+    if (!nick) continue;
+    loadNickHead(nick).then((head) => {
+      if (head && canvas.isConnected && canvas.dataset.fnick === nick) drawHead(canvas, head, nick, canvas.width);
+    });
+  }
 }
 function friendsState(message, retry) {
   return `<div class="fr-empty">${ICONS.users}<p>${esc(message)}</p>${retry ? `<button class="btn btn-ghost btn-sm" type="button" data-fact="retry">${esc(t("friends.retry"))}</button>` : ""}</div>`;

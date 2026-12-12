@@ -20,6 +20,51 @@ pub struct ServerStatus {
     pub max_players: u32,
     pub version: String,
     pub latency_ms: u64,
+    /// Опис сервера (MOTD) без кодів форматування `§`.
+    pub motd: String,
+    /// Іконка сервера `data:image/png;base64,…` (порожньо — немає).
+    pub favicon: String,
+}
+
+/// Текст MOTD: рядок або чат-компонент (`text` + `extra`), без кодів `§x`.
+pub fn motd_text(value: &serde_json::Value) -> String {
+    fn walk(value: &serde_json::Value, out: &mut String, depth: usize) {
+        if depth > 16 || out.len() > 512 {
+            return;
+        }
+        match value {
+            serde_json::Value::String(text) => out.push_str(text),
+            serde_json::Value::Array(items) => items.iter().for_each(|item| walk(item, out, depth + 1)),
+            serde_json::Value::Object(map) => {
+                if let Some(text) = map.get("text") {
+                    walk(text, out, depth + 1);
+                }
+                if let Some(extra) = map.get("extra") {
+                    walk(extra, out, depth + 1);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut raw = String::new();
+    walk(value, &mut raw, 0);
+    let mut out = String::new();
+    let mut chars = raw.chars();
+    while let Some(c) = chars.next() {
+        if c == '\u{a7}' {
+            chars.next();
+        } else {
+            out.push(c);
+        }
+    }
+    out.lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n")
+        .chars()
+        .take(200)
+        .collect()
 }
 
 fn write_varint(out: &mut Vec<u8>, value: i32) {
@@ -109,6 +154,13 @@ async fn query(host: &str, port: u16) -> Result<ServerStatus> {
             .take(40)
             .collect(),
         latency_ms,
+        motd: value.get("description").map(motd_text).unwrap_or_default(),
+        favicon: value
+            .get("favicon")
+            .and_then(|v| v.as_str())
+            .filter(|f| f.starts_with("data:image/png;base64,") && f.len() <= 64 * 1024)
+            .unwrap_or_default()
+            .to_string(),
     })
 }
 
@@ -120,5 +172,18 @@ pub async fn ping(address: &str) -> ServerStatus {
     match timeout(TIMEOUT, query(&host, port)).await {
         Ok(Ok(status)) => status,
         _ => ServerStatus::default(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn motd_is_flattened_without_formatting_codes() {
+        let plain = serde_json::json!("\u{a7}aWelcome \u{a7}lto\n  Terrapolis  ");
+        assert_eq!(motd_text(&plain), "Welcome to\nTerrapolis");
+        let component = serde_json::json!({"text": "Hello ", "extra": [{"text": "world", "color": "gold"}, "!"]});
+        assert_eq!(motd_text(&component), "Hello world!");
     }
 }

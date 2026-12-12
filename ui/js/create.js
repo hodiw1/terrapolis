@@ -13,6 +13,7 @@ import { S } from "./state.js";
 import { toast } from "./toast.js";
 import { closeModal, errHuman, openModal } from "./ui.js";
 import { esc, loaderIcon, loaderName } from "./util.js";
+import { FILTER_KEYS, getVersionFilter, setVersionFilter } from "./vfilter.js";
 import { applyVisibility, bindPackIconPicker, bindVisibilitySeg, packIconPicker, setPackIconLetter, visibilitySeg } from "./visibility.js";
 
 /* власна збірка: будь-яка версія Minecraft + завантажувач */
@@ -64,9 +65,16 @@ export function addCustomInstance(created) {
   const firstCustom = S.view.instances.findIndex((i) => i.custom);
   S.view.instances.splice(firstCustom < 0 ? S.view.instances.length : firstCustom, 0, created);
 }
-/** Пункти списку завантажувачів: іконка, назва, короткий опис і бейдж «Рекомендовано» для Fabric. */
-function loaderItems() {
-  return CUSTOM_LOADERS.map((loader) => ({
+/** Перемикачі видимості версій (TLauncher): Релізи, Снапшоти, Старі Beta/Alpha, Модифіковані. */
+function versionFilterChips(filter) {
+  return `<div class="vfilter" id="cFilter" role="group" aria-label="${esc(t("vf.label"))}">${FILTER_KEYS.map(
+    (key) => `<button type="button" class="vf-chip${filter[key] ? " on" : ""}" data-vf="${key}" aria-pressed="${filter[key]}" title="${esc(t("vf." + key + "Tip"))}"><i aria-hidden="true"></i>${esc(t("vf." + key))}</button>`
+  ).join("")}</div>`;
+}
+/** Пункти списку завантажувачів: іконка, назва, короткий опис і бейдж «Рекомендовано» для Fabric.
+ *  Фільтр «Модифіковані» вимкнено — лише Vanilla. */
+function loaderItems(modified = true) {
+  return CUSTOM_LOADERS.filter((loader) => modified || loader === "vanilla").map((loader) => ({
     value: loader,
     label: loaderName(loader),
     sub: t("loader." + loader),
@@ -79,14 +87,15 @@ export async function openCreateDialog() {
   // Vanilla за замовчуванням: найпростіший старт, завантажувач — лише якщо гравець його обрав.
   // skinMod / lanMod — стан перемикачів; optOut — моди, які гравець сам вимкнув у цьому вікні;
   // autoLoader — завантажувач обрано не вручну, а перемикачем мода.
-  const form = { loader: "vanilla", snapshots: false, visibility: "private", icon: null, skinMod: false, lanMod: false, autoLoader: false };
+  let vf = getVersionFilter();
+  const form = { loader: "vanilla", visibility: "private", icon: null, skinMod: false, lanMod: false, autoLoader: false };
   const optOut = new Set();
   let created = null;
   let loaderSeq = 0;
   let mcSeq = 0;
   const mcDd = new Dropdown({ search: true, label: t("create.mc"), placeholder: "—", searchPh: "1.21.1, 1.20.1…", minWidth: 260 });
   const lvDd = new Dropdown({ search: true, label: t("create.loaderVersion"), placeholder: "—", empty: t("create.noLoader"), minWidth: 260 });
-  const loaderDd = new Dropdown({ className: "dd-rich", label: t("create.loader"), showSub: true, triggerBadges: false, minWidth: 300, items: loaderItems(), value: form.loader });
+  const loaderDd = new Dropdown({ className: "dd-rich", label: t("create.loader"), showSub: true, triggerBadges: false, minWidth: 300, items: loaderItems(vf.modified), value: form.loader });
   const html = `<p class="create-lead">${esc(t("create.lead"))}</p>
     <div class="create-form">
       <div class="create-grid">
@@ -94,8 +103,8 @@ export async function openCreateDialog() {
         <section class="create-step cs-mc">
           <span class="label">${esc(t("create.step1"))}</span>
           <div class="dd-mount" id="cMc"></div>
-          <div class="create-row create-sub"><span class="hint">${esc(t("create.mcHint"))}</span>
-          <label class="toggle-inline" for="cSnap"><span class="switch"><input type="checkbox" id="cSnap"><span></span></span><span>${esc(t("create.snapshots"))}</span></label></div>
+          ${versionFilterChips(vf)}
+          <div class="create-row create-sub"><span class="hint">${esc(t("create.mcHint"))}</span></div>
         </section>
         <section class="create-step cs-name">
           <label class="label" for="cName">${esc(t("create.step3"))}</label>
@@ -250,7 +259,7 @@ export async function openCreateDialog() {
     const my = ++mcSeq;
     mcDd.setLoading(true);
     try {
-      const list = await invoke("minecraft_versions", { snapshots: form.snapshots });
+      const list = await invoke("minecraft_versions", { snapshots: vf.snapshots, releases: vf.releases, old: vf.old });
       await settled();
       if (my !== mcSeq) return;
       const keep = previous && list.some((v) => v.id === previous) ? previous : list.find((v) => v.kind === "release")?.id ?? list[0]?.id ?? "";
@@ -338,12 +347,33 @@ export async function openCreateDialog() {
       form[key] = event.target.checked;
       if (form[key]) optOut.delete(key);
       else optOut.add(key);
+      // Мод потребує завантажувача — фільтр «Модифіковані» вмикається сам.
+      if (form[key] && !vf.modified) applyFilter(setVersionFilter({ modified: true }), { reloadMc: false });
       if (form[key] && form.loader === "vanilla") autoPickLoader();
     });
   }
-  $("cSnap")?.addEventListener("change", (event) => {
-    form.snapshots = event.target.checked;
-    loadMc();
+  /** Застосовує фільтр: список версій гри й (для «Модифіковані») список завантажувачів. */
+  const applyFilter = (next, { reloadMc }) => {
+    vf = next;
+    for (const chip of $("cFilter")?.querySelectorAll("[data-vf]") || []) {
+      chip.classList.toggle("on", Boolean(vf[chip.dataset.vf]));
+      chip.setAttribute("aria-pressed", String(Boolean(vf[chip.dataset.vf])));
+    }
+    loaderDd.setItems(loaderItems(vf.modified), vf.modified ? form.loader : "vanilla");
+    if (!vf.modified && form.loader !== "vanilla") {
+      form.loader = "vanilla";
+      form.autoLoader = false;
+      for (const { key } of MOD_TOGGLES) form[key] = false;
+      syncModToggles();
+      loadLoaderVersions();
+    }
+    if (reloadMc) loadMc();
+  };
+  $("cFilter")?.addEventListener("click", (event) => {
+    const chip = event.target.closest("[data-vf]");
+    if (!chip) return;
+    const key = chip.dataset.vf;
+    applyFilter(setVersionFilter({ [key]: !vf[key] }), { reloadMc: key !== "modified" });
   });
   // Готовий .zip замість створення з нуля: архів імпортується як нова власна збірка.
   $("cZipBtn")?.addEventListener("click", () => {

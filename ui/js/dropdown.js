@@ -16,7 +16,9 @@ function badgesHtml(badges) {
 /**
  * Стилізований список вибору замість системного <select>: пошук/фільтр, бейджі типу
  * релізу, підсвічена активна версія, клавіатура (↑↓ Enter Esc Home End), плавне відкриття.
- * items: [{ value, label, sub?, badges?: [{text, kind}], search? }]
+ * items: [{ value, label, sub?, badges?: [{text, kind}], search?, action? }]
+ * `action` — пункт-команда: вибір не змінюється, список закривається й викликається функція.
+ * opts.prefix — текст перед вибраним значенням у тригері; opts.triggerIcon = false — без іконки в ньому.
  */
 export class Dropdown {
   static current = null;
@@ -108,9 +110,10 @@ export class Dropdown {
     this.root.classList.toggle("is-loading", this.loading);
     const shown = item && !this.loading;
     // Іконка (HTML лише з коду лаунчера, напр. loaderIcon) і короткий опис під назвою — для «багатих» списків.
-    const icon = shown && item.icon ? `<span class="dd-ico" aria-hidden="true">${item.icon}</span>` : "";
+    const icon = shown && item.icon && this.opts.triggerIcon !== false ? `<span class="dd-ico" aria-hidden="true">${item.icon}</span>` : "";
     const label = shown && this.opts.showSub && item.sub ? `<span class="dd-stack"><span class="dd-text">${esc(text)}</span><small class="dd-sub">${esc(item.sub)}</small></span>` : `<span class="dd-text">${esc(text)}</span>`;
-    this.trigger.innerHTML = `<span class="dd-value">${icon}${label}${shown && this.opts.triggerBadges !== false ? badgesHtml(item.badges) : ""}</span>${
+    const prefix = this.opts.prefix ? `<span class="dd-prefix">${esc(this.opts.prefix)}</span> ` : "";
+    this.trigger.innerHTML = `<span class="dd-value">${prefix}${icon}${label}${shown && this.opts.triggerBadges !== false ? badgesHtml(item.badges) : ""}</span>${
       this.loading ? '<span class="btn-spin" aria-hidden="true"></span>' : `<span class="dd-chev" aria-hidden="true">${ICONS.chevron}</span>`
     }`;
   }
@@ -205,7 +208,7 @@ export class Dropdown {
       this.shown
         .map((item, index) => {
           const on = item.value === this.value;
-          return `<div class="dd-opt${on ? " on" : ""}${index === this.active ? " active" : ""}" role="option" aria-selected="${on}" data-index="${index}">
+          return `<div class="dd-opt${on ? " on" : ""}${item.action ? " dd-act" : ""}${index === this.active ? " active" : ""}" role="option" aria-selected="${on}" data-index="${index}">
             ${item.icon ? `<span class="dd-ico" aria-hidden="true">${item.icon}</span>` : ""}<span class="dd-opt-main"><span class="dd-opt-label">${esc(item.label)}</span>${item.sub ? `<small>${esc(item.sub)}</small>` : ""}</span>
             ${badgesHtml(item.badges)}<span class="dd-check" aria-hidden="true">${on ? ICONS.check : ""}</span>
           </div>`;
@@ -274,6 +277,11 @@ export class Dropdown {
 
   pick(item) {
     if (!item) return;
+    if (item.action) {
+      this.close(true);
+      item.action();
+      return;
+    }
     const changed = item.value !== this.value;
     this.value = item.value;
     this.render();

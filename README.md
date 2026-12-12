@@ -7,7 +7,7 @@
 *Lightweight and fast desktop game launcher: manage modpacks, customize mods, play with friends, and join community projects*
 
 <p>
-  <img src="https://img.shields.io/badge/Release-v0.5.3-22c55e?style=for-the-badge&logo=github&logoColor=white" alt="Release v0.5.3" />
+  <img src="https://img.shields.io/badge/Release-v0.5.5-22c55e?style=for-the-badge&logo=github&logoColor=white" alt="Release v0.5.5" />
   <img src="https://img.shields.io/badge/Core-Rust-dea584?style=for-the-badge&logo=rust&logoColor=black" alt="Rust" />
   <img src="https://img.shields.io/badge/Engine-Tauri_v2-24C8DB?style=for-the-badge&logo=tauri&logoColor=white" alt="Tauri v2" />
   <img src="https://img.shields.io/badge/UI-WebView2-0078D7?style=for-the-badge&logo=microsoftedge&logoColor=white" alt="WebView2" />
@@ -37,7 +37,7 @@
 - 🛒 **Каталог контенту:** пошук і встановлення модів, ресурс-паків, шейдерів (із підказкою та встановленням Iris / Oculus) і готових збірок (`.mrpack` з Modrinth, `.zip` з CurseForge) із фільтрацією під версію гри та завантажувач.
 - 🌐 **Проєкти спільноти:** підключення за кодом або `owner/repo`, перегляд списку публічних проєктів, швидка синхронізація збірок через дзеркала без затримок CDN та перевірка цілісності файлів за **SHA-256**.
 - 🛡️ **Дзеркала, офлайн-режим і захист даних:** автоматичний вибір найшвидшого дзеркала, автономний запуск встановлених збірок без інтернету, збереження особистих світів гравця (`saves/`) під час оновлення й ремонту, а також утиліта **Manifest Builder** для авторів проєктів: публікація збірки в один клік (SHA-256, `manifest.json`, `projects.json`, git push).
-- 🎨 **Персоналізація та налаштування:** структуровані налаштування зі швидкою навігацією по розділах, шість акцентних палітр, інтерактивний **Dynamic Island** з історією дій, звукові сповіщення та двомовний інтерфейс (`UKR` / `ENG`).
+- 🎨 **Персоналізація та налаштування:** структуровані налаштування зі швидкою навігацією по розділах, світла, темна й системна теми, 12 акцентних палітр і власний колір, матеріали вікна Windows 11 (Mica / Acrylic), матове скло, інтерактивний **Dynamic Island** з історією дій, звукові сповіщення та двомовний інтерфейс (`UKR` / `ENG`).
 - 🚀 **Кероване оновлення клієнта:** перевірка нових версій через **GitHub Releases** із переглядом Changelog, підтримкою обов'язкових оновлень та опціональним автооновленням.
 
 ### 🛠️ Технологічний стек
@@ -55,7 +55,7 @@
 ### 📥 Встановлення
 
 1. Перейдіть у розділ **[Releases](../../releases)** цього репозиторію.
-2. Відкрийте актуальний випуск **`v0.5.3`**.
+2. Відкрийте актуальний випуск **`v0.5.5`**.
 3. У блоці **Assets** завантажте інсталятор **`terrapolis-installer.exe`** або портативну версію **`terrapolis-portable.exe`**.
 4. Запустіть лаунчер, пройдіть початкове налаштування профілю та обирайте збірку або підключайте проєкт спільноти.
 
@@ -104,7 +104,7 @@ By relying on the native Windows **WebView2** runtime and a compiled **Rust** ba
 ### 📥 Installation
 
 1. Go to the **[Releases](../../releases)** page of this repository.
-2. Open the latest **`v0.5.3`** release.
+2. Open the latest **`v0.5.5`** release.
 3. Under **Assets**, download either the Windows installer **`terrapolis-installer.exe`** or the standalone portable executable **`terrapolis-portable.exe`**.
 4. Launch Terrapolis, complete the initial profile setup, and create a modpack or connect to a community project.
 

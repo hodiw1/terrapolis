@@ -152,6 +152,8 @@ struct CfMod {
 struct LatestIndex {
     #[serde(default)]
     game_version: String,
+    #[serde(default)]
+    mod_loader: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -262,46 +264,113 @@ impl CfFile {
     }
 }
 
+/// Параметри `/mods/search`. `strict = false` — fallback для нішевих модів: без `gameVersion`
+/// і `modLoaderType`. Із запитом — сортування за релевантністю (`sortField=1`), без нього — за
+/// популярністю (`sortField=2`).
+pub fn search_params(
+    target: &Target,
+    query: &str,
+    category: Option<&str>,
+    offset: u32,
+    strict: bool,
+) -> Vec<(&'static str, String)> {
+    let offset = offset.min(MAX_INDEX - PAGE);
+    let mut params: Vec<(&'static str, String)> = vec![
+        ("gameId", GAME_MINECRAFT.to_string()),
+        ("classId", target.kind.curseforge_class().to_string()),
+        ("pageSize", PAGE.to_string()),
+        ("index", offset.to_string()),
+    ];
+    if strict && !target.minecraft_version.is_empty() && target.kind != ContentKind::Shader {
+        params.push(("gameVersion", target.minecraft_version.clone()));
+    }
+    if strict && target.kind == ContentKind::Mod {
+        params.push(("modLoaderType", search_loader_type(target).to_string()));
+    }
+    let query = query.trim();
+    if query.is_empty() {
+        params.push(("sortField", "2".to_string())); // популярність
+    } else {
+        params.push(("searchFilter", query.to_string()));
+        params.push(("sortField", "1".to_string())); // релевантність (Featured)
+    }
+    params.push(("sortOrder", "desc".to_string()));
+    if let Some(category) = category.filter(|c| !c.is_empty() && c.chars().all(|ch| ch.is_ascii_digit())) {
+        params.push(("categoryId", category.to_string()));
+    }
+    params
+}
+
 pub async fn search(
     api: &Api<'_>,
     target: &Target,
     query: &str,
     category: Option<&str>,
     offset: u32,
+    strict: bool,
 ) -> Result<SearchPage> {
-    let offset = offset.min(MAX_INDEX - PAGE);
-    let mut params: Vec<(&str, String)> = vec![
-        ("gameId", GAME_MINECRAFT.to_string()),
-        ("classId", target.kind.curseforge_class().to_string()),
-        ("pageSize", PAGE.to_string()),
-        ("index", offset.to_string()),
-    ];
-    if !target.minecraft_version.is_empty() && target.kind != ContentKind::Shader {
-        params.push(("gameVersion", target.minecraft_version.clone()));
-    }
-    if target.kind == ContentKind::Mod {
-        params.push(("modLoaderType", search_loader_type(target).to_string()));
-    }
-    let query = query.trim();
-    if query.is_empty() {
-        params.push(("sortField", "2".to_string())); // популярність
-        params.push(("sortOrder", "desc".to_string()));
-    } else {
-        params.push(("searchFilter", query.to_string()));
-    }
-    if let Some(category) = category.filter(|c| !c.is_empty() && c.chars().all(|ch| ch.is_ascii_digit())) {
-        params.push(("categoryId", category.to_string()));
-    }
+    let params = search_params(target, query, category, offset, strict);
     let page: Page<CfMod> = get(api, "/mods/search", &params).await?;
     let (index, total) = page
         .pagination
         .map(|p| (p.index, p.total_count.min(MAX_INDEX as u64)))
-        .unwrap_or((offset as u64, 0));
+        .unwrap_or((offset.min(MAX_INDEX - PAGE) as u64, 0));
     Ok(SearchPage {
         offset: index,
         total_hits: total,
         hits: page.data.into_iter().map(hit_of).collect(),
+        ..SearchPage::default()
     })
+}
+
+fn kind_of_class(class_id: Option<u64>) -> &'static str {
+    match class_id {
+        Some(6) => "mod",
+        Some(12) => "resourcepack",
+        Some(6552) => "shader",
+        Some(4471) => "modpack",
+        _ => "",
+    }
+}
+
+/// Проєкт за числовим id (`GET /mods/{id}`) або точним slug (`/mods/search?slug=`).
+pub async fn lookup(api: &Api<'_>, target: &Target, project: &str) -> Result<Option<ModHit>> {
+    let item = if project.chars().all(|c| c.is_ascii_digit()) {
+        match get::<One<CfMod>>(api, &format!("/mods/{project}"), &[]).await {
+            Ok(one) => Some(one.data),
+            Err(error) if error.0 == tr("Проєкт не знайдено на CurseForge", "Project not found on CurseForge") => None,
+            Err(error) => return Err(error),
+        }
+    } else {
+        let params = [("gameId", GAME_MINECRAFT.to_string()), ("slug", project.to_lowercase())];
+        let page: Page<CfMod> = get(api, "/mods/search", &params).await?;
+        let class = target.kind.curseforge_class();
+        let mut items = page.data;
+        let index = items.iter().position(|m| m.class_id == Some(class)).unwrap_or(0);
+        (!items.is_empty()).then(|| items.swap_remove(index))
+    };
+    let Some(item) = item else { return Ok(None) };
+    let versions: Vec<String> = item.latest_files_indexes.iter().map(|i| i.game_version.clone()).collect();
+    let loaders: Vec<String> = item
+        .latest_files_indexes
+        .iter()
+        .filter_map(|i| i.mod_loader)
+        .map(|l| match l {
+            1 => "forge",
+            4 => "fabric",
+            5 => "quilt",
+            6 => "neoforge",
+            _ => "",
+        })
+        .filter(|l| !l.is_empty())
+        .map(str::to_string)
+        .collect();
+    let project_type = kind_of_class(item.class_id);
+    let fits = crate::mods::compatible(target, &versions, &loaders) && project_type == target.kind.modrinth_type();
+    let mut hit = hit_of(item);
+    hit.check_version = !fits;
+    hit.source = "curseforge".to_string();
+    Ok(Some(hit))
 }
 
 fn hit_of(item: CfMod) -> ModHit {
@@ -325,6 +394,8 @@ fn hit_of(item: CfMod) -> ModHit {
         downloads: item.download_count.max(0.0) as u64,
         author: item.authors.into_iter().next().map(|a| a.name).unwrap_or_default(),
         categories: item.categories.into_iter().map(|c| c.name).collect(),
+        project_type: kind_of_class(item.class_id).to_string(),
+        ..ModHit::default()
     }
 }
 

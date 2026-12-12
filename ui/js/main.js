@@ -1,15 +1,18 @@
 import { RC, applyNet, closeAccountPop, onAccSegKey, onAccountPopClick, onDeleteAccount, onLogout, onRename, openAccountPop, setAccountPane, paintRecoveryCode, refreshNet, renderAccountCard, renderNet, renderPresenceDot, resetRecoveryCode, setInvisible } from "./account.js";
 import { onDebug, onDelete, onForget, onImport, onPlay, onRepair } from "./actions.js";
 import { invoke, listen, once } from "./api.js";
+import { initAppearance, loadAppearance } from "./appearance.js";
 import { preloadSound, testSound } from "./audio.js";
 import { modCategoryCache, onModpackProgress, openContentDialog } from "./catalog.js";
-import { el } from "./dom.js";
+import { $, el } from "./dom.js";
 import { Dropdown } from "./dropdown.js";
-import { renderAuthorBadge, toggleAuthor } from "./hero.js";
+import { renderAuthorBadge, renderHero, toggleAuthor } from "./hero.js";
 import { applyI18n, setCurrentLang, t } from "./i18n.js";
 import { setDiagnosticActions, showCrashDiagnosis, showDiagnosedError } from "./diagnostics.js";
 import { availablePacks, closeMenu, loadProject, openFolder, openMenu, renderList, scheduleServerPing, selectInstance, stopServerPing } from "./instances.js";
 import { closeIsland, setIsland, toggleIsland } from "./island.js";
+import { openManageDialog } from "./manage.js";
+import { initNickPicker } from "./quick.js";
 import { whenIdle } from "./motion.js";
 import { OB, markPicked, onMigrate, onObSkip, onObStep1, onObTheme, onOnboardingSubmit, onProjectPick, onRecoverClick, setObStep, showApp, showMigration, showOnboarding, userState } from "./onboarding.js";
 import { onStopCancel, onStopConfirm, onStopToggle, renderPlay } from "./play.js";
@@ -17,12 +20,11 @@ import { applyProfiles, nickState, onAddProfile, onProfileAction, pickSkin, rend
 import { onLauncherStatus, setProgress, setStep } from "./progress.js";
 import { onChangelogClick, onLeave, onSwitchProject, renderProject, setLoading } from "./project.js";
 import { moveNavIndicator, setLang, switchTab, updateCalm } from "./render.js";
-import { changeDataDir, initSettingsNav, onChangeDir, onDangerReset, onDangerUninstall, onDeleteAll, onThemePick, recommendedRam, renderCurseForge, renderDisk, renderPreset, renderRamHint, saveRam, saveSettingsPatch, setSounds } from "./settings.js";
+import { changeDataDir, initSettingsNav, onChangeDir, onDangerReset, onDangerUninstall, onDeleteAll, onPresetPick, onPresetReset, openPresetDialog, recommendedRam, renderCurseForge, renderDisk, renderPreset, renderRamHint, saveRam, saveSettingsPatch, setSounds } from "./settings.js";
 import { syncSkinView } from "./skin3d.js";
 import { forgetSkin, renderHeads } from "./skins.js";
 import { cleanQuery, downloadFriendPack, hideFriendSearch, loadSocial, lowercaseInput, onFriendQueryInput, onFriendsClick, pauseSocial, renderFriends, sendFriend, syncFriendTicker } from "./social.js";
 import { S, current, dormant, reduceMotion } from "./state.js";
-import { applyTheme } from "./theme.js";
 import { toast } from "./toast.js";
 import { hideTip } from "./tooltip.js";
 import { closeModal, confirmDialog, copyText, openModal, setErrorDiagnoser, showError } from "./ui.js";
@@ -91,6 +93,8 @@ function registerListeners() {
     renderPlay();
     if (S.tab === "settings") renderDisk();
     renderPresenceDot();
+    // Відкрите вікно керування збіркою оновлює кнопки «Зайти» / «Очистити».
+    document.dispatchEvent(new Event("game:state"));
     if (S.tab === "profiles") renderAccountCard();
   });
   // Режим сну під час гри (Rust згортає вікно й приховує WebView2) і пробудження.
@@ -241,6 +245,9 @@ function bindEvents() {
     else if (act === "updates") openModUpdates(id);
     else if (act === "coop") openCoopWizard(id);
     else if (act === "gpu") openGpuDialog(id);
+    else if (act === "graphics") openPresetDialog(id);
+    else if (act === "manage") openManageDialog(id, "servers");
+    else if (act === "console") openManageDialog(id, "console");
     else if (act === "forget") onForget(id);
     else if (act === "delete") onDelete(id);
   });
@@ -253,6 +260,9 @@ function bindEvents() {
   el.modsBtn.addEventListener("click", () => openContentDialog());
   el.coopBtn.addEventListener("click", () => openCoopWizard(S.activeId));
   initTools();
+  initNickPicker();
+  $("manageBtn").addEventListener("click", () => openManageDialog(S.activeId, "servers"));
+  $("consoleBtn").addEventListener("click", () => openManageDialog(S.activeId, "console"));
   el.folderBtn.addEventListener("click", () => openFolder());
   el.importBtn.addEventListener("click", () => onImport(S.activeId));
   el.deleteBtn.addEventListener("click", () => onDelete(S.activeId));
@@ -429,25 +439,14 @@ function bindEvents() {
     renderRamHint();
     saveRam();
   });
+  // Пресет графіки зберігається для збірки, обраної в картці, одразу при кліку.
   el.presetSeg.addEventListener("click", (event) => {
     const button = event.target.closest("[data-preset]");
-    if (!button || button.dataset.preset === S.settings.graphics_preset) return;
-    S.settings.graphics_preset = button.dataset.preset;
-    renderPreset();
-    invoke("save_settings", { patch: { graphics_preset: S.settings.graphics_preset } }).catch((e) => setIsland("error", errText(e)));
+    if (button && !button.disabled) onPresetPick(button.dataset.preset);
   });
-  el.applyPreset.addEventListener("click", async () => {
-    const inst = current();
-    if (!inst?.installed) return;
-    const preset = t("preset." + S.settings.graphics_preset);
-    const ok = await confirmDialog({ icon: "palette", title: t("preset.title", { preset, name: inst.name }), html: t("preset.text"), ok: t("preset.apply") });
-    if (!ok) return;
-    try {
-      await invoke("apply_graphics_preset", { instanceId: inst.id });
-      setIsland("ok", t("preset.done", { preset }));
-    } catch (error) {
-      showError(error);
-    }
+  $("presetReset").addEventListener("click", onPresetReset);
+  document.addEventListener("game:state", () => {
+    if (S.tab === "settings") renderPreset();
   });
   el.uiLangSeg.addEventListener("click", (event) => {
     const button = event.target.closest("[data-lang]");
@@ -465,6 +464,27 @@ function bindEvents() {
       setIsland("error", errText(error));
     }
   });
+  // Оптимізація скінів (конфіг CustomSkinLoader) і кнопка «Консоль гри» на головному екрані.
+  for (const [inputId, key, on, off] of [
+    ["skinOpt", "skin_optimization", "set.skinOptOn", "set.skinOptOff"],
+    ["showConsole", "show_console", "set.consoleOn", "set.consoleOff"]
+  ]) {
+    $(inputId).addEventListener("change", async (event) => {
+      const value = event.target.checked;
+      try {
+        await saveSettingsPatch({ [key]: value });
+        setIsland("ok", t(value ? on : off));
+        renderHero();
+      } catch (error) {
+        event.target.checked = !value;
+        setIsland("error", errText(error));
+      }
+    });
+  }
+  document.addEventListener("settings:refresh", () => {
+    $("skinOpt").checked = S.settings?.skin_optimization !== false;
+    $("showConsole").checked = Boolean(S.settings?.show_console);
+  });
   el.autoLaunch.addEventListener("change", async () => {
     const on = el.autoLaunch.checked;
     try {
@@ -476,6 +496,7 @@ function bindEvents() {
     }
   });
   initSettingsNav();
+  initAppearance();
   el.checkUpdateBtn.addEventListener("click", async () => {
     setLoading(el.checkUpdateBtn, true);
     S.updateDismissed = false;
@@ -524,7 +545,6 @@ function bindEvents() {
     else if (action === "folder") openFolder(row.dataset.disk);
   });
   el.deleteAll.addEventListener("click", onDeleteAll);
-  el.themeGrid.addEventListener("click", onThemePick);
   el.dzReset.addEventListener("click", onDangerReset);
   el.dzUninstall.addEventListener("click", onDangerUninstall);
 
@@ -593,7 +613,7 @@ async function init() {
   S.running = info.game_running;
   S.account = info.account;
   setCurrentLang(info.settings.ui_lang);
-  applyTheme(info.settings.theme);
+  loadAppearance();
 
   el.ram.min = "1024";
   el.ram.max = String(Math.max(1280, info.max_ram_mb));

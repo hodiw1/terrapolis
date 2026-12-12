@@ -40,6 +40,14 @@ pub struct InstanceState {
     pub files: HashMap<String, String>,
     #[serde(default)]
     pub preset_applied: bool,
+    /// Власний пресет графіки цієї збірки (`low` | `medium` | `high` | `ultra`);
+    /// `None` — успадковує стандартний із налаштувань лаунчера.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub graphics_preset: Option<String>,
+    /// Пресет змінили, поки гра була запущена (вона перезаписала б options.txt при виході):
+    /// його буде застосовано перед наступним запуском.
+    #[serde(default)]
+    pub preset_pending: bool,
     /// Збірку видалено, але світи/скріншоти гравця залишено на диску.
     #[serde(default)]
     pub kept_personal: bool,
@@ -216,6 +224,7 @@ pub async fn delete_keeping_personal(paths: &Paths, id: &str) -> Result<()> {
     let state = InstanceState {
         name: previous.name,
         project: previous.project,
+        graphics_preset: previous.graphics_preset,
         kept_personal: true,
         ..InstanceState::default()
     };
@@ -267,6 +276,17 @@ pub async fn delete(paths: &Paths, id: &str) -> Result<()> {
         tokio::fs::remove_dir_all(&dir).await?;
     }
     Ok(())
+}
+
+/// Пресет, який діє для збірки: власний, якщо він коректний, інакше стандартний із налаштувань
+/// (а якщо й він зіпсований — `medium`).
+pub fn effective_preset(state: &InstanceState, default: &str) -> String {
+    let valid = |p: &str| crate::config::PRESETS.contains(&p);
+    match state.graphics_preset.as_deref() {
+        Some(own) if valid(own) => own.to_string(),
+        _ if valid(default) => default.to_string(),
+        _ => crate::constants::DEFAULT_PRESET.to_string(),
+    }
 }
 
 /// Значення options.txt для пресетів графіки. Невідомі ключі Minecraft просто ігнорує,
@@ -366,6 +386,67 @@ pub async fn apply_preset(paths: &Paths, id: &str, preset: &str) -> Result<()> {
     Ok(())
 }
 
+/// Результат зміни пресету збірки (для інтерфейсу).
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct PresetChange {
+    /// Власний пресет збірки; порожньо — успадковує стандартний.
+    pub preset: String,
+    /// Пресет, який діє для збірки зараз.
+    pub effective: String,
+    /// Значення вже записано в options.txt.
+    pub applied: bool,
+    /// Буде застосовано перед наступним запуском (гра запущена або збірку ще не встановлено).
+    pub pending: bool,
+}
+
+/// Зберігає власний пресет збірки (`None` — успадкувати стандартний) і одразу застосовує
+/// його до options.txt встановленої збірки. Якщо гра зараз запущена (вона перезапише
+/// options.txt при виході) або збірку ще не встановлено — пресет застосується перед запуском.
+pub async fn set_preset(
+    paths: &Paths,
+    id: &str,
+    own: Option<String>,
+    default: &str,
+    game_running: bool,
+) -> Result<PresetChange> {
+    let mut state = load_state(paths, id).await;
+    state.graphics_preset = own;
+    let effective = effective_preset(&state, default);
+    let can_apply = state.installed && !game_running && paths.instance_dir(id).is_dir();
+    if can_apply {
+        apply_preset(paths, id, &effective).await?;
+        state.preset_applied = true;
+        state.preset_pending = false;
+    } else {
+        state.preset_pending = true;
+    }
+    save_state(paths, id, &state).await?;
+    Ok(PresetChange {
+        preset: state.graphics_preset.clone().unwrap_or_default(),
+        effective,
+        applied: can_apply,
+        pending: state.preset_pending,
+    })
+}
+
+/// Перед стартом гри: новий options.txt отримує пресет збірки й мову гри; пресет, змінений,
+/// поки гра була запущена (чи до встановлення), застосовується зараз. Інакше options.txt
+/// не чіпаємо — гравець керує налаштуваннями в самій грі.
+pub async fn prepare_options(paths: &Paths, id: &str, default_preset: &str, game_lang: &str) -> Result<()> {
+    let fresh = !paths.instance_dir(id).join("options.txt").exists();
+    let mut state = load_state(paths, id).await;
+    if !fresh && !state.preset_pending {
+        return Ok(());
+    }
+    apply_preset(paths, id, &effective_preset(&state, default_preset)).await?;
+    if fresh {
+        apply_lang(paths, id, game_lang).await?;
+    }
+    state.preset_applied = true;
+    state.preset_pending = false;
+    save_state(paths, id, &state).await
+}
+
 pub async fn apply_lang(paths: &Paths, id: &str, lang: &str) -> Result<()> {
     let dir = paths.instance_dir(id);
     let values = vec![("lang", lang.to_string())];
@@ -391,4 +472,104 @@ pub fn last_lines(text: &str, count: usize) -> String {
     let lines: Vec<&str> = text.lines().collect();
     let start = lines.len().saturating_sub(count);
     lines[start..].join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_paths() -> (PathBuf, Paths) {
+        let root = std::env::temp_dir().join(format!("tp-preset-{}-{}", std::process::id(), crate::config::new_id()));
+        (root.clone(), Paths::build(root.clone(), root))
+    }
+
+    async fn installed(paths: &Paths, id: &str) {
+        std::fs::create_dir_all(paths.instance_dir(id)).unwrap();
+        let state = InstanceState { name: id.into(), installed: true, ..InstanceState::default() };
+        save_state(paths, id, &state).await.unwrap();
+    }
+
+    fn option(paths: &Paths, id: &str, key: &str) -> Option<String> {
+        let text = std::fs::read_to_string(paths.instance_dir(id).join("options.txt")).ok()?;
+        text.lines().find_map(|l| l.strip_prefix(&format!("{key}:")).map(str::to_string))
+    }
+
+    #[test]
+    fn own_preset_wins_over_the_default() {
+        let mut state = InstanceState::default();
+        assert_eq!(effective_preset(&state, "high"), "high");
+        assert_eq!(effective_preset(&state, "broken"), "medium");
+        state.graphics_preset = Some("ultra".into());
+        assert_eq!(effective_preset(&state, "low"), "ultra");
+        state.graphics_preset = Some("rtx-on".into());
+        assert_eq!(effective_preset(&state, "low"), "low");
+        // Старий state.json без поля читається, а збірка без власного пресету його не пише.
+        let old: InstanceState = serde_json::from_str(r#"{"name":"pack","installed":true,"preset_applied":true}"#).unwrap();
+        assert_eq!(old.graphics_preset, None);
+        assert!(!serde_json::to_string(&old).unwrap().contains("graphics_preset"));
+    }
+
+    #[tokio::test]
+    async fn each_instance_keeps_its_own_preset() {
+        let (root, paths) = temp_paths();
+        installed(&paths, "alpha").await;
+        installed(&paths, "beta").await;
+        // Гравець налаштував гучність і чутливість — пресет їх не чіпає.
+        std::fs::write(paths.instance_dir("alpha").join("options.txt"), "soundCategory_master:0.3\nmouseSensitivity:0.8\nrenderDistance:12\n").unwrap();
+
+        let a = set_preset(&paths, "alpha", Some("low".into()), "medium", false).await.unwrap();
+        let b = set_preset(&paths, "beta", Some("ultra".into()), "medium", false).await.unwrap();
+        assert_eq!((a.preset.as_str(), a.effective.as_str(), a.applied), ("low", "low", true));
+        assert_eq!((b.preset.as_str(), b.effective.as_str(), b.applied), ("ultra", "ultra", true));
+        assert_eq!(option(&paths, "alpha", "renderDistance").as_deref(), Some("6"));
+        assert_eq!(option(&paths, "beta", "renderDistance").as_deref(), Some("24"));
+        assert_eq!(option(&paths, "alpha", "soundCategory_master").as_deref(), Some("0.3"));
+        assert_eq!(option(&paths, "alpha", "mouseSensitivity").as_deref(), Some("0.8"));
+
+        // Збережено окремо для кожної збірки.
+        assert_eq!(load_state(&paths, "alpha").await.graphics_preset.as_deref(), Some("low"));
+        assert_eq!(load_state(&paths, "beta").await.graphics_preset.as_deref(), Some("ultra"));
+
+        // Скидання — збірка знову успадковує стандартний пресет.
+        let reset = set_preset(&paths, "beta", None, "high", false).await.unwrap();
+        assert_eq!((reset.preset.as_str(), reset.effective.as_str()), ("", "high"));
+        assert_eq!(option(&paths, "beta", "renderDistance").as_deref(), Some("16"));
+        assert_eq!(load_state(&paths, "alpha").await.graphics_preset.as_deref(), Some("low"));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[tokio::test]
+    async fn preset_changed_while_running_is_applied_before_next_launch() {
+        let (root, paths) = temp_paths();
+        installed(&paths, "pack").await;
+        std::fs::write(paths.instance_dir("pack").join("options.txt"), "renderDistance:12\nlang:en_us\n").unwrap();
+
+        let change = set_preset(&paths, "pack", Some("ultra".into()), "medium", true).await.unwrap();
+        assert!(!change.applied && change.pending);
+        assert_eq!(option(&paths, "pack", "renderDistance").as_deref(), Some("12"));
+
+        prepare_options(&paths, "pack", "medium", "uk_ua").await.unwrap();
+        assert_eq!(option(&paths, "pack", "renderDistance").as_deref(), Some("24"));
+        // Мова гри в наявному options.txt не змінюється.
+        assert_eq!(option(&paths, "pack", "lang").as_deref(), Some("en_us"));
+        assert!(!load_state(&paths, "pack").await.preset_pending);
+
+        // Далі лаунчер не перезаписує налаштування, змінені в самій грі.
+        std::fs::write(paths.instance_dir("pack").join("options.txt"), "renderDistance:9\n").unwrap();
+        prepare_options(&paths, "pack", "medium", "uk_ua").await.unwrap();
+        assert_eq!(option(&paths, "pack", "renderDistance").as_deref(), Some("9"));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[tokio::test]
+    async fn fresh_instance_gets_its_own_preset_and_language() {
+        let (root, paths) = temp_paths();
+        let change = set_preset(&paths, "new", Some("low".into()), "high", false).await.unwrap();
+        assert!(!change.applied && change.pending);
+        std::fs::create_dir_all(paths.instance_dir("new")).unwrap();
+        prepare_options(&paths, "new", "high", "uk_ua").await.unwrap();
+        assert_eq!(option(&paths, "new", "renderDistance").as_deref(), Some("6"));
+        assert_eq!(option(&paths, "new", "lang").as_deref(), Some("uk_ua"));
+        let _ = std::fs::remove_dir_all(root);
+    }
 }

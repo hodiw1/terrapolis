@@ -3,10 +3,11 @@ use tauri::{AppHandle, Manager, State, WebviewWindow};
 
 use std::path::{Path, PathBuf};
 
+use crate::appearance::Appearance;
 use crate::changelog::{self, Changelog};
 use crate::constants::ENABLE_CURSEFORGE;
 use crate::config::{
-    self, new_id, validate_api_key, validate_nickname, Config, Profile, ProjectBinding, GAME_LANGS,
+    self, new_id, validate_api_key, validate_nickname, Config, Profile, ProjectBinding, CUSTOM_THEME, GAME_LANGS,
     PRESETS, THEMES, UI_LANGS,
 };
 use crate::custom::{self, CustomSpec, LoaderVersion, McVersion};
@@ -166,8 +167,13 @@ pub struct SettingsView {
     pub curseforge_key_env: bool,
     /// Акцентна палітра інтерфейсу.
     pub theme: String,
+    pub appearance: Appearance,
     pub notification_sounds: bool,
     pub gpu_preference: String,
+    /// Відеокарту гравець обрав сам (інакше лаунчер підбирає її за знайденими адаптерами).
+    pub gpu_user_set: bool,
+    pub skin_optimization: bool,
+    pub show_console: bool,
 }
 
 fn mask_key(key: &str) -> String {
@@ -199,8 +205,12 @@ fn settings_view(config: &Config, paths: &Paths, max: u32) -> SettingsView {
         },
         curseforge_key_env: saved.is_empty() && config.curseforge_key().is_some(),
         theme: config.theme.clone(),
+        appearance: config.appearance.clone(),
         notification_sounds: config.notification_sounds,
         gpu_preference: config.gpu_preference.clone(),
+        gpu_user_set: config.gpu_user_set,
+        skin_optimization: config.skin_optimization,
+        show_console: config.show_console,
     }
 }
 
@@ -278,6 +288,8 @@ pub struct InstanceView {
     pub hide_author: bool,
     /// Власна збірка: відеокарта лише для неї (`""` — як у налаштуваннях лаунчера).
     pub gpu_preference: String,
+    /// Власний пресет графіки збірки (`""` — стандартний із налаштувань лаунчера).
+    pub graphics_preset: String,
 }
 
 #[derive(Serialize)]
@@ -345,10 +357,17 @@ pub struct SettingsPatch {
     pub curseforge_api_key: Option<String>,
     #[serde(default)]
     pub theme: Option<String>,
+    /// Вигляд інтерфейсу — завжди повним блоком.
+    #[serde(default)]
+    pub appearance: Option<Appearance>,
     #[serde(default)]
     pub notification_sounds: Option<bool>,
     #[serde(default)]
     pub gpu_preference: Option<String>,
+    #[serde(default)]
+    pub skin_optimization: Option<bool>,
+    #[serde(default)]
+    pub show_console: Option<bool>,
 }
 
 async fn build_view(
@@ -430,6 +449,7 @@ async fn build_view(
         author,
         hide_author: false,
         gpu_preference: String::new(),
+        graphics_preset: state.graphics_preset.clone().unwrap_or_default(),
     }
 }
 
@@ -466,6 +486,7 @@ pub(crate) async fn custom_view(paths: &Paths, id: &str, spec: &CustomSpec) -> I
         },
         hide_author: spec.hide_author,
         gpu_preference: spec.gpu_preference.clone(),
+        graphics_preset: state.graphics_preset.clone().unwrap_or_default(),
     }
 }
 
@@ -1104,10 +1125,11 @@ pub async fn save_settings(
         validate_api_key(key.trim())?;
     }
     if let Some(theme) = &patch.theme {
-        if !THEMES.contains(&theme.as_str()) {
+        if !THEMES.contains(&theme.as_str()) && theme != CUSTOM_THEME {
             return fail("unknown theme");
         }
     }
+    let appearance = patch.appearance.as_ref().map(Appearance::checked).transpose()?;
     if let Some(gpu) = &patch.gpu_preference {
         if !hardware::GPU_PREFERENCES.contains(&gpu.as_str()) {
             return fail("unknown gpu preference");
@@ -1115,8 +1137,18 @@ pub async fn save_settings(
     }
 
     let game_lang_changed = update_config(&app, &state, |config| {
+        if let Some(look) = appearance {
+            config.appearance = look;
+        }
         if let Some(theme) = patch.theme.clone() {
+            if !config::is_theme(&theme, &config.appearance.custom_accent) {
+                return fail("custom theme needs a HEX colour");
+            }
             config.theme = theme;
+        }
+        // Власний колір прибрали, а палітра без нього не існує.
+        if !config::is_theme(&config.theme, &config.appearance.custom_accent) {
+            config.theme = THEMES[0].to_string();
         }
         if let Some(auto) = patch.auto_update_launcher {
             config.auto_update_launcher = auto;
@@ -1127,8 +1159,15 @@ pub async fn save_settings(
         if let Some(sounds) = patch.notification_sounds {
             config.notification_sounds = sounds;
         }
+        if let Some(on) = patch.skin_optimization {
+            config.skin_optimization = on;
+        }
+        if let Some(on) = patch.show_console {
+            config.show_console = on;
+        }
         if let Some(gpu) = patch.gpu_preference.clone() {
             config.gpu_preference = gpu;
+            config.gpu_user_set = true;
         }
         if let Some(key) = &patch.curseforge_api_key {
             config.curseforge_api_key = key.trim().to_string();
@@ -1194,9 +1233,40 @@ pub async fn apply_graphics_preset(
             "The modpack isn't installed yet — the preset will be applied during installation",
         ));
     }
-    instance::apply_preset(&paths, &instance_id, &config.graphics_preset).await?;
+    let preset = instance::effective_preset(&st, &config.graphics_preset);
+    instance::apply_preset(&paths, &instance_id, &preset).await?;
     st.preset_applied = true;
+    st.preset_pending = false;
     instance::save_state(&paths, &instance_id, &st).await
+}
+
+/// Пресет графіки лише для цієї збірки (`""` — успадкувати стандартний із налаштувань).
+/// Зберігається в стані збірки й одразу записується в її options.txt (лише графіка:
+/// гучність, клавіші й чутливість миші не змінюються); під час гри — перед наступним запуском.
+#[tauri::command]
+pub async fn set_instance_preset(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    instance_id: String,
+    preset: String,
+) -> Result<instance::PresetChange> {
+    check_id(&instance_id)?;
+    let own = match preset.trim() {
+        "" => None,
+        value if PRESETS.contains(&value) => Some(value.to_string()),
+        _ => return fail("unknown preset"),
+    };
+    let (config, paths) = load_ctx(&app).await?;
+    // Збірка проєкту, якої ще немає на диску: порожню теку не створюємо — до встановлення
+    // вона й так отримає стандартний пресет.
+    if !paths.instance_dir(&instance_id).is_dir() {
+        return fail(tr(
+            "Спершу встанови збірку — після цього пресет можна буде обрати саме для неї",
+            "Install the modpack first — then you can choose a preset just for it",
+        ));
+    }
+    let running = state.running_game().as_deref() == Some(instance_id.as_str());
+    instance::set_preset(&paths, &instance_id, own, &config.graphics_preset, running).await
 }
 
 #[tauri::command]
@@ -1426,9 +1496,7 @@ async fn store_skin(app: &AppHandle, state: &AppState, profile_id: String, bytes
     if bytes.len() > MAX_SKIN_BYTES {
         return fail(tr("Файл скіна завеликий", "The skin file is too large"));
     }
-    let valid =
-        matches!(png_size(&bytes), Some((w, h)) if matches!(w, 64 | 128) && (h == w || h == w / 2));
-    if !valid {
+    if !crate::skins::is_skin_png(&bytes) {
         return fail(tr(
             "Це не схоже на скін Minecraft: потрібен .png розміром 64×64 (або 64×32)",
             "This doesn't look like a Minecraft skin: a 64×64 (or 64×32) .png is required",
@@ -1475,7 +1543,7 @@ pub async fn clear_skin(
 pub async fn get_skin(app: AppHandle, profile_id: String) -> Result<Option<Vec<u8>>> {
     check_profile_id(&profile_id)?;
     let (_, paths) = load_ctx(&app).await?;
-    Ok(tokio::fs::read(paths.skin_file(&profile_id)).await.ok())
+    Ok(crate::skins::profile_skin(&paths, &profile_id).await)
 }
 
 // ───────────────────────────── збірки ─────────────────────────────
@@ -1582,8 +1650,17 @@ pub async fn play(
     app: AppHandle,
     state: State<'_, AppState>,
     instance_id: String,
+    server: Option<String>,
 ) -> Result<PlayOutcome> {
     check_id(&instance_id)?;
+    // «Зайти на сервер» з менеджера серверів: адреса перевіряється до будь-яких дій.
+    let server = match server.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(address) => Some(crate::servers::parse_address(address).ctx(tr(
+            "Некоректна адреса сервера",
+            "Invalid server address",
+        ))?),
+        None => None,
+    };
     let _guard = state.busy.try_lock().map_err(|_| busy_error())?;
     if state.running_game().is_some() {
         return fail(tr(
@@ -1628,7 +1705,7 @@ pub async fn play(
             });
         }
         let session = PlaySession::for_custom(&instance_id, &spec, &profile.nickname);
-        start_game(&app, &state, &paths, &config, &profile, &instance_id, &manifest, session).await?;
+        start_game(&app, &state, &paths, &config, &profile, &instance_id, &manifest, session, server.clone()).await?;
         // Спільна збірка: якщо вміст змінився з моменту публікації — друзі отримають свіжу копію.
         if spec.is_shared() {
             share::republish_in_background(app.clone(), instance_id.clone());
@@ -1699,7 +1776,7 @@ pub async fn play(
 
     let pack_name = resolved.entry.as_ref().map(|e| e.name.clone()).unwrap_or_else(|| st.name.clone());
     let session = PlaySession::for_project(&instance_id, &pack_name, &binding.code, &binding.name, &profile.nickname);
-    start_game(&app, &state, &paths, &config, &profile, &instance_id, &manifest, session).await?;
+    start_game(&app, &state, &paths, &config, &profile, &instance_id, &manifest, session, server.clone()).await?;
     Ok(PlayOutcome {
         offline,
         first_install,
@@ -1725,35 +1802,43 @@ async fn start_game(
     instance_id: &str,
     manifest: &Manifest,
     session: PlaySession,
+    server: Option<(String, u16)>,
 ) -> Result<()> {
     let game_dir = paths.instance_dir(instance_id);
-    // Пресет графіки й мову гри пишемо лише один раз — коли options.txt ще не існує.
-    // Далі гравець сам керує налаштуваннями в грі, лаунчер їх не перезаписує.
-    if !game_dir.join("options.txt").exists() {
-        instance::apply_preset(paths, instance_id, &config.graphics_preset).await?;
-        instance::apply_lang(paths, instance_id, &config.game_lang).await?;
-        let mut fresh_state = instance::load_state(paths, instance_id).await;
-        fresh_state.preset_applied = true;
-        instance::save_state(paths, instance_id, &fresh_state).await?;
+    // Пресет графіки (власний пресет збірки або стандартний) і мову гри пишемо, коли options.txt
+    // ще не існує, а пресет — ще й тоді, коли його змінили під час гри. Далі гравець сам керує
+    // налаштуваннями в грі, лаунчер їх не перезаписує.
+    instance::prepare_options(paths, instance_id, &config.graphics_preset, &config.game_lang).await?;
+
+    // Скіни: оптимізований конфіг CustomSkinLoader і власний скін у LocalSkin — до старту JVM;
+    // скіни друзів, які зараз у грі, підтягуються паралельно з підготовкою версії (не блокують).
+    crate::skins::prepare(paths, &game_dir, profile, config.skin_optimization).await;
+    if crate::skins::has_skin_mod(&game_dir) {
+        crate::skins::spawn_prewarm(app, game_dir.clone(), profile.nickname.clone());
     }
 
-    launch::place_skin(
-        paths,
-        &game_dir,
-        &profile.id,
-        &profile.nickname,
-        profile.has_skin,
-    )
-    .await;
-
     let ram = clamp_ram(config.ram_mb);
-    // Власна збірка може мати свою відеокарту; інакше — загальний вибір лаунчера.
-    let gpu_preference = custom::load(paths, instance_id)
+    // Відомості про відеокарти (раз за сеанс) збираються паралельно з підготовкою версії.
+    let (prepared, specs) = tokio::join!(
+        launch::prepare(app, &state.client, paths, manifest, &game_dir, false),
+        hardware::specs()
+    );
+    let prepared = prepared?;
+    // Гравець ще не обирав відеокарту сам — стандартна дискретна, а на ПК без неї «Авто».
+    let mut global_gpu = config.gpu_preference.clone();
+    if !config.gpu_user_set && hardware::default_preference(&specs.gpus) != global_gpu {
+        global_gpu = hardware::default_preference(&specs.gpus).to_string();
+        let gpus = specs.gpus.clone();
+        let _ = update_config(app, state, move |config| Ok(config.reconcile_gpu(&gpus))).await;
+    }
+    // Власна збірка може мати свою відеокарту; інакше — загальний вибір лаунчера. Обраної
+    // відеокарти фізично немає — «Авто» (інакше `GpuPreference=2;` указує в нікуди).
+    let chosen = custom::load(paths, instance_id)
         .await
         .map(|spec| spec.gpu_preference)
         .filter(|gpu| hardware::GPU_PREFERENCES.contains(&gpu.as_str()))
-        .unwrap_or_else(|| config.gpu_preference.clone());
-    let prepared = launch::prepare(app, &state.client, paths, manifest, &game_dir, false).await?;
+        .unwrap_or(global_gpu);
+    let gpu_preference = hardware::effective_preference(&chosen, &specs.gpus).to_string();
     launch::spawn(
         app,
         paths,
@@ -1767,6 +1852,7 @@ async fn start_game(
             gpu_preference: &gpu_preference,
             recommended_ram_mb: manifest.recommended_ram_mb,
             presence: Some(session),
+            server,
         },
     )
 }
@@ -2416,8 +2502,19 @@ pub async fn open_modrinth(kind: String, slug: String) -> Result<()> {
 pub async fn minecraft_versions(
     state: State<'_, AppState>,
     snapshots: Option<bool>,
+    releases: Option<bool>,
+    old: Option<bool>,
 ) -> Result<Vec<McVersion>> {
-    custom::minecraft_versions(&state.client, snapshots.unwrap_or(false)).await
+    let mut kinds = custom::VersionKinds {
+        releases: releases.unwrap_or(true),
+        snapshots: snapshots.unwrap_or(false),
+        old: old.unwrap_or(false),
+    };
+    // Усі перемикачі вимкнено — порожній список нікому не допоможе: показуємо релізи.
+    if !kinds.releases && !kinds.snapshots && !kinds.old {
+        kinds.releases = true;
+    }
+    custom::minecraft_versions(&state.client, kinds).await
 }
 
 #[tauri::command]
@@ -2511,7 +2608,7 @@ pub async fn search_mods(
     let target = content_target(&spec, content_kind(kind.as_deref())?)?;
     let key = config.curseforge_key();
     let api = api_for(&state, source.as_deref(), key.as_deref())?;
-    let query: String = query.chars().take(100).collect();
+    let query: String = query.chars().take(200).collect();
     mods::search(&api, &target, &query, category.as_deref(), offset.unwrap_or(0)).await
 }
 
@@ -2681,7 +2778,7 @@ pub async fn search_modpacks(
     let (config, _) = load_ctx(&app).await?;
     let key = config.curseforge_key();
     let api = api_for(&state, source.as_deref(), key.as_deref())?;
-    let query: String = query.chars().take(100).collect();
+    let query: String = query.chars().take(200).collect();
     mods::search(&api, &Target::modpacks(), &query, category.as_deref(), offset.unwrap_or(0)).await
 }
 

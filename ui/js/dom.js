@@ -76,7 +76,8 @@ export const el = {
   progressAmount: $("progressAmount"),
   progressStatus: $("progressStatus"),
   progressLog: $("progressLog"),
-  nickNote: $("nickNote"),
+  nickPick: $("nickPick"),
+  nickEmpty: $("nickEmpty"),
   instCount: $("instCount"),
   instList: $("instList"),
   instMenu: $("instMenu"),
@@ -117,7 +118,7 @@ export const el = {
   dzReset: $("dzReset"),
   dzUninstall: $("dzUninstall"),
   presetSeg: $("presetSeg"),
-  applyPreset: $("applyPreset"),
+
   uiLangSeg: $("uiLangSeg"),
   gameLangDd: $("gameLangDd"),
   versionText: $("versionText"),

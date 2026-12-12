@@ -15,7 +15,9 @@ import { toast } from "./toast.js";
 import { confirmDialog, copyText, errHuman, openModal, showError } from "./ui.js";
 import { esc, formatSize } from "./util.js";
 
-export async function onPlay() {
+/** «Грати». `options.server` — «Зайти на сервер» з менеджера серверів (автопідключення після старту). */
+export async function onPlay(options = {}) {
+  const server = typeof options?.server === "string" && options.server.trim() ? options.server.trim() : null;
   if (S.viewError) {
     loadProject();
     return;
@@ -37,7 +39,7 @@ export async function onPlay() {
   startProgress(inst.custom ? "custom" : "play");
   renderPlay();
   try {
-    const result = await invoke("play", { instanceId: inst.id });
+    const result = await invoke("play", { instanceId: inst.id, server });
     // launched === false: «Встановити» / «Оновити» лише підготували збірку (автозапуск вимкнено).
     const launched = result.launched !== false;
     const readyText = result.first_install ? t("status.installedReady") : t("status.updatedReady");
@@ -59,7 +61,7 @@ export async function onPlay() {
   } catch (error) {
     finishProgress(false, errHuman(error));
     setIsland("error", errHuman(error));
-    const extra = [{ id: "retry", label: t("common.retry"), kind: "ghost", onClick: () => setTimeout(onPlay, 220) }];
+    const extra = [{ id: "retry", label: t("common.retry"), kind: "ghost", onClick: () => setTimeout(() => onPlay({ server }), 220) }];
     // Без мережі встановити збірку не вийшло — підказуємо імпорт з архіву.
     if (!inst.custom && !inst.installed && S.net !== false) extra.unshift({ id: "import", label: t("menu.import"), kind: "ghost", onClick: () => setTimeout(() => onImport(inst.id), 220) });
     showError(error, extra);

@@ -1,4 +1,5 @@
 import { invoke } from "./api.js";
+import { loadAppearance, refreshAppearance } from "./appearance.js";
 import { $, el } from "./dom.js";
 import { Dropdown } from "./dropdown.js";
 import { renderHero } from "./hero.js";
@@ -10,9 +11,8 @@ import { settled } from "./motion.js";
 import { renderPlay, renderRamNote } from "./play.js";
 import { hideProgress } from "./progress.js";
 import { ENABLE_CURSEFORGE, S, current, reduceMotion } from "./state.js";
-import { applyTheme, markTheme, renderThemeGrid } from "./theme.js";
 import { confirmDialog, errHuman, openModal, showError } from "./ui.js";
-import { errText, esc, formatRam, formatSize } from "./util.js";
+import { errText, esc, formatRam, formatSize, loaderIcon } from "./util.js";
 
 /* ═══════════════════════════ НАЛАШТУВАННЯ ═══════════════════════════ */
 
@@ -49,15 +49,197 @@ export function saveRam() {
     invoke("save_settings", { patch: { ram_mb: S.settings.ram_mb } }).catch((e) => setIsland("error", errText(e)));
   }, 250);
 }
+/* ───────── пресет графіки: окремо для кожної збірки ───────── */
+
+const PRESETS = ["low", "medium", "high", "ultra"];
+/** Значення списку «Для збірки», що означає стандартний пресет для збірок без власного. */
+const PRESET_DEFAULT = "*";
+/** Вибір у списку; `null` — стежити за активною збіркою. */
+let presetFor = null;
+let presetDd = null;
+let presetSig = "";
+
+const presetName = (preset) => t("preset." + (PRESETS.includes(preset) ? preset : "medium"));
+const defaultPreset = () => S.settings?.graphics_preset || "medium";
+/** Пресет, який діє для збірки: власний або стандартний. */
+export function instancePreset(inst) {
+  return PRESETS.includes(inst?.graphics_preset) ? inst.graphics_preset : defaultPreset();
+}
+/** Збірка проєкту, якої ще немає на диску: обрати пресет саме для неї можна після встановлення. */
+const presetBlocked = (inst) => Boolean(inst && !inst.installed && !inst.custom);
+
+function presetTarget() {
+  const list = S.view?.instances || [];
+  const wanted = presetFor ?? (S.activeId || PRESET_DEFAULT);
+  return wanted === PRESET_DEFAULT || list.some((i) => i.id === wanted) ? wanted : PRESET_DEFAULT;
+}
+
 export function renderPreset() {
+  const list = S.view?.instances || [];
+  if (!presetDd) {
+    presetDd = new Dropdown({
+      className: "dd-sm dd-rich",
+      label: t("preset.for"),
+      showSub: true,
+      triggerBadges: false,
+      minWidth: 300,
+      search: true,
+      searchPh: t("preset.searchBuild"),
+      onChange: (value) => {
+        presetFor = value;
+        renderPreset();
+      }
+    });
+    presetDd.mount($("presetTarget"));
+  }
+  const target = presetTarget();
+  const sig = [lang, defaultPreset(), target, ...list.map((i) => [i.id, i.name, i.loader, i.graphics_preset, i.installed].join(":"))].join("|");
+  if (sig !== presetSig) {
+    presetSig = sig;
+    presetDd.trigger.setAttribute("aria-label", t("preset.for"));
+    presetDd.opts.searchPh = t("preset.searchBuild");
+    presetDd.setItems(
+      [
+        { value: PRESET_DEFAULT, label: t("preset.defaultTarget"), sub: t("preset.defaultSub", { v: presetName(defaultPreset()) }), icon: ICONS.layers },
+        ...list.map((inst) => ({
+          value: inst.id,
+          label: inst.name,
+          sub: presetBlocked(inst)
+            ? t("preset.subInstall")
+            : PRESETS.includes(inst.graphics_preset)
+              ? t("preset.subOwn", { v: presetName(inst.graphics_preset) })
+              : t("preset.subInherit", { v: presetName(defaultPreset()) }),
+          icon: loaderIcon(inst.loader),
+          search: [inst.minecraft_version, inst.loader].join(" ")
+        }))
+      ],
+      target
+    );
+  }
+
+  const inst = target === PRESET_DEFAULT ? null : list.find((i) => i.id === target);
+  const own = inst && PRESETS.includes(inst.graphics_preset) ? inst.graphics_preset : "";
+  const value = inst ? instancePreset(inst) : defaultPreset();
+  const blocked = presetBlocked(inst);
   for (const button of el.presetSeg.querySelectorAll("[data-preset]")) {
-    const on = button.dataset.preset === S.settings.graphics_preset;
+    const on = button.dataset.preset === value;
     button.classList.toggle("on", on);
     button.setAttribute("aria-checked", on);
+    button.disabled = blocked;
   }
-  const inst = current();
-  el.applyPreset.disabled = !inst?.installed || Boolean(S.busy) || S.running === inst?.id;
-  el.applyPreset.textContent = inst?.installed ? t("settings.applyPreset", { name: inst.name }) : t("settings.applyPresetNone");
+  let state;
+  if (!inst) state = t("preset.stateDefault");
+  else if (blocked) state = t("preset.stateInstall", { name: inst.name });
+  else if (own) state = t(S.running === inst.id ? "preset.stateOwnRunning" : "preset.stateOwn", { name: inst.name });
+  else state = t("preset.stateInherit", { name: inst.name, v: presetName(defaultPreset()) });
+  $("presetState").textContent = state;
+  $("presetOwn").hidden = !own;
+  $("presetReset").hidden = !own;
+}
+
+/** Зберігає пресет збірки (`""` — як стандартний) і одразу застосовує його до її options.txt. */
+export async function setInstancePreset(id, preset) {
+  const inst = S.view?.instances.find((i) => i.id === id);
+  if (!inst) return null;
+  const change = await invoke("set_instance_preset", { instanceId: id, preset });
+  inst.graphics_preset = change.preset;
+  const v = presetName(change.effective);
+  if (!change.preset) setIsland("ok", t("preset.resetDone", { name: inst.name, v }));
+  else if (change.applied) setIsland("ok", t("preset.savedApplied", { name: inst.name, v }));
+  else setIsland("ok", t("preset.savedPending", { name: inst.name, v }));
+  return change;
+}
+
+/** Клік по Low / Medium / High / Ultra у картці налаштувань: зберігається для обраної збірки. */
+export async function onPresetPick(preset) {
+  if (!PRESETS.includes(preset)) return;
+  const target = presetTarget();
+  if (target === PRESET_DEFAULT) {
+    if (preset === S.settings.graphics_preset) return;
+    const previous = S.settings.graphics_preset;
+    S.settings.graphics_preset = preset;
+    renderPreset();
+    try {
+      await invoke("save_settings", { patch: { graphics_preset: preset } });
+      setIsland("ok", t("preset.defaultSaved", { v: presetName(preset) }));
+    } catch (error) {
+      S.settings.graphics_preset = previous;
+      renderPreset();
+      setIsland("error", errText(error));
+    }
+    return;
+  }
+  const inst = S.view?.instances.find((i) => i.id === target);
+  if (!inst || presetBlocked(inst) || inst.graphics_preset === preset) return;
+  el.presetSeg.classList.add("saving");
+  try {
+    await setInstancePreset(target, preset);
+  } catch (error) {
+    setIsland("error", errHuman(error));
+  } finally {
+    el.presetSeg.classList.remove("saving");
+    renderPreset();
+  }
+}
+
+export async function onPresetReset() {
+  const target = presetTarget();
+  if (target === PRESET_DEFAULT) return;
+  try {
+    await setInstancePreset(target, "");
+  } catch (error) {
+    setIsland("error", errHuman(error));
+  }
+  renderPreset();
+}
+
+/** Меню збірки → «Пресет графіки…»: вибір зберігається для цієї збірки одразу при кліку. */
+export async function openPresetDialog(id = S.activeId) {
+  const inst = S.view?.instances.find((i) => i.id === id);
+  if (!inst) return;
+  const options = [["", t("preset.inheritOption", { v: presetName(defaultPreset()) })], ...PRESETS.map((p) => [p, presetName(p)])];
+  const seg = `<div class="seg seg-wrap" id="pdSeg" role="radiogroup" aria-label="${esc(t("settings.graphics"))}">${options
+    .map(([value, label]) => `<button type="button" role="radio" data-pd="${value}">${esc(label)}</button>`)
+    .join("")}</div>`;
+  const choice = openModal({
+    icon: "image",
+    title: t("preset.packTitle", { name: inst.name }),
+    html: `<p>${esc(t("preset.packLead"))}</p>${seg}<p class="hint" id="pdState"></p><p class="hint">${esc(t("settings.presetHint"))}</p>`,
+    buttons: [{ id: "done", label: t("common.done"), kind: "primary" }]
+  });
+  const paint = () => {
+    const own = PRESETS.includes(inst.graphics_preset) ? inst.graphics_preset : "";
+    for (const button of $("pdSeg")?.querySelectorAll("[data-pd]") || []) {
+      const on = button.dataset.pd === own;
+      button.classList.toggle("on", on);
+      button.setAttribute("aria-checked", String(on));
+      button.disabled = presetBlocked(inst);
+    }
+    const node = $("pdState");
+    if (node) node.textContent = presetBlocked(inst) ? t("preset.stateInstall", { name: inst.name }) : own ? t(S.running === inst.id ? "preset.stateOwnRunning" : "preset.stateOwn", { name: inst.name }) : t("preset.stateInherit", { name: inst.name, v: presetName(defaultPreset()) });
+  };
+  paint();
+  let saving = false;
+  $("pdSeg").addEventListener("click", async (event) => {
+    const button = event.target.closest("[data-pd]");
+    if (!button || saving || button.disabled) return;
+    const value = button.dataset.pd;
+    if (value === (inst.graphics_preset || "")) return;
+    saving = true;
+    $("pdSeg").classList.add("saving");
+    try {
+      await setInstancePreset(id, value);
+    } catch (error) {
+      setIsland("error", errHuman(error));
+    } finally {
+      saving = false;
+      $("pdSeg")?.classList.remove("saving");
+      paint();
+    }
+  });
+  await choice;
+  presetSig = "";
+  if (S.tab === "settings") renderPreset();
 }
 const GAME_LANGS = [
   ["uk_ua", "Українська"],
@@ -95,10 +277,7 @@ export async function refreshSettings() {
   renderSysInfo();
   paintSounds();
   document.dispatchEvent(new Event("settings:refresh"));
-  if (!el.themeGrid.firstChild || el.themeGrid.dataset.lang !== lang) {
-    renderThemeGrid(el.themeGrid, S.settings.theme);
-    el.themeGrid.dataset.lang = lang;
-  } else markTheme(el.themeGrid, S.settings.theme);
+  refreshAppearance();
   renderDanger();
   renderCurseForge();
   renderMirrors();
@@ -240,7 +419,8 @@ function renderMirrors() {
 }
 export async function saveSettingsPatch(patch) {
   const view = await invoke("save_settings", { patch });
-  if (view) S.settings = { ...S.settings, ...view };
+  // Палітру й оформлення веде appearance.js: його новіша зміна могла ще не дійти до бекенда.
+  if (view) S.settings = { ...S.settings, ...view, theme: S.settings.theme, appearance: S.settings.appearance };
   return view;
 }
 let diskSig = "";
@@ -325,23 +505,6 @@ export async function onDeleteAll() {
     S.busy = null;
     renderPlay();
     renderDisk();
-  }
-}
-export async function onThemePick(event) {
-  const button = event.target.closest("[data-theme]");
-  if (!button || !S.settings || button.dataset.theme === S.settings.theme) return;
-  const previous = S.settings.theme;
-  const next = button.dataset.theme;
-  S.settings.theme = next;
-  applyTheme(next);
-  markTheme(el.themeGrid, next);
-  try {
-    await saveSettingsPatch({ theme: next });
-  } catch (error) {
-    S.settings.theme = previous;
-    applyTheme(previous);
-    markTheme(el.themeGrid, previous);
-    setIsland("error", errText(error));
   }
 }
 export async function changeDataDir(path) {
@@ -459,6 +622,7 @@ export async function onDangerReset() {
     try {
       const info = await invoke("get_init_info");
       S.settings = info.settings;
+      loadAppearance();
       el.ram.value = String(info.settings.ram_mb);
     } catch {
       /* лишаємо попередні значення */
