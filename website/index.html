@@ -1,0 +1,1568 @@
+<!DOCTYPE html>
+<html lang="uk" data-theme="dark" data-accent="emerald">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Terrapolis: лаунчер Minecraft для Windows</title>
+<meta name="description" content="Лаунчер Minecraft для Windows 10 і 11: власні збірки, моди з Modrinth і CurseForge, гра з друзями та проєкти спільнот.">
+<meta name="theme-color" content="#111110">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Terrapolis">
+<meta property="og:description" content="Лаунчер Minecraft для Windows 10 і 11: власні збірки, моди, друзі та проєкти спільнот.">
+<meta property="og:url" content="https://hodiw1.github.io/terrapolis/">
+<link rel="canonical" href="https://hodiw1.github.io/terrapolis/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23181816'/%3E%3Cpath d='M16 6 7 11v10l9 5 9-5V11zM7 11l9 5 9-5M16 16v10' fill='none' stroke='%23f3f1ec' stroke-width='1.8' stroke-linejoin='round'/%3E%3C/svg%3E">
+<script>
+  // До першого кадру: збережена тема без спалаху й ознака, що скрипти працюють.
+  document.documentElement.classList.add("js");
+  // Збережено англійську: ховаємо текст, доки його не перекладено (але не довше секунди).
+  try { if (localStorage.getItem("terrapolis.site.lang") === "en") { document.documentElement.classList.add("wait"); setTimeout(() => document.documentElement.classList.remove("wait"), 1000); } } catch { /* лишається українська */ }
+  try { if (localStorage.getItem("terrapolis.site.theme") === "light") document.documentElement.dataset.theme = "light"; } catch { /* лишається темна */ }
+</script>
+<style>
+/* Terrapolis — сайт. Спершу токени тем і палітр, далі сторінка згори донизу. */
+
+/* Розмір загнутого кутика кнопки репозиторію; реєстрація дозволяє плавно його анімувати */
+@property --fold {
+  syntax: "<length-percentage>";
+  inherits: true;
+  initial-value: 30px;
+}
+
+:root {
+  --bg: #111110;
+  --surface: #181816;
+  --surface-2: #22211e;
+  --text: #f3f1ec;
+  --muted: #9a968e;
+  --line: rgba(255, 255, 255, 0.09);
+  --line-2: rgba(255, 255, 255, 0.2);
+  --shadow: rgba(0, 0, 0, 0.55);
+  --accent: #3cc46f;
+  --accent-ink: #06170d;
+  --accent-text: #3cc46f;
+
+  /* вікно лаунчера */
+  --app-bg: #161614;
+  --app-side: #131312;
+  --app-1: #1d1c1a;
+  --app-2: #292825;
+  --app-text: #f3f1ec;
+  --app-muted: #a5a199;
+  --app-line: rgba(255, 255, 255, 0.08);
+
+  --sans: "Segoe UI Variable Text", "Segoe UI", "Helvetica Neue", system-ui, -apple-system, Roboto, sans-serif;
+  --display: "Segoe UI Variable Display", "Segoe UI", "Helvetica Neue", system-ui, -apple-system, Roboto, sans-serif;
+  --mono: "JetBrains Mono", "Fira Code", "Cascadia Code", Consolas, monospace;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-soft: cubic-bezier(0.22, 0.61, 0.36, 1);
+  color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  --bg: #eceeea;
+  --surface: #e2e5df;
+  --surface-2: #d5dad2;
+  --text: #171a17;
+  --muted: #565d56;
+  --line: rgba(23, 26, 23, 0.13);
+  --line-2: rgba(23, 26, 23, 0.3);
+  --shadow: rgba(35, 45, 35, 0.24);
+  --app-bg: #e5e8e2;
+  --app-side: #dce0d9;
+  --app-1: #f5f6f3;
+  --app-2: #d4dad0;
+  --app-text: #171a17;
+  --app-muted: #505750;
+  --app-line: rgba(23, 26, 23, 0.13);
+  color-scheme: light;
+}
+
+:root[data-accent="cobalt"] { --accent: #4d8dff; --accent-ink: #04132e; --accent-text: #6a9fff; }
+:root[data-accent="amber"] { --accent: #f0a73a; --accent-ink: #251602; --accent-text: #f0a73a; }
+:root[data-accent="ruby"] { --accent: #f43f5e; --accent-ink: #180609; --accent-text: #f55671; }
+:root[data-accent="amethyst"] { --accent: #a47bff; --accent-ink: #170834; --accent-text: #b593ff; }
+:root[data-accent="graphite"] { --accent: #cfd5dd; --accent-ink: #101317; --accent-text: #cfd5dd; }
+:root[data-theme="light"][data-accent="emerald"] { --accent: #16a34a; --accent-ink: #021007; --accent-text: #0f6b31; }
+:root[data-theme="light"][data-accent="cobalt"] { --accent: #2563eb; --accent-ink: #ffffff; --accent-text: #2157cf; }
+:root[data-theme="light"][data-accent="amber"] { --accent: #c77a0a; --accent-ink: #140c01; --accent-text: #845006; }
+:root[data-theme="light"][data-accent="ruby"] { --accent: #e11d48; --accent-ink: #ffffff; --accent-text: #b9183b; }
+:root[data-theme="light"][data-accent="amethyst"] { --accent: #7c3aed; --accent-ink: #ffffff; --accent-text: #6d33d1; }
+:root[data-theme="light"][data-accent="graphite"] { --accent: #475569; --accent-ink: #ffffff; --accent-text: #475569; }
+
+/* ───────── основа ───────── */
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; scroll-padding-top: 72px; -webkit-text-size-adjust: 100%; }
+body { background: var(--bg); color: var(--text); font: 17px/1.6 var(--sans); overflow-x: clip; }
+[hidden] { display: none !important; }
+.wait body { visibility: hidden; }
+ul, ol { list-style: none; }
+a { color: inherit; text-decoration: none; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 3px; border-radius: 4px; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.mono { font-family: var(--mono); font-size: 0.92em; font-variant-ligatures: none; }
+.wrap { width: 100%; max-width: 1184px; margin-inline: auto; padding-inline: 32px; } /* 1120px вмісту + поля */
+.skip { position: absolute; left: 16px; top: -60px; z-index: 30; padding: 10px 16px; background: var(--surface-2); border-radius: 6px; }
+.skip:focus { top: 10px; }
+
+h1, h2 { font-family: var(--display); font-weight: 600; text-wrap: balance; }
+h1 { max-width: 19ch; font-size: clamp(2.2rem, 4.5vw, 3.8rem); line-height: 1.08; letter-spacing: -0.035em; }
+.brand-accent { color: var(--accent-text); transition: color 250ms; }
+h2 { font-size: clamp(1.8rem, 3.1vw, 2.6rem); line-height: 1.14; letter-spacing: -0.028em; }
+.label { font-size: 15px; color: var(--muted); }
+
+/* ───────── перемикання теми ───────── */
+
+/* Скрипт розгортає новий знімок колом від точки кліку, тож стандартне згасання вимкнено */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-new(root) { z-index: 1; }
+.wave { position: fixed; inset: 0; z-index: 99; pointer-events: none; }
+.switching, .switching *, .switching *::before, .switching *::after { transition: none !important; }
+/* перемикач живе просто всередині хвилі: іконки морфляться, нахил :hover зникає плавно */
+.switching .theme { transition: transform 250ms var(--ease-soft) !important; }
+.switching .theme svg { transition: transform 700ms var(--ease-soft), opacity 250ms !important; }
+
+/* ───────── шапка ───────── */
+
+.head { position: sticky; top: 0; z-index: 20; background: var(--bg); border-bottom: 1px solid var(--line); }
+.head-in { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 20px; height: 64px; }
+.logo { display: inline-flex; align-items: center; gap: 10px; justify-self: start; font-family: var(--display); font-weight: 600; letter-spacing: -0.01em; }
+.logo svg { width: 24px; height: 24px; }
+.nav { display: flex; gap: 28px; font-size: 15px; }
+.nav a { position: relative; padding: 8px 0; color: var(--muted); transition: color 160ms; }
+.nav a::after { content: ""; position: absolute; inset: auto 0 4px; height: 1px; background: var(--text); transform: scaleX(0); transform-origin: 0 50%; transition: transform 320ms var(--ease); }
+.nav a:hover, .nav a[aria-current] { color: var(--text); }
+.nav a[aria-current]::after { transform: none; }
+.head-end { display: flex; align-items: center; justify-content: flex-end; gap: 14px; }
+.lang { display: flex; align-items: center; font-size: 13px; color: var(--muted); }
+.lang button { padding: 8px 4px; color: var(--muted); }
+.lang button:hover, .lang button[aria-pressed="true"] { color: var(--text); }
+.lang button[aria-pressed="true"] { font-weight: 600; }
+.theme { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--line-2); border-radius: 50%; color: var(--text); transition: transform 250ms var(--ease-soft), border-color 250ms; }
+.theme svg { grid-area: 1 / 1; width: 18px; height: 18px; transition: transform 700ms var(--ease-soft), opacity 250ms; }
+.theme .moon { opacity: 0; transform: rotate(90deg) scale(0.5); }
+:root[data-theme="light"] .theme .moon { opacity: 1; transform: none; }
+:root[data-theme="light"] .theme .sun { opacity: 0; transform: rotate(-90deg) scale(0.5); }
+@media (hover: hover) {
+  .theme:hover { border-color: var(--accent-text); transform: rotate(15deg); }
+}
+.theme:active, .switching .theme { border-color: var(--accent-text); }
+.theme:active { transform: scale(0.92); }
+.theme:focus-visible { border-radius: 50%; }
+/* Підказка стоїть поруч із кнопкою, щоб не нахилятися разом із нею; у світлій темі її немає */
+.theme-box { position: relative; flex: none; }
+.theme-tip { position: absolute; z-index: 1; top: calc(100% + 12px); left: 50%; width: max-content; max-width: min(320px, 100vw - 32px); padding: 8px 14px; border: 1px solid var(--line-2); border-radius: 10px; font-size: 13px; line-height: 1.45; text-align: center; color: var(--text); background: var(--surface-2); box-shadow: 0 10px 28px var(--shadow); opacity: 0; visibility: hidden; transform: translate(-50%, -6px); transition: opacity 200ms var(--ease-soft), transform 200ms var(--ease-soft), visibility 200ms; pointer-events: none; }
+.theme-tip::before { content: ""; position: absolute; top: -6px; left: calc(50% - 5px); width: 10px; height: 10px; border: solid var(--line-2); border-width: 1px 0 0 1px; background: inherit; transform: rotate(45deg); }
+.theme:focus-visible + .theme-tip { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+@media (hover: hover) {
+  .theme:hover + .theme-tip { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+}
+:root[data-theme="light"] .theme-tip { display: none; }
+
+/* ───────── кнопка-«врап» репозиторію ─────────
+   Межа згину — діагональ під 45°, яка перетинає верхній край на відстані --fold від правого.
+   Обгортка лежить ліворуч від діагоналі, віддзеркалений клапоть — трикутник біля неї.
+   Наведення веде --fold через усю ширину: клапоть росте до висоти кнопки й відкочується вліво. */
+
+.repo-wrap-btn { --h: 38px; position: relative; flex: none; width: 172px; min-width: 172px; height: var(--h); overflow: hidden; border: 1px solid var(--line-2); border-radius: 8px; background: var(--surface); transition: --fold 320ms var(--ease), border-color 320ms var(--ease); }
+.repo-wrap-btn > span, .repo-paper, .repo-flap { position: absolute; inset: 0; }
+.repo-inner { display: grid; place-items: center; font: 500 13px/1 var(--mono); font-variant-ligatures: none; color: var(--accent-text); opacity: 0; transform: translateX(8px); transition: opacity 260ms var(--ease), transform 320ms var(--ease); }
+.repo-paper { display: flex; align-items: center; padding-left: 16px; background: var(--surface-2); clip-path: polygon(0 0, calc(100% - var(--fold)) 0, calc(100% - var(--fold) + var(--h)) var(--h), 0 var(--h)); }
+.repo-text { font-size: 14px; font-weight: 600; transition: opacity 200ms var(--ease), transform 320ms var(--ease); }
+/* тінь лягає під клапоть: фільтр стоїть на батькові, бо clip-path обрізав би її разом із шаром */
+.repo-fold { filter: drop-shadow(-1.5px 1.5px 2px var(--shadow)); }
+.repo-flap { --m: min(var(--fold), var(--h)); background: color-mix(in srgb, var(--surface-2) 82%, var(--text)); clip-path: polygon(calc(100% - var(--fold)) 0, calc(100% - var(--fold) + var(--m)) var(--m), calc(100% - var(--fold)) var(--m)); }
+.repo-flap svg { position: absolute; top: 14px; right: 14px; width: 14px; height: 14px; fill: var(--text); stroke: none; transition: opacity 160ms var(--ease), transform 320ms var(--ease); }
+
+.repo-wrap-btn:focus-visible { --fold: calc(100% + 40px); border-color: var(--accent-text); border-radius: 8px; }
+.repo-wrap-btn:focus-visible .repo-inner { opacity: 1; transform: none; }
+.repo-wrap-btn:focus-visible .repo-text { opacity: 0; transform: translateX(-10px); }
+.repo-wrap-btn:focus-visible .repo-flap svg { opacity: 0; transform: translateX(-60px) rotate(-50deg); }
+@media (hover: hover) {
+  .repo-wrap-btn:hover { --fold: calc(100% + 40px); border-color: var(--accent-text); }
+  .repo-wrap-btn:hover .repo-inner { opacity: 1; transform: none; }
+  .repo-wrap-btn:hover .repo-text { opacity: 0; transform: translateX(-10px); }
+  .repo-wrap-btn:hover .repo-flap svg { opacity: 0; transform: translateX(-60px) rotate(-50deg); }
+}
+
+/* ───────── огляд ───────── */
+
+.hero { position: relative; isolation: isolate; overflow: clip; padding-top: clamp(64px, 8vw, 112px); }
+.ornament { position: absolute; z-index: -1; top: -60px; left: calc(50% + 90px); width: 640px; height: 640px; stroke-width: 1; color: var(--text); opacity: 0.085; transform: rotate(-14deg); }
+.ornament path, .ornament circle { vector-effect: non-scaling-stroke; }
+.hero-top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+.lic-badge { display: inline-flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 14px 0 11px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: 99px; font-size: 13px; line-height: 1; color: var(--text); background: color-mix(in srgb, var(--accent) 6%, var(--surface)); transition: border-color 160ms; }
+.lic-badge:hover { border-color: var(--accent-text); }
+.lic-badge svg { width: 16px; height: 16px; }
+.lic-badge svg, .lic-badge .mono { color: var(--accent-text); }
+.lic-badge:focus-visible { border-radius: 99px; }
+.hero h1 { margin-top: 24px; }
+.lead { max-width: 54ch; margin-top: 24px; font-size: 19px; line-height: 1.55; color: var(--muted); }
+.cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 40px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; padding: 0 24px; border: 1px solid var(--line-2); border-radius: 8px; font-size: 16px; font-weight: 600; transition: background-color 160ms, border-color 160ms, transform 160ms var(--ease); }
+.btn:hover { border-color: var(--text); }
+.btn:active { transform: translateY(1px); }
+.btn svg { width: 19px; height: 19px; stroke-width: 2; }
+.btn .size { font: 400 13px/1 var(--mono); color: var(--muted); }
+.btn-main { border-color: transparent; background: var(--accent); color: var(--accent-ink); }
+.btn-main:hover { border-color: transparent; background: color-mix(in srgb, var(--accent) 88%, var(--text)); }
+.btn-main .size { color: inherit; }
+.facts { display: flex; flex-wrap: wrap; gap: 4px 28px; margin-top: 24px; font-size: 14px; color: var(--muted); }
+.facts a { color: var(--text); text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 4px; }
+.facts a:hover { text-decoration-color: currentColor; }
+
+/* ───────── прев'ю лаунчера ───────── */
+
+.app { container: app / inline-size; margin-top: clamp(56px, 7vw, 88px); overflow: hidden; border: 1px solid var(--line-2); border-radius: 12px; background: var(--app-bg); color: var(--app-text); font-size: 14px; line-height: 1.5; }
+.app-bar { display: flex; align-items: center; gap: 9px; height: 34px; padding: 0 16px 0 14px; font-size: 12px; color: var(--app-muted); background: var(--app-side); border-bottom: 1px solid var(--app-line); }
+.app-logo { width: 16px; height: 16px; stroke-width: 2.4; color: var(--accent-text); }
+.app-ctl { width: 84px; height: 10px; margin-left: auto; stroke-width: 1; stroke-linecap: butt; }
+.app-body { display: grid; grid-template: 60px minmax(440px, auto) / 72px minmax(0, 1fr) 0; column-gap: 20px; padding-right: 20px; padding-bottom: 20px; }
+.rail { grid-row: 1 / 3; display: flex; flex-direction: column; align-items: center; gap: 8px; margin-bottom: -20px; padding-top: 14px; background: var(--app-side); border-right: 1px solid var(--app-line); }
+.rail button { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; color: var(--app-muted); }
+.rail svg { width: 21px; height: 21px; }
+.rail button:hover { color: var(--app-text); }
+.rail [aria-selected="true"], .rail [aria-selected="true"]:hover { color: var(--accent-text); background: var(--app-2); }
+.status { grid-column: 2 / 4; justify-self: center; align-self: center; display: flex; align-items: center; gap: 9px; max-width: 100%; padding: 6px 16px; border: 1px solid var(--app-line); border-radius: 99px; font-size: 13px; font-weight: 600; background: var(--app-1); }
+.status i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.status span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.card { position: relative; isolation: isolate; display: flex; flex-direction: column; justify-content: flex-end; padding: 32px; border: 1px solid var(--app-line); border-radius: 12px; background: var(--app-1); }
+.card-mark { position: absolute; z-index: -1; top: 34px; right: 40px; width: 210px; height: 210px; stroke-width: 0.35; opacity: 0.18; transform: rotate(14deg); }
+.tags { font-size: 13px; color: var(--accent-text); }
+.card-title { margin-top: 8px; font-size: 40px; line-height: 1.1; letter-spacing: -0.03em; }
+.card-desc { max-width: 46ch; min-height: 3em; margin-top: 10px; font-size: 15px; color: var(--app-muted); }
+.acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
+.play { position: relative; isolation: isolate; overflow: hidden; display: inline-flex; align-items: center; gap: 11px; min-width: 224px; height: 50px; padding: 0 20px; border: 1px solid transparent; border-radius: 10px; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--accent-ink); background: var(--accent); transition: background-color 260ms var(--ease), color 260ms var(--ease); }
+.play svg { width: 18px; height: 18px; fill: currentColor; stroke: none; }
+.play .i-stop, .play[data-state="running"] .i-play { display: none; }
+.play[data-state="running"] .i-stop { display: block; }
+.play:not([data-state="idle"]) { color: var(--app-text); background: var(--app-2); border-color: var(--app-line); }
+.play[data-state="running"] { border-color: var(--accent); }
+.play[data-state="running"] svg { color: var(--accent-text); }
+.play[aria-disabled="true"] { cursor: default; }
+.play[data-state="other"] svg { display: none; }
+.play-fill { position: absolute; inset: 0; z-index: -1; background: color-mix(in srgb, var(--accent) 34%, transparent); transform: scaleX(var(--p, 0)); transform-origin: 0 50%; opacity: 0; }
+.play[data-state="busy"] .play-fill { opacity: 1; }
+.tools { display: flex; gap: 8px; }
+.tool { position: relative; display: grid; place-items: center; width: 50px; height: 50px; border: 1px solid var(--app-line); border-radius: 10px; color: var(--app-muted); background: var(--app-bg); transition: color 160ms, border-color 160ms; }
+.tool svg { width: 20px; height: 20px; }
+.tool:hover { color: var(--app-text); border-color: var(--app-muted); }
+.tool::after { content: attr(data-tip); position: absolute; left: 50%; bottom: calc(100% + 8px); padding: 4px 10px; border-radius: 6px; font-size: 12.5px; line-height: 1.5; white-space: nowrap; color: var(--app-bg); background: var(--app-text); opacity: 0; visibility: hidden; transform: translate(-50%, 4px); transition: opacity 160ms, transform 200ms var(--ease), visibility 160ms; pointer-events: none; }
+.tool:hover::after, .tool:focus-visible::after { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+
+.packs p { margin: 2px 2px 8px; font-size: 12.5px; color: var(--app-muted); }
+.packs div + p { margin-top: 22px; }
+.packs > div { display: grid; gap: 6px; }
+.pack { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: 12px; width: 100%; padding: 10px; border: 1px solid transparent; border-radius: 10px; text-align: left; transition: background-color 160ms, border-color 160ms; }
+.pack i { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 8px; font-style: normal; font-weight: 700; background: var(--app-2); }
+.pack b, .pack small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pack b { font-weight: 600; }
+.pack small { font: 12px/1.5 var(--mono); color: var(--app-muted); }
+.pack:hover { background: var(--app-1); }
+.pack[aria-pressed="true"] { border-color: var(--accent); background: var(--app-1); }
+.pack[aria-pressed="true"] i { color: var(--accent-text); }
+
+.under { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 14px; font-size: 14px; color: var(--muted); }
+.note { display: flex; align-items: center; gap: 10px; padding: 9px 16px 9px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; line-height: 1.5; text-wrap: pretty; color: color-mix(in srgb, var(--muted) 70%, var(--text)); background: color-mix(in srgb, var(--surface) 75%, transparent); }
+.note svg { width: 18px; height: 18px; color: var(--accent-text); }
+.dots { flex: none; display: flex; border: 0; margin-right: -9px; }
+.dots label { position: relative; display: grid; place-items: center; width: 32px; height: 36px; cursor: pointer; }
+.dots input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.dots label::after { content: ""; width: 14px; height: 14px; border-radius: 50%; background: var(--c); transition: transform 200ms var(--ease); }
+.dots label:hover::after { transform: scale(1.15); }
+.dots label:has(:checked)::after { box-shadow: 0 0 0 3px var(--bg), 0 0 0 4.5px var(--c); }
+.dots label:has(:focus-visible) { outline: 2px solid var(--text); border-radius: 6px; }
+
+@container app (max-width: 900px) {
+  .app-body { grid-template: 60px auto / 60px minmax(0, 1fr); column-gap: 16px; padding-right: 16px; padding-bottom: 16px; }
+  .rail { margin-bottom: -16px; }
+  .status { grid-column: 2; }
+  .card { min-height: 400px; }
+  .packs { display: grid; grid-template-columns: 1fr; margin-top: 18px; }
+  .packs > div { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+  .packs div + p { margin-top: 14px; }
+}
+@container app (max-width: 520px) {
+  .app-body { grid-template: 56px 56px auto / minmax(0, 1fr); padding: 0 12px 12px; }
+  .rail { grid-row: 1; flex-direction: row; margin: 0 -12px; padding: 0 12px; border-right: 0; border-bottom: 1px solid var(--app-line); }
+  .rail button { flex: 1; }
+  .status { grid-column: 1; grid-row: 2; }
+  .card { min-height: 380px; padding: 20px; }
+  .card-mark { width: 96px; height: 96px; top: 14px; right: 16px; }
+  .card-title { font-size: 32px; }
+  .card-desc { min-height: 4.5em; }
+  .play { flex: 1 1 100%; }
+  .tools { width: 100%; }
+  .tool { flex: 1; }
+  .packs > div { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ───────── розділи ───────── */
+
+.sect { padding-top: 128px; }
+.sect-head { margin-bottom: 40px; }
+
+.acc { border-bottom: 1px solid var(--line); }
+.item { border-top: 1px solid var(--line); }
+.item h3 { font: inherit; }
+.item button { display: grid; grid-template-columns: 40px minmax(0, 1fr) 20px; gap: 0 20px; align-items: center; width: 100%; padding: 24px 0; text-align: left; }
+.item .num { color: var(--muted); transition: color 200ms; }
+.item .name { font-family: var(--display); font-size: 22px; font-weight: 500; line-height: 1.3; letter-spacing: -0.015em; }
+.item button:hover .num, .item button[aria-expanded="true"] .num { color: var(--accent-text); }
+.item svg { width: 20px; height: 20px; color: var(--muted); transition: transform 360ms var(--ease); }
+.item button[aria-expanded="true"] svg { transform: rotate(45deg); }
+.panel { display: grid; grid-template-rows: 1fr; }
+.panel > div { overflow: hidden; }
+.js .panel { grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition: grid-template-rows 360ms var(--ease), opacity 260ms var(--ease), visibility 360ms; }
+.js .open .panel { grid-template-rows: 1fr; opacity: 1; visibility: visible; }
+.panel-in { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 20px 48px; margin-left: 60px; padding: 0 60px 34px 0; color: var(--muted); }
+.panel-in li { padding: 7px 0; border-top: 1px solid var(--line); font-size: 15px; color: var(--text); }
+.panel-in li:first-child { padding-top: 0; border: 0; }
+
+.dict { width: 100%; border-collapse: collapse; border-bottom: 1px solid var(--line); }
+.dict tr { border-top: 1px solid var(--line); transition: background-color 200ms; }
+.dict tr:hover { background: var(--surface); }
+.dict th, .dict td { padding: 22px 0; text-align: left; vertical-align: baseline; }
+.dict th { width: 260px; padding-right: 24px; font-size: 16px; font-weight: 400; color: var(--muted); }
+.dict td { font-size: 18px; }
+.dict .mono { font-size: 0.85em; color: var(--accent-text); white-space: nowrap; }
+.dict a:hover { text-decoration: underline; text-underline-offset: 4px; }
+
+.steps { display: grid; gap: 14px; max-width: 64ch; padding-left: 1.6em; list-style: decimal; font-size: 18px; }
+.steps li { padding-left: 8px; }
+.steps li::marker { color: var(--accent-text); font-weight: 600; }
+
+.foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 32px; margin-top: 128px; padding-block: 28px 32px; font-size: 14px; color: var(--muted); }
+.foot::before { content: ""; width: 100%; height: 1px; margin-bottom: 18px; background: var(--line); }
+.foot-links { display: flex; gap: 24px; }
+.foot-links a:hover { color: var(--text); }
+.legal { width: 100%; font-size: 11.5px; }
+
+/* ───────── вузькі екрани ───────── */
+
+@media (max-width: 1100px) {
+  .head-in { grid-template-columns: auto minmax(0, 1fr) auto; gap: 16px; }
+  .logo span { display: none; }
+}
+@media (max-width: 1000px) {
+  .nav { justify-self: center; gap: 18px; font-size: 14px; }
+  .head-end { gap: 8px; }
+  .panel-in { padding-right: 0; }
+  .ornament { left: 45%; }
+}
+@media (max-width: 767px) {
+  .nav { display: none; }
+  .head-in { grid-template-columns: auto minmax(0, 1fr); }
+  .wrap { padding-inline: 16px; }
+  .sect { padding-top: 96px; }
+  .foot { margin-top: 96px; }
+  .ornament { left: 24%; top: -30px; width: 480px; height: 480px; opacity: 0.06; }
+  .lead { font-size: 17px; }
+  .cta .btn { flex: 1 1 100%; }
+  .under { flex-direction: column; align-items: stretch; gap: 8px; }
+  .note { align-items: flex-start; }
+  .dots { align-self: center; margin-right: 0; }
+  .facts { flex-direction: column; }
+  .item button { grid-template-columns: 32px minmax(0, 1fr) 20px; gap: 0 12px; padding: 20px 0; }
+  .item .name { font-size: 19px; }
+  .panel-in { grid-template-columns: minmax(0, 1fr); margin-left: 44px; padding-bottom: 28px; }
+  .dict tr, .dict th, .dict td { display: block; }
+  .dict th { width: auto; padding: 16px 0 2px; font-size: 14px; }
+  .dict td { padding: 0 0 16px; font-size: 17px; }
+  .steps { font-size: 17px; }
+}
+
+/* ───────── вкладки прев'ю ───────── */
+
+.view { grid-column: 2 / 4; grid-row: 2; min-width: 0; }
+.view-home { display: grid; grid-template-columns: minmax(0, 1fr) 268px; column-gap: 20px; }
+.view:focus-visible { outline-offset: -2px; border-radius: 12px; }
+.view h2 { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 18px; line-height: 1.3; letter-spacing: -0.01em; }
+.view .card-title { display: block; font-size: 40px; line-height: 1.1; letter-spacing: -0.03em; }
+.view h3 { display: flex; justify-content: space-between; font-size: 13px; font-weight: 600; color: var(--app-muted); }
+.pane-sub { font-size: 13px; font-weight: 400; letter-spacing: 0; color: var(--app-muted); }
+.pane-note { font-size: 13px; color: var(--app-muted); }
+.box { padding: 22px; border: 1px solid var(--app-line); border-radius: 12px; background: var(--app-1); }
+
+.rows li { display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 9px 0; border-top: 1px solid var(--app-line); }
+.rows li:first-child { border-top: 0; }
+.rows i { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 8px; font-style: normal; font-weight: 700; background: var(--app-2); }
+.rows div { flex: 1; min-width: 0; }
+.rows b, .rows small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rows b { font-weight: 600; }
+.rows small { font-size: 13px; color: var(--app-muted); }
+.rows time { font: 12.5px/1 var(--mono); color: var(--accent-text); }
+.small { flex: none; min-height: 34px; padding: 0 14px; border: 1px solid var(--app-line); border-radius: 8px; font-size: 13px; font-weight: 600; letter-spacing: 0; color: var(--app-text); background: var(--app-2); transition: border-color 160ms; }
+.small:hover { border-color: var(--app-muted); }
+.small.go { min-width: 118px; border-color: transparent; color: var(--accent-ink); background: var(--accent); }
+.small[aria-disabled="true"] { border-color: var(--app-line); color: var(--app-muted); background: none; cursor: default; }
+.small.done { color: var(--accent-text); }
+
+.pane-head { display: flex; align-items: baseline; gap: 10px; }
+.filters { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0 8px; }
+.search { flex: 1 1 200px; position: relative; }
+.search svg { position: absolute; left: 13px; top: 11px; width: 18px; height: 18px; color: var(--app-muted); }
+.search input, .filters select { width: 100%; height: 40px; padding: 0 12px; border: 1px solid var(--app-line); border-radius: 8px; font: inherit; color: inherit; background: var(--app-1); }
+.search input { padding-left: 40px; }
+.search input::placeholder { color: var(--app-muted); opacity: 1; }
+.filters select { width: auto; cursor: pointer; }
+.seg { display: flex; padding: 3px; border: 1px solid var(--app-line); border-radius: 8px; background: var(--app-1); }
+.seg button { padding: 0 13px; border-radius: 6px; font-size: 13px; color: var(--app-muted); }
+.seg button:hover { color: var(--app-text); }
+.seg button[aria-pressed="true"] { font-weight: 600; color: var(--accent-text); background: var(--app-2); }
+.view-cat .rows { min-height: 256px; }
+.view-cat .pane-note { margin-top: 8px; }
+
+.view-acc:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 20px; }
+.me { display: flex; align-items: center; gap: 16px; margin-bottom: 26px; }
+.me .mono { font-size: 20px; }
+.me p { font-size: 13px; color: var(--accent-text); }
+.face { flex: none; display: grid; place-items: center; width: 60px; height: 60px; border-radius: 12px; font-size: 24px; font-style: normal; font-weight: 700; color: var(--accent-ink); background: var(--accent); }
+.nicks { display: grid; gap: 6px; margin: 10px 0 14px; }
+.nicks button { padding: 9px 14px; border: 1px solid var(--app-line); border-radius: 8px; text-align: left; font: 14px/1.5 var(--mono); }
+.nicks button:hover { border-color: var(--app-muted); }
+.nicks button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-text); }
+.view-acc .rows { margin-top: 10px; }
+
+.view-set:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-content: start; }
+.ram { grid-column: 1 / -1; }
+.ram output { font-size: 18px; color: var(--accent-text); }
+.ram input { display: block; width: 100%; height: 28px; margin: 12px 0 8px; accent-color: var(--accent); cursor: pointer; }
+.paths { margin-top: 16px; }
+.paths dt { font-size: 13px; color: var(--app-muted); }
+.paths dd { margin: 2px 0 14px; font-size: 13px; overflow-wrap: anywhere; }
+.mirrors { margin-top: 8px; }
+.mirrors li { min-height: 46px; padding: 6px 0; }
+.mirrors span { font: 12.5px/1.4 var(--mono); color: var(--app-muted); white-space: nowrap; }
+.mirrors .best span { color: var(--accent-text); }
+
+@container app (max-width: 900px) {
+  .view { grid-column: 2; }
+  .view-home { grid-template-columns: minmax(0, 1fr); }
+}
+@container app (max-width: 640px) {
+  .view-acc:not([hidden]), .view-set:not([hidden]) { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+}
+@container app (max-width: 520px) {
+  .view { grid-column: 1; grid-row: 3; }
+  .view .card-title { font-size: 32px; }
+  .box { padding: 18px 16px; }
+  .paths dd { font-size: 12px; }
+  .seg { flex: 1; }
+  .seg button { flex: 1; min-height: 32px; padding: 0 6px; }
+  .small.go { min-width: 104px; padding: 0 10px; }
+}
+
+/* ───────── ліцензія, поради, запитання ───────── */
+
+.license { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 28px 40px; margin-top: 72px; padding: 36px 40px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: 12px; background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
+.license-id { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.license-id .mono { font-size: 24px; line-height: 1.2; letter-spacing: -0.03em; color: var(--accent-text); }
+.license h3 { font-family: var(--display); font-size: 24px; font-weight: 600; line-height: 1.25; letter-spacing: -0.02em; text-wrap: balance; }
+.license-why { display: grid; grid-template-columns: 1fr 1fr; gap: 24px 36px; margin-top: 22px; font-size: 15.5px; }
+.license-why dd + dd { margin-top: 10px; }
+.license-why dt { margin-bottom: 6px; font-weight: 600; }
+.license-why dd { color: color-mix(in srgb, var(--muted) 78%, var(--text)); }
+.link { font-size: 15px; font-weight: 600; text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 5px; }
+.link:hover { text-decoration-color: currentColor; }
+.license-id .link { margin-top: auto; }
+
+.get { display: flex; flex-wrap: wrap; align-items: center; gap: 24px 40px; margin-top: 44px; }
+.get .cta { margin-top: 0; }
+.hint { flex: 1 1 300px; font-size: 15px; color: var(--muted); }
+.hint b { font-weight: 600; color: var(--text); }
+
+.faq { padding-top: 96px; }
+.faq .item button { grid-template-columns: minmax(0, 1fr) 20px; padding: 22px 0; }
+.faq .item .name { font-size: 19px; }
+.faq .panel-in { display: block; max-width: 68ch; margin-left: 0; padding: 0 40px 28px 0; }
+.faq .panel-in * + * { margin-top: 12px; }
+.faq code { display: block; width: fit-content; max-width: 100%; padding: 9px 14px; border-radius: 6px; font: 14px/1.5 var(--mono); color: var(--text); background: var(--surface); overflow-wrap: anywhere; }
+
+@media (max-width: 1000px) {
+  .license { grid-template-columns: minmax(0, 1fr); padding: 30px 28px; }
+  .license-id .link { margin-top: 0; }
+}
+@media (max-width: 767px) {
+  .license { margin-top: 56px; padding: 26px 20px; }
+  .license-why { grid-template-columns: minmax(0, 1fr); }
+  .get .cta { width: 100%; }
+  .hint { flex-basis: 100%; }
+  .faq .item button { padding: 18px 0; }
+  .faq .item .name { font-size: 17px; }
+  .faq .panel-in { padding-right: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  /* обгортка не котиться, а просто поступається внутрішньому шару */
+  .theme { transform: none !important; }
+  .theme-tip { transform: translate(-50%, 0) !important; }
+  .repo-wrap-btn .repo-inner, .repo-wrap-btn .repo-text, .repo-wrap-btn .repo-flap svg { transform: none !important; }
+}
+</style>
+</head>
+<body>
+
+<a class="skip" href="#features" data-i18n="skip">Перейти до вмісту</a>
+
+<header class="head">
+  <div class="wrap head-in">
+    <a class="logo" href="#overview" aria-label="Terrapolis">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 4 5 10v12l11 6 11-6V10zM5 10l11 6 11-6M16 16v12"/></svg>
+      <span>Terrapolis</span>
+    </a>
+
+    <nav class="nav" aria-label="Розділи сторінки" data-i18n-aria="nav.label">
+      <a href="#overview" data-i18n="nav.overview" aria-current="true">Огляд</a>
+      <a href="#features" data-i18n="nav.features">Можливості</a>
+      <a href="#compare" data-i18n="nav.compare">Деталі</a>
+      <a href="#install" data-i18n="nav.install">Встановлення</a>
+    </nav>
+
+    <div class="head-end">
+      <div class="lang" role="group" aria-label="Мова сайту" data-i18n-aria="lang.label">
+        <button type="button" data-lang="uk" lang="uk" aria-pressed="true">UKR</button><span aria-hidden="true">/</span><button type="button" data-lang="en" lang="en" aria-pressed="false">ENG</button>
+      </div>
+
+      <div class="theme-box">
+        <button type="button" class="theme" id="theme" aria-label="Увімкнути світлу тему">
+          <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v1.5M12 19.5V21M3 12h1.5M19.5 12H21M5.6 5.6l1.1 1.1M17.3 17.3l1.1 1.1M5.6 18.4l1.1-1.1M17.3 6.7l1.1-1.1"/></svg>
+          <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.2A8.2 8.2 0 0 1 9.8 4a8.2 8.2 0 1 0 10.2 10.2z"/></svg>
+        </button>
+        <span class="theme-tip" id="themeTip" role="tooltip" data-i18n="theme.tip">Обережно: світла тема може засліпити</span>
+      </div>
+
+      <a href="https://github.com/hodiw1/terrapolis" target="_blank" rel="noopener noreferrer" class="repo-wrap-btn" aria-label="Репозиторій hodiw1/terrapolis на GitHub, нова вкладка" data-i18n-aria="repo.label">
+        <span class="repo-inner" aria-hidden="true">hodiw1/terrapolis</span>
+        <span class="repo-cover" aria-hidden="true"><span class="repo-paper"><span class="repo-text" data-i18n="repo.text">Репозиторій</span></span></span>
+        <span class="repo-fold" aria-hidden="true"><span class="repo-flap"><svg viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg></span></span>
+      </a>
+    </div>
+  </div>
+</header>
+
+<main>
+
+  <!-- ───────── Огляд ───────── -->
+  <section class="hero" id="overview">
+    <svg class="ornament" viewBox="0 0 600 600" aria-hidden="true">
+      <circle cx="300" cy="300" r="292"/><circle cx="300" cy="300" r="238"/>
+      <path d="M300 8v46M300 546v46M8 300h46M546 300h46M93.5 93.5l32.5 32.5M474 474l32.5 32.5M506.5 93.5 474 126M126 474l-32.5 32.5"/>
+      <path d="M300 92 120 196v208l180 104 180-104V196zM120 196l180 104 180-104M300 300v208"/>
+      <path d="M300 170 187 235v130l113 65 113-65V235zM187 235l113 65 113-65"/>
+      <path d="M300 62 318 300 300 538 282 300zM62 300l238-18 238 18-238 18z"/>
+    </svg>
+
+    <div class="wrap hero-in">
+      <div class="hero-top">
+        <p class="label" data-i18n="hero.tech">Для Windows 10 і 11, на Rust і Tauri v2</p>
+        <a class="lic-badge" id="licBadge" href="#license">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M8 20h8M5 7h14M5 7l-2.5 6.5h5zM19 7l-2.5 6.5h5z"/></svg>
+          <span data-i18n="lic.label">Ліцензія</span> <span class="mono">GNU GPL-3.0</span>
+        </a>
+      </div>
+      <h1><span class="brand-accent">Terrapolis</span>&nbsp;<span data-i18n="hero.title">— лаунчер Minecraft для своїх збірок і серверів</span></h1>
+      <p class="lead" data-i18n="hero.lead">Створюйте збірки з потрібною версією гри, додавайте моди з Modrinth і CurseForge, грайте з друзями. Якщо у вашого сервера є проєкт, підключіться до нього за кодом.</p>
+
+      <div class="cta">
+        <a class="btn btn-main" data-asset="terrapolis-installer.exe" href="https://github.com/hodiw1/terrapolis/releases/latest">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>
+          <span data-i18n="dl.installer">Завантажити інсталятор</span><span class="size" data-bytes="3278266">3,1 МБ</span>
+        </a>
+        <a class="btn" data-asset="terrapolis-portable.exe" href="https://github.com/hodiw1/terrapolis/releases/latest">
+          <span data-i18n="dl.portable">Портативна версія</span><span class="size" data-bytes="8660480">8,3 МБ</span>
+        </a>
+      </div>
+
+      <ul class="facts">
+        <li><a class="mono" id="relLink" href="https://github.com/hodiw1/terrapolis/releases/latest">v0.5.5</a></li>
+        <li data-i18n="rel.sha">Хеші SHA-256 вказані в релізі</li>
+        <li data-i18n="rel.smart">SmartScreen може показати попередження: білд без платного підпису</li>
+      </ul>
+    </div>
+
+    <!-- Прев'ю лаунчера: чотири вкладки -->
+    <div class="wrap">
+      <div class="app" id="preview" role="group" aria-label="Інтерактивне прев'ю лаунчера" data-i18n-aria="app.label">
+        <div class="app-bar" aria-hidden="true">
+          <svg class="app-logo" viewBox="0 0 32 32"><path d="M16 4 5 10v12l11 6 11-6V10zM5 10l11 6 11-6M16 16v12"/></svg>
+          <span>Terrapolis</span>
+          <svg class="app-ctl" viewBox="0 0 84 10"><path d="M1 5h9M38 .5h9v9h-9zM74 .5l9 9M83 .5l-9 9"/></svg>
+        </div>
+        <div class="app-body">
+          <div class="rail" role="tablist" aria-label="Розділи лаунчера" data-i18n-aria="tab.label">
+            <button type="button" role="tab" id="t-home" aria-controls="v-home" aria-selected="true" aria-label="Збірки" title="Збірки" data-i18n-aria="tab.home"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></button>
+            <button type="button" role="tab" id="t-catalog" aria-controls="v-catalog" aria-selected="false" tabindex="-1" aria-label="Каталог модів" title="Каталог модів" data-i18n-aria="tab.catalog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2M11 8.5v5M8.5 11h5"/></svg></button>
+            <button type="button" role="tab" id="t-account" aria-controls="v-account" aria-selected="false" tabindex="-1" aria-label="Акаунт і друзі" title="Акаунт і друзі" data-i18n-aria="tab.account"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M15.5 4.6a3.5 3.5 0 0 1 0 6.8M18 14.4c2.1.8 3.5 2.8 3.5 5.6"/></svg></button>
+            <button type="button" role="tab" id="t-settings" aria-controls="v-settings" aria-selected="false" tabindex="-1" aria-label="Налаштування" title="Налаштування" data-i18n-aria="tab.settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg></button>
+          </div>
+
+          <p class="status"><i aria-hidden="true"></i><span id="status" role="status">Готово до гри</span></p>
+
+          <section class="view view-home" id="v-home" role="tabpanel" aria-labelledby="t-home">
+          <div class="card" id="card">
+            <svg class="card-mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 4 5 10v12l11 6 11-6V10zM5 10l11 6 11-6M16 16v12"/></svg>
+            <div class="card-text" id="cardText">
+              <p class="tags"><span class="mono" id="packTag">Minecraft 1.20.1 · Fabric</span></p>
+              <h2 class="card-title" id="packName">Rubizh</h2>
+              <p class="card-desc" id="packDesc">Виживання на спільному сервері: далекі гори, нові біоми та поселення гравців.</p>
+            </div>
+            <div class="acts">
+              <button type="button" class="play" id="play" data-state="idle">
+                <i class="play-fill" id="playFill" aria-hidden="true"></i>
+                <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+                <svg class="i-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5"/></svg>
+                <span id="playLabel">Грати</span>
+              </button>
+              <div class="tools">
+                <button type="button" class="tool" data-tool="content"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 7.5v9l8 4.5 8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg></button>
+                <button type="button" class="tool" data-tool="friend"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M15.5 4.6a3.5 3.5 0 0 1 0 6.8M18 14.4c2.1.8 3.5 2.8 3.5 5.6"/></svg></button>
+                <button type="button" class="tool" data-tool="inspect"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/></svg></button>
+                <button type="button" class="tool" data-tool="folder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button>
+              </div>
+            </div>
+          </div>
+
+          <div class="packs">
+            <p data-i18n="app.project">Збірки проєкту</p>
+            <div>
+              <button type="button" class="pack" aria-pressed="true"><i aria-hidden="true">R</i><span><b>Rubizh</b><small>1.20.1 · Fabric</small></span></button>
+              <button type="button" class="pack" aria-pressed="false"><i aria-hidden="true">M</i><span><b>Mechanica</b><small>1.21.1 · NeoForge</small></span></button>
+              <button type="button" class="pack" aria-pressed="false"><i aria-hidden="true">N</i><span><b>Night Shift</b><small>1.12.2 · Forge</small></span></button>
+            </div>
+            <p data-i18n="app.own">Власна збірка</p>
+            <div>
+              <button type="button" class="pack" aria-pressed="false"><i aria-hidden="true">Q</i><span><b>Quiet Valley</b><small>1.20.1 · Fabric</small></span></button>
+            </div>
+          </div>
+          </section>
+
+          <section class="view view-cat" id="v-catalog" role="tabpanel" aria-labelledby="t-catalog" hidden>
+            <header class="pane-head">
+              <h2 data-i18n="cat.title">Каталог модів</h2>
+              <span class="pane-sub">Modrinth</span>
+            </header>
+            <div class="filters">
+              <label class="search">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>
+                <input type="search" id="catQuery" autocomplete="off" spellcheck="false" placeholder="Пошук модів" data-i18n-ph="cat.search" aria-label="Пошук модів" data-i18n-aria="cat.search">
+              </label>
+              <select id="catVersion" aria-label="Версія Minecraft" data-i18n-aria="cat.version"><option>1.21.1</option><option selected>1.20.1</option><option>1.12.2</option></select>
+              <div class="seg" id="catLoader" role="group" aria-label="Завантажувач модів" data-i18n-aria="cat.loader">
+                <button type="button" aria-pressed="true">Fabric</button><button type="button" aria-pressed="false">Forge</button><button type="button" aria-pressed="false">NeoForge</button>
+              </div>
+            </div>
+            <ul class="rows" id="catList"></ul>
+            <p class="pane-note" id="catCount" role="status"></p>
+          </section>
+
+          <section class="view view-acc" id="v-account" role="tabpanel" aria-labelledby="t-account" hidden>
+            <div class="box">
+              <div class="me">
+                <i class="face" id="meFace" aria-hidden="true">O</i>
+                <div><h2 class="mono">@username</h2><p id="mePresence"></p></div>
+              </div>
+              <h3><span data-i18n="acc.nicks">Ігрові ніки</span> <span class="pane-sub">3 / 5</span></h3>
+              <div class="nicks" id="nicks" role="group" aria-label="Ігрові ніки" data-i18n-aria="acc.nicks">
+                <button type="button" aria-pressed="true">Ostriv</button><button type="button" aria-pressed="false">Ostriv_Build</button><button type="button" aria-pressed="false">Klen</button>
+              </div>
+              <p class="pane-note" data-i18n="acc.nickHint">Гра запускається під вибраним ніком, у кожного свій скін.</p>
+            </div>
+            <div class="box">
+              <h2 data-i18n="acc.friends">Друзі</h2>
+              <ul class="rows" id="friends"></ul>
+            </div>
+          </section>
+
+          <section class="view view-set" id="v-settings" role="tabpanel" aria-labelledby="t-settings" hidden>
+            <div class="box ram">
+              <h2><label for="ram" data-i18n="set.ram">Оперативна пам'ять для гри</label> <output class="mono" id="ramOut" for="ram">6 ГБ</output></h2>
+              <input type="range" id="ram" min="2" max="16" step="1" value="6">
+              <p class="pane-note" id="ramHint"></p>
+            </div>
+            <div class="box">
+              <h2><span data-i18n="set.paths">Шляхи</span> <button type="button" class="small" id="dirBtn" data-i18n="set.change">Змінити диск</button></h2>
+              <dl class="paths">
+                <dt data-i18n="set.packs">Збірки</dt><dd class="mono" data-dir="instances"></dd>
+                <dt>Java</dt><dd class="mono" data-dir="runtime"></dd>
+              </dl>
+            </div>
+            <div class="box">
+              <h2><span data-i18n="set.mirrors">Дзеркала</span> <button type="button" class="small" id="mirBtn"></button></h2>
+              <ul class="rows mirrors" id="mirrors"></ul>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <div class="under">
+        <p class="note">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.1"/></svg>
+          <span data-i18n="app.note">Інтерактивне демо: збірки, друзі та заміри дзеркал вигадані для прикладу, а інтерфейс може відрізнятися від актуальної версії лаунчера.</span>
+        </p>
+        <fieldset class="dots">
+          <legend class="vh" data-i18n="accent.label">Акцентна палітра</legend>
+          <label style="--c:#3cc46f" title="Emerald"><input type="radio" name="accent" value="emerald" checked><span class="vh">Emerald</span></label>
+          <label style="--c:#4d8dff" title="Cobalt"><input type="radio" name="accent" value="cobalt"><span class="vh">Cobalt</span></label>
+          <label style="--c:#f0a73a" title="Amber"><input type="radio" name="accent" value="amber"><span class="vh">Amber</span></label>
+          <label style="--c:#f43f5e" title="Ruby"><input type="radio" name="accent" value="ruby"><span class="vh">Ruby</span></label>
+          <label style="--c:#a47bff" title="Amethyst"><input type="radio" name="accent" value="amethyst"><span class="vh">Amethyst</span></label>
+          <label style="--c:#94a0b0" title="Graphite"><input type="radio" name="accent" value="graphite"><span class="vh">Graphite</span></label>
+        </fieldset>
+      </div>
+    </div>
+  </section>
+
+  <!-- ───────── Можливості ───────── -->
+  <section class="wrap sect" id="features" aria-labelledby="featTitle">
+    <header class="sect-head">
+      <h2 id="featTitle" data-i18n="feat.title">Що вміє лаунчер</h2>
+    </header>
+    <div class="acc" id="acc">
+      <div class="item open">
+        <h3><button type="button" aria-expanded="true" aria-controls="p1">
+          <span class="num mono">01</span><span class="name" data-i18n="f1.name">Java та завантажувачі модів</span>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v14M3 10h14"/></svg>
+        </button></h3>
+        <div class="panel" id="p1"><div><div class="panel-in">
+          <p data-i18n="f1.text">Лаунчер визначає, яка Java потрібна збірці, завантажує Adoptium Temurin і ставить вибраний завантажувач модів.</p>
+          <ul><li data-i18n="f1.a">Vanilla, Fabric, Forge, NeoForge, Quilt</li><li data-i18n="f1.b">Java 8, 17, 21 або 25 залежно від версії гри</li><li data-i18n="f1.c">Одна копія Java на всі збірки</li></ul>
+        </div></div></div>
+      </div>
+      <div class="item">
+        <h3><button type="button" aria-expanded="false" aria-controls="p2">
+          <span class="num mono">02</span><span class="name" data-i18n="f2.name">Каталог Modrinth і CurseForge</span>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v14M3 10h14"/></svg>
+        </button></h3>
+        <div class="panel" id="p2"><div><div class="panel-in">
+          <p data-i18n="f2.text">Шукайте моди, ресурспаки, шейдери та готові збірки просто в лаунчері. У результатах лише те, що підходить до вашої версії гри й завантажувача.</p>
+          <ul><li data-i18n="f2.a">Залежності ставляться разом із модом</li><li data-i18n="f2.b">Пошук за назвою, slug або посиланням</li><li data-i18n="f2.c">Для CurseForge потрібен безкоштовний API-ключ</li></ul>
+        </div></div></div>
+      </div>
+      <div class="item">
+        <h3><button type="button" aria-expanded="false" aria-controls="p3">
+          <span class="num mono">03</span><span class="name" data-i18n="f3.name">Інспектор збірки та автовиправлення</span>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v14M3 10h14"/></svg>
+        </button></h3>
+        <div class="panel" id="p3"><div><div class="panel-in">
+          <p data-i18n="f3.text">Перевіряє збірку до запуску: чи не конфліктують завантажувачі, чи немає дублікатів модів і чи всі бібліотеки на місці. Знайдені проблеми може виправити сам.</p>
+          <ul><li data-i18n="f3.a">Проблемні файли переносяться в резервну копію</li><li data-i18n="f3.b">Відсутні залежності докачуються</li><li data-i18n="f3.c">Останнє виправлення можна відкотити</li></ul>
+        </div></div></div>
+      </div>
+      <div class="item">
+        <h3><button type="button" aria-expanded="false" aria-controls="p4">
+          <span class="num mono">04</span><span class="name" data-i18n="f4.name">Гра з друзями та Rich Presence</span>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v14M3 10h14"/></svg>
+        </button></h3>
+        <div class="panel" id="p4"><div><div class="panel-in">
+          <p data-i18n="f4.text">У списку друзів видно, хто грає, у яку збірку і як довго. До друга можна приєднатися або завантажити збірку, якою він ділиться.</p>
+          <ul><li data-i18n="f4.a">Гра в локальній мережі</li><li data-i18n="f4.b">Або через інтернет за допомогою e4mc</li><li data-i18n="f4.c">Обмін збірками: відкрито або за запитом</li></ul>
+        </div></div></div>
+      </div>
+      <div class="item">
+        <h3><button type="button" aria-expanded="false" aria-controls="p5">
+          <span class="num mono">05</span><span class="name" data-i18n="f5.name">Проєкти спільнот за кодом</span>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v14M3 10h14"/></svg>
+        </button></h3>
+        <div class="panel" id="p5"><div><div class="panel-in">
+          <p data-i18n="f5.text">Для серверів і спільнот зі своїми збірками. Введіть код проєкту або owner/repo, і ці збірки з'являться у вашому списку.</p>
+          <ul><li data-i18n="f5.a">Кожен файл перевіряється за SHA-256</li><li data-i18n="f5.b">Завантажуються лише змінені файли</li><li data-i18n="f5.c">Підключати проєкт необов'язково</li></ul>
+        </div></div></div>
+      </div>
+      <div class="item">
+        <h3><button type="button" aria-expanded="false" aria-controls="p6">
+          <span class="num mono">06</span><span class="name" data-i18n="f6.name">Окремі папки збірок і вибір відеокарти</span>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v14M3 10h14"/></svg>
+        </button></h3>
+        <div class="panel" id="p6"><div><div class="panel-in">
+          <p data-i18n="f6.text">Кожна збірка лежить у своїй папці, тому зміни в одній не зачіпають інші. Відеокарту теж можна вибрати окремо для кожної.</p>
+          <ul><li data-i18n="f6.a">Свої світи, конфіги та моди</li><li data-i18n="f6.b">Типово вибрано дискретну відеокарту</li><li data-i18n="f6.c">Резервні копії світів</li></ul>
+        </div></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ───────── Порівняння ───────── -->
+  <section class="wrap sect" id="compare" aria-labelledby="cmpTitle">
+    <header class="sect-head">
+      <h2 id="cmpTitle" data-i18n="cmp.title">Технічні деталі</h2>
+    </header>
+    <table class="dict">
+      <tbody>
+        <tr><th scope="row" data-i18n="cmp.ui">Інтерфейс</th><td data-i18n="cmp.uiText">Системний WebView2, свого Chromium в комплекті немає</td></tr>
+        <tr><th scope="row" data-i18n="cmp.core">Ядро</th><td data-i18n="cmp.coreText">Rust. Файли перевіряються за SHA-256 у кілька потоків</td></tr>
+        <tr><th scope="row" data-i18n="cmp.size">Розмір файлів</th><td data-i18n="cmp.sizeText">Інсталятор близько 3&nbsp;МБ, портативний .exe близько 8&nbsp;МБ</td></tr>
+        <tr><th scope="row" data-i18n="cmp.project">Проєкти спільнот</th><td data-i18n="cmp.projectText">За бажанням. Власні збірки працюють і без них</td></tr>
+        <tr><th scope="row" data-i18n="cmp.open">Вихідний код</th><td><span data-i18n="cmp.openText">Відкритий, на GitHub:</span> <a class="mono" href="https://github.com/hodiw1/terrapolis" target="_blank" rel="noopener noreferrer">hodiw1/terrapolis</a></td></tr>
+        <tr><th scope="row" data-i18n="lic.label">Ліцензія</th><td><a class="mono" href="https://github.com/hodiw1/terrapolis/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">GNU GPL-3.0</a></td></tr>
+      </tbody>
+    </table>
+
+    <aside class="license" id="license" tabindex="-1" aria-labelledby="licTitle">
+      <div class="license-id">
+        <p class="mono">GNU GPL-3.0</p>
+        <a class="link" href="https://github.com/hodiw1/terrapolis/blob/main/LICENSE" target="_blank" rel="noopener noreferrer" data-i18n="lic.read">Повний текст ліцензії</a>
+      </div>
+      <div>
+        <h3 id="licTitle" data-i18n="lic.title">Terrapolis має ліцензію GNU GPL-3.0</h3>
+        <dl class="license-why">
+          <div><dt data-i18n="lic.open">Відкритий код і приватність</dt><dd data-i18n="lic.openText">Прихованої телеметрії чи аналітики в лаунчері немає. Код лежить на GitHub, тож це можна перевірити.</dd><dd data-i18n="lic.data">Через Supabase передаються лише дані акаунтів, друзів, Rich Presence і спільних збірок. Решта запитів потрібна для гри, модів, скінів та оновлень.</dd></div>
+          <div><dt data-i18n="lic.free">Що дозволяє ліцензія</dt><dd data-i18n="lic.freeText">Код можна використовувати, вивчати, змінювати й поширювати. Якщо ви поширюєте змінену версію чи форк, їхній код теж має бути відкритим під GNU GPL-3.0 зі збереженим авторством.</dd></div>
+        </dl>
+      </div>
+    </aside>
+  </section>
+
+  <!-- ───────── Встановлення ───────── -->
+  <section class="wrap sect" id="install" aria-labelledby="insTitle">
+    <header class="sect-head">
+      <h2 id="insTitle" data-i18n="ins.title">Як встановити</h2>
+    </header>
+    <ol class="steps">
+      <li><p data-i18n="ins.1">Завантажте інсталятор. Якщо не хочете нічого встановлювати, візьміть портативний .exe.</p></li>
+      <li><p data-i18n="ins.2">Впишіть ігровий нік і виберіть колір інтерфейсу. Тут же можна підключити проєкт.</p></li>
+      <li><p data-i18n="ins.3">Створіть збірку або встановіть готову з каталогу й натисніть «Грати».</p></li>
+    </ol>
+    <div class="get">
+      <div class="cta">
+        <a class="btn btn-main" data-asset="terrapolis-installer.exe" href="https://github.com/hodiw1/terrapolis/releases/latest">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>
+          <span data-i18n="dl.installer">Завантажити інсталятор</span><span class="size" data-bytes="3278266">3,1 МБ</span>
+        </a>
+        <a class="btn" data-asset="terrapolis-portable.exe" href="https://github.com/hodiw1/terrapolis/releases/latest">
+          <span data-i18n="dl.portable">Портативна версія</span><span class="size" data-bytes="8660480">8,3 МБ</span>
+        </a>
+      </div>
+      <p class="hint"><span data-i18n="ss.text">Windows SmartScreen зупинив запуск? Натисніть</span> <b data-i18n="ss.more">«Додатково»</b> → <b data-i18n="ss.run">«Виконати в будь-якому разі»</b>.</p>
+    </div>
+  </section>
+
+  <!-- ───────── Запитання ───────── -->
+  <section class="wrap sect faq" id="faq" aria-labelledby="faqTitle">
+    <header class="sect-head">
+      <h2 id="faqTitle" data-i18n="faq.title">Часті запитання</h2>
+    </header>
+    <div class="acc">
+      <div class="item">
+        <h3><button type="button" aria-expanded="false" aria-controls="q1">
+          <span class="name" data-i18n="q1.q">Чому Windows показує SmartScreen і як перевірити файл?</span>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v14M3 10h14"/></svg>
+        </button></h3>
+        <div class="panel" id="q1"><div><div class="panel-in">
+          <p data-i18n="q1.a">Білд не має платного цифрового підпису, тому Windows попереджає про невідомого видавця. Натисніть «Додатково», потім «Виконати в будь-якому разі».</p>
+          <p data-i18n="q1.b">Щоб перевірити файл, порівняйте його SHA-256 із хешем на сторінці релізу. Команда для PowerShell:</p>
+          <code>Get-FileHash .\terrapolis-installer.exe</code>
+        </div></div></div>
+      </div>
+      <div class="item">
+        <h3><button type="button" aria-expanded="false" aria-controls="q2">
+          <span class="name" data-i18n="q2.q">Чи треба окремо встановлювати Java?</span>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v14M3 10h14"/></svg>
+        </button></h3>
+        <div class="panel" id="q2"><div><div class="panel-in">
+          <p data-i18n="q2.a">Ні. Лаунчер завантажить потрібну версію Adoptium Temurin у власну папку. Java, яка вже є в системі, він не чіпає.</p>
+        </div></div></div>
+      </div>
+      <div class="item">
+        <h3><button type="button" aria-expanded="false" aria-controls="q3">
+          <span class="name" data-i18n="q3.q">Чи збережуться мої світи, коли збірка оновиться?</span>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v14M3 10h14"/></svg>
+        </button></h3>
+        <div class="panel" id="q3"><div><div class="panel-in">
+          <p data-i18n="q3.a">Так. Під час оновлення й ремонту лаунчер не перезаписує й не видаляє папку saves/. Якщо автор збірки додає стартовий світ, скопіюються лише файли, яких у вас ще немає.</p>
+        </div></div></div>
+      </div>
+      <div class="item">
+        <h3><button type="button" aria-expanded="false" aria-controls="q4">
+          <span class="name" data-i18n="q4.q">Як підключити проєкт своєї спільноти?</span>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v14M3 10h14"/></svg>
+        </button></h3>
+        <div class="panel" id="q4"><div><div class="panel-in">
+          <p data-i18n="q4.a">Якщо ви гравець, введіть код проєкту або owner/repo у вкладці «Проєкт».</p>
+          <p data-i18n="q4.b">Якщо ви автор, створіть публічний репозиторій на GitHub. Програма Manifest Builder із релізу підготує manifest.json і projects.json із хешами SHA-256 та опублікує збірку.</p>
+        </div></div></div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="wrap foot">
+  <p data-i18n="foot.text">Terrapolis, HDT, 2026</p>
+  <p class="foot-links"><a href="https://github.com/hodiw1/terrapolis/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">GNU GPL-3.0</a><a href="#overview" data-i18n="foot.up">Вгору ↑</a><a href="https://github.com/hodiw1/terrapolis" target="_blank" rel="noopener noreferrer">GitHub</a></p>
+  <p class="legal" lang="en">NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.</p>
+</footer>
+
+<script>
+"use strict";
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const all = (selector) => [...document.querySelectorAll(selector)];
+  const root = document.documentElement;
+  const calm = matchMedia("(prefers-reduced-motion: reduce)");
+  const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
+
+  /** Сховище браузера; у приватному режимі воно може бути недоступним. */
+  const store = {
+    get(key) { try { return localStorage.getItem(`terrapolis.site.${key}`); } catch { return null; } },
+    set(key, value) { try { localStorage.setItem(`terrapolis.site.${key}`, value); } catch { /* вибір діятиме до закриття сторінки */ } }
+  };
+
+  /* ═════════════ Мова ═════════════ */
+  // Українські тексти живуть в index.html, тут — переклад і рядки, які змінює скрипт.
+
+  const EN = {
+    "doc.title": "Terrapolis: Minecraft launcher for Windows",
+    "doc.description": "Minecraft launcher for Windows 10 and 11: your own modpacks, mods from Modrinth and CurseForge, friends and community projects.",
+    "skip": "Skip to content",
+    "nav.label": "Page sections",
+    "nav.overview": "Overview",
+    "nav.features": "Features",
+    "nav.compare": "Details",
+    "nav.install": "Install",
+    "lang.label": "Site language",
+    "theme.tip": "Heads up: light theme might be blinding",
+    "repo.label": "Repository hodiw1/terrapolis on GitHub, new tab",
+    "repo.text": "Repository",
+    "hero.tech": "For Windows 10 and 11, built with Rust and Tauri v2",
+    "hero.title": "— a Minecraft launcher for your modpacks and servers",
+    "hero.lead": "Create modpacks for the game version you need, add mods from Modrinth and CurseForge, play with friends. If your server has a project, join it with a code.",
+    "dl.installer": "Download installer",
+    "dl.portable": "Portable version",
+    "rel.sha": "SHA-256 hashes are listed in the release",
+    "rel.smart": "SmartScreen may show a warning: the build has no paid signature",
+    "app.label": "Interactive launcher preview",
+    "app.project": "Project modpacks",
+    "app.own": "Your modpack",
+    "app.note": "Interactive demo: modpacks, friends, and mirror benchmarks are fictional examples, and the UI may differ from the actual launcher.",
+    "accent.label": "Accent palette",
+    "feat.title": "What the launcher does",
+    "f1.name": "Java and mod loaders",
+    "f1.text": "The launcher checks which Java a modpack needs, downloads Adoptium Temurin and installs the mod loader you chose.",
+    "f1.a": "Vanilla, Fabric, Forge, NeoForge, Quilt",
+    "f1.b": "Java 8, 17, 21 or 25, depending on the game version",
+    "f1.c": "One copy of Java for all modpacks",
+    "f2.name": "Modrinth and CurseForge catalog",
+    "f2.text": "Search for mods, resource packs, shaders and ready-made modpacks inside the launcher. Results only show what fits your game version and loader.",
+    "f2.a": "Dependencies are installed with the mod",
+    "f2.b": "Search by name, slug or direct link",
+    "f2.c": "CurseForge needs a free API key",
+    "f3.name": "Modpack inspector and auto-fix",
+    "f3.text": "Checks a modpack before launch: loader conflicts, duplicate mods, missing libraries. It can fix the problems it finds.",
+    "f3.a": "Problem files are moved to a backup",
+    "f3.b": "Missing dependencies are downloaded",
+    "f3.c": "The last fix can be rolled back",
+    "f4.name": "Friends and Rich Presence",
+    "f4.text": "The friends list shows who is playing, which modpack and for how long. You can join a friend or download a modpack they share.",
+    "f4.a": "Play over a local network",
+    "f4.b": "Or over the internet with e4mc",
+    "f4.c": "Share modpacks publicly or on request",
+    "f5.name": "Community projects by code",
+    "f5.text": "For servers and communities with their own modpacks. Enter a project code or owner/repo and those modpacks show up in your list.",
+    "f5.a": "Every file is verified with SHA-256",
+    "f5.b": "Only changed files are downloaded",
+    "f5.c": "Connecting a project is optional",
+    "f6.name": "Separate modpack folders and GPU choice",
+    "f6.text": "Each modpack has its own folder, so changes in one don't affect the others. The graphics card can also be set per modpack.",
+    "f6.a": "Its own worlds, configs and mods",
+    "f6.b": "The discrete GPU is the default",
+    "f6.c": "World backups",
+    "cmp.title": "Technical details",
+    "cmp.ui": "Interface",
+    "cmp.uiText": "The system WebView2, with no bundled Chromium",
+    "cmp.core": "Core",
+    "cmp.coreText": "Rust. Files are verified with SHA-256 on several threads",
+    "cmp.size": "Download size",
+    "cmp.sizeText": "Installer about 3\u00a0MB, portable .exe about 8\u00a0MB",
+    "cmp.project": "Community projects",
+    "cmp.projectText": "Optional. Your own modpacks work without them",
+    "cmp.open": "Source code",
+    "cmp.openText": "Open, on GitHub:",
+    "ins.title": "How to install",
+    "ins.1": "Download the installer. If you'd rather not install anything, take the portable .exe.",
+    "ins.2": "Enter your in-game nickname and pick an interface colour. You can connect a project here too.",
+    "ins.3": "Create a modpack or install one from the catalog, then press Play.",
+    "tab.label": "Launcher sections",
+    "tab.home": "Modpacks",
+    "tab.catalog": "Mod catalog",
+    "tab.account": "Account and friends",
+    "tab.settings": "Settings",
+    "cat.title": "Mod catalog",
+    "cat.search": "Search mods",
+    "cat.version": "Minecraft version",
+    "cat.loader": "Mod loader",
+    "acc.nicks": "In-game nicknames",
+    "acc.nickHint": "The game starts with the selected nickname, each with its own skin.",
+    "acc.friends": "Friends",
+    "set.ram": "Memory for the game",
+    "set.paths": "Paths",
+    "set.change": "Change drive",
+    "set.packs": "Modpacks",
+    "set.mirrors": "Mirrors",
+    "lic.label": "License",
+    "lic.read": "Full license text",
+    "lic.title": "Terrapolis is licensed under GNU GPL-3.0",
+    "lic.open": "Open code and privacy",
+    "lic.openText": "The launcher has no hidden telemetry or analytics. The code is on GitHub, so you can check.",
+    "lic.data": "Only account, friends, Rich Presence and shared modpack data goes through Supabase. All other requests are for the game, mods, skins and updates.",
+    "lic.free": "What the license allows",
+    "lic.freeText": "You can use, study, change and share the code. If you distribute a modified version or a fork, its code must also be open under GNU GPL-3.0 with authorship kept.",
+    "ss.text": "Did Windows SmartScreen stop the launch? Click",
+    "ss.more": "“More info”",
+    "ss.run": "“Run anyway”",
+    "faq.title": "Frequently asked questions",
+    "q1.q": "Why does Windows show SmartScreen, and how do I verify the file?",
+    "q1.a": "The build has no paid digital signature, so Windows warns about an unknown publisher. Click “More info”, then “Run anyway”.",
+    "q1.b": "To check the file, compare its SHA-256 with the hash on the release page. PowerShell command:",
+    "q2.q": "Do I need to install Java separately?",
+    "q2.a": "No. The launcher downloads the right Adoptium Temurin version into its own folder and leaves any Java on your system alone.",
+    "q3.q": "Will my worlds survive a modpack update?",
+    "q3.a": "Yes. Updates and repairs never overwrite or delete the saves/ folder. If the author ships a starter world, only files you don't have yet are copied.",
+    "q4.q": "How do I connect my community's project?",
+    "q4.a": "If you are a player, enter the project code or owner/repo in the Project tab.",
+    "q4.b": "If you are the author, create a public GitHub repository. Manifest Builder from the release prepares manifest.json and projects.json with SHA-256 hashes and publishes the modpack.",
+    "foot.text": "Terrapolis, HDT, 2026",
+    "foot.up": "Back to top ↑"
+  };
+
+  const description = document.querySelector('meta[name="description"]');
+  const UK = { "doc.title": document.title, "doc.description": description.content };
+  for (const node of all("[data-i18n]")) UK[node.dataset.i18n] = node.textContent;
+  for (const node of all("[data-i18n-aria]")) UK[node.dataset.i18nAria] = node.getAttribute("aria-label");
+
+  for (const node of all("[data-i18n-ph]")) UK[node.dataset.i18nPh] = node.placeholder;
+
+  const DYN = {
+    uk: {
+      mb: "МБ", toLight: "Увімкнути світлу тему", toDark: "Увімкнути темну тему",
+      play: "Грати", running: "Гра запущена", stop: "Гра запущена. Натисніть, щоб закрити", other: "Запущена інша збірка",
+      check: "Перевірка файлів", java: "Підготовка Java", launch: "Запуск гри", ready: "Готово до гри", closed: "Гру закрито",
+      tools: { content: "Контент", friend: "Гра з другом", inspect: "Інспектор", folder: "Папка" },
+      says: { content: (n) => (n ? `Модів у збірці: ${n}` : "Чиста гра без модів"), friend: () => "Локальна мережа або e4mc", inspect: () => "Конфліктів не знайдено", folder: () => "У лаунчері відкриється Провідник" },
+      install: "Встановити", installing: "Встановлення…", installed: "Встановлено", nothing: "Для цих фільтрів нічого не знайдено", found: (n, all) => `Показано ${n} з ${all}`,
+      plays: (name) => `Грає: ${name}`, inMenu: "У лаунчері", offline: "Не в мережі", nick: (name) => `Нік для гри: ${name}`,
+      gb: "ГБ", ms: "мс", ramOk: "Встановлено на ПК: 16 ГБ · Рекомендовано: 6 ГБ", ramLow: "Менше рекомендованого: збірка може гальмувати", ramHigh: "Забагато: Windows може не вистачити пам'яті",
+      checkMirrors: "Перевірити", checking: "Перевірка…", fastest: "найшвидше", mirrorsOk: "Усі дзеркала доступні", unchecked: "не перевірено"
+    },
+    en: {
+      mb: "MB", toLight: "Switch to light theme", toDark: "Switch to dark theme",
+      play: "Play", running: "Game is running", stop: "Game is running. Press to close", other: "Another modpack is running",
+      check: "Checking files", java: "Preparing Java", launch: "Starting game", ready: "Ready to play", closed: "Game closed",
+      tools: { content: "Content", friend: "Play with a friend", inspect: "Inspector", folder: "Folder" },
+      says: { content: (n) => (n ? `Mods in this modpack: ${n}` : "Plain game, no mods"), friend: () => "Local network or e4mc", inspect: () => "No conflicts found", folder: () => "Opens Explorer in the launcher" },
+      install: "Install", installing: "Installing…", installed: "Installed", nothing: "Nothing found for these filters", found: (n, all) => `Showing ${n} of ${all}`,
+      plays: (name) => `Playing: ${name}`, inMenu: "In the launcher", offline: "Offline", nick: (name) => `In-game nickname: ${name}`,
+      gb: "GB", ms: "ms", ramOk: "Installed in PC: 16 GB · Recommended: 6 GB", ramLow: "Below the recommended amount: the modpack may lag", ramHigh: "Too much: Windows may run out of memory",
+      checkMirrors: "Check", checking: "Checking…", fastest: "fastest", mirrorsOk: "All mirrors are available", unchecked: "not checked"
+    }
+  };
+  let lang = store.get("lang") === "en" ? "en" : "uk";
+  const t = (key) => DYN[lang][key];
+
+  function applyLanguage() {
+    const dict = lang === "en" ? EN : UK;
+    root.lang = lang;
+    document.title = dict["doc.title"];
+    description.content = dict["doc.description"];
+    for (const node of all("[data-i18n]")) node.textContent = dict[node.dataset.i18n];
+    for (const node of all("[data-i18n-aria]")) {
+      node.setAttribute("aria-label", dict[node.dataset.i18nAria]);
+      if (node.title) node.title = dict[node.dataset.i18nAria];
+    }
+    for (const node of all("[data-i18n-ph]")) node.placeholder = dict[node.dataset.i18nPh];
+    for (const button of all("[data-lang]")) button.setAttribute("aria-pressed", String(button.dataset.lang === lang));
+    renderThemeLabel();
+    renderSizes();
+    renderPreview();
+    renderCatalog();
+    renderFriends();
+    renderSettings();
+  }
+
+  for (const button of all("[data-lang]")) {
+    button.addEventListener("click", () => {
+      lang = button.dataset.lang;
+      store.set("lang", lang);
+      applyLanguage();
+    });
+  }
+
+  /* ═════════════ Тема: радіальна хвиля з центру перемикача ═════════════ */
+
+  const isLight = () => root.dataset.theme === "light";
+  function renderThemeLabel() {
+    $("theme").setAttribute("aria-label", t(isLight() ? "toDark" : "toLight"));
+    if (isLight()) $("theme").removeAttribute("aria-describedby");
+    else $("theme").setAttribute("aria-describedby", "themeTip");
+  }
+  function setTheme(theme) {
+    root.dataset.theme = theme;
+    document.querySelector('meta[name="theme-color"]').content = theme === "light" ? "#eceeea" : "#111110";
+    store.set("theme", theme);
+    renderThemeLabel();
+  }
+
+  let waving = false;
+  async function switchTheme() {
+    if (waving) return;
+    const next = isLight() ? "dark" : "light";
+    if (calm.matches) {
+      setTheme(next);
+      return;
+    }
+    const box = $("theme").getBoundingClientRect();
+    const x = box.left + box.width / 2;
+    const y = box.top + box.height / 2;
+    const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    const clipPath = [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`];
+
+    waving = true;
+    root.classList.add("switching");
+    try {
+      if (document.startViewTransition) {
+        const transition = document.startViewTransition(() => setTheme(next));
+        await transition.ready;
+        root.animate({ clipPath }, { duration: 700, easing: "cubic-bezier(0.22, 0.61, 0.36, 1)", fill: "both", pseudoElement: "::view-transition-new(root)" });
+        await transition.finished;
+      } else {
+        // Без View Transitions екран накриває коло кольору нової теми, а потім розчиняється.
+        const wave = document.createElement("div");
+        wave.className = "wave";
+        wave.style.background = next === "light" ? "#eceeea" : "#111110";
+        document.body.append(wave);
+        await wave.animate({ clipPath }, { duration: 450, easing: EASE, fill: "both" }).finished;
+        setTheme(next);
+        await wave.animate({ opacity: [1, 0] }, { duration: 180, fill: "both" }).finished;
+        wave.remove();
+      }
+    } catch {
+      if (root.dataset.theme !== next) setTheme(next); // перехід перервано, але тема має змінитися
+    } finally {
+      root.classList.remove("switching");
+      waving = false;
+    }
+  }
+  $("theme").addEventListener("click", switchTheme);
+
+  /* ═════════════ Реліз із GitHub ═════════════ */
+  // Версія, розміри й посилання в HTML — миттєвий запасний варіант. Відповідь API кешується на сесію.
+
+  const API = "https://api.github.com/repos/hodiw1/terrapolis/releases/latest";
+  const REPO = "https://github.com/hodiw1/terrapolis/releases/";
+  const CACHE = "terrapolis.site.release";
+
+  function renderSizes() {
+    for (const node of all(".size")) {
+      const mb = Number(node.dataset.bytes) / 1048576;
+      node.textContent = `${mb.toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ${t("mb")}`;
+    }
+  }
+
+  function applyRelease(release) {
+    if (/^v?\d+(\.\d+)+[\w.-]*$/.test(release.tag_name)) $("relLink").textContent = release.tag_name;
+    if (String(release.html_url).startsWith(REPO)) $("relLink").href = release.html_url;
+    for (const { name, size, browser_download_url: url } of release.assets) {
+      if (!String(url).startsWith(REPO + "download/")) continue;
+      for (const link of all("[data-asset]")) {
+        if (link.dataset.asset !== name) continue;
+        link.href = url;
+        if (size > 0) link.querySelector(".size").dataset.bytes = size;
+      }
+    }
+    renderSizes();
+  }
+
+  async function loadRelease() {
+    try {
+      const cached = JSON.parse(sessionStorage.getItem(CACHE));
+      if (cached) {
+        applyRelease(cached);
+        return;
+      }
+    } catch { /* сховище недоступне або запис пошкоджено: питаємо GitHub */ }
+
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), 3000);
+    try {
+      const response = await fetch(API, { headers: { Accept: "application/vnd.github+json" }, signal: abort.signal });
+      if (!response.ok) return;
+      const { tag_name, html_url, assets } = await response.json();
+      const release = { tag_name, html_url, assets: assets.map(({ name, size, browser_download_url }) => ({ name, size, browser_download_url })) };
+      applyRelease(release);
+      try { sessionStorage.setItem(CACHE, JSON.stringify(release)); } catch { /* без кешу теж працює */ }
+    } catch {
+      /* немає мережі, ліміт API або тайм-аут: лишаються статичні значення */
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /* ═════════════ Прев'ю лаунчера ═════════════ */
+
+  // Порядок збігається з кнопками .pack в index.html.
+  const PACKS = [
+    { name: "Rubizh", mc: "1.20.1", loader: "Fabric", mods: 86,
+      text: { uk: "Виживання на спільному сервері: далекі гори, нові біоми та поселення гравців.", en: "Survival on a shared server: distant mountains, new biomes and player towns." } },
+    { name: "Mechanica", mc: "1.21.1", loader: "NeoForge", mods: 142,
+      text: { uk: "Механізми, конвеєри та залізниця. Заводи, які будує вся команда.", en: "Machines, conveyors and railways. Factories built by the whole team." } },
+    { name: "Night Shift", mc: "1.12.2", loader: "Forge", mods: 48,
+      text: { uk: "Короткі нічні карти на класичній версії гри, з тривожним звуком і темрявою.", en: "Short night maps on a classic game version, with uneasy sounds and darkness." } },
+    { name: "Quiet Valley", mc: "1.20.1", loader: "Fabric", mods: 31,
+      text: { uk: "Власна збірка для спокійного будівництва: меблі, рослини та легка оптимізація.", en: "A personal modpack for calm building: furniture, plants and light tuning." } }
+  ];
+
+  let pack = PACKS[0];
+  /** Запуск, що триває: null або { pack, step: check | java | launch | running, percent }. */
+  let job = null;
+  let frame = 0;
+  let notice = null;
+  let noticeTimer = 0;
+
+  function renderStatus() {
+    const text = notice ? notice() : job ? t(job.step) : t("ready");
+    // Це live-регіон: той самий текст двічі не записуємо, щоб його не перечитували.
+    if ($("status").textContent !== text) $("status").textContent = text;
+    renderPresence();
+  }
+  function say(text) {
+    notice = text;
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => {
+      notice = null;
+      renderStatus();
+    }, 2600);
+    renderStatus();
+  }
+
+  function renderPlay() {
+    const play = $("play");
+    const state = !job ? "idle" : job.pack !== pack ? "other" : job.step === "running" ? "running" : "busy";
+    play.dataset.state = state;
+    play.setAttribute("aria-disabled", String(state === "busy" || state === "other"));
+    $("playLabel").textContent = { idle: t("play"), other: t("other"), running: t("running"), busy: job && `${t(job.step)} ${job.percent}%` }[state];
+    if (state === "running") play.setAttribute("aria-label", t("stop"));
+    else play.removeAttribute("aria-label");
+    $("playFill").style.setProperty("--p", job ? job.percent / 100 : 0);
+  }
+
+  function renderPreview() {
+    $("packTag").textContent = `Minecraft ${pack.mc} · ${pack.loader}`;
+    $("packName").textContent = pack.name;
+    $("packDesc").textContent = pack.text[lang];
+    all(".pack").forEach((button, i) => button.setAttribute("aria-pressed", String(PACKS[i] === pack)));
+    for (const tool of all(".tool")) {
+      const name = t("tools")[tool.dataset.tool];
+      tool.dataset.tip = name;
+      tool.setAttribute("aria-label", name);
+    }
+    renderPlay();
+    renderStatus();
+  }
+
+  async function selectPack(next) {
+    if (next === pack) return;
+    pack = next;
+    filterByPack();
+    const text = $("cardText");
+    if (!calm.matches) await text.animate({ opacity: [1, 0], transform: ["none", "translateY(-6px)"] }, { duration: 130, easing: "ease-in" }).finished;
+    renderPreview();
+    if (!calm.matches) text.animate({ opacity: [0, 1], transform: ["translateY(8px)", "none"] }, { duration: 320, easing: EASE });
+  }
+
+  function start() {
+    job = { pack, step: "check", percent: 0 };
+    notice = null;
+    const began = performance.now();
+    const tick = (now) => {
+      const share = Math.min(1, (now - began) / 2800);
+      job.percent = Math.round(share * 100);
+      job.step = share < 0.4 ? "check" : share < 0.75 ? "java" : share < 1 ? "launch" : "running";
+      renderPlay();
+      renderStatus();
+      if (share < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+  }
+
+  $("play").addEventListener("click", () => {
+    if (!job) start();
+    else if (job.step === "running" && job.pack === pack) {
+      cancelAnimationFrame(frame);
+      job = null;
+      renderPlay();
+      say(() => t("closed"));
+    }
+  });
+  for (const tool of all(".tool")) {
+    tool.addEventListener("click", () => {
+      const { mods } = pack;
+      say(() => t("says")[tool.dataset.tool](mods));
+    });
+  }
+  all(".pack").forEach((button, i) => button.addEventListener("click", () => selectPack(PACKS[i])));
+
+  /* ═════════════ Прев'ю: вкладки ═════════════ */
+
+  const tabs = all(".rail [role=tab]");
+  function showView(tab) {
+    for (const other of tabs) {
+      const on = other === tab;
+      other.setAttribute("aria-selected", String(on));
+      other.tabIndex = on ? 0 : -1;
+      $(other.getAttribute("aria-controls")).hidden = !on;
+    }
+    if (!calm.matches) $(tab.getAttribute("aria-controls")).animate({ opacity: [0, 1], transform: ["translateY(6px)", "none"] }, { duration: 280, easing: EASE });
+  }
+  tabs.forEach((tab, i) => {
+    tab.addEventListener("click", () => showView(tab));
+    tab.addEventListener("keydown", (event) => {
+      const last = tabs.length - 1;
+      const next = { ArrowDown: i + 1, ArrowRight: i + 1, ArrowUp: i - 1, ArrowLeft: i - 1, Home: 0, End: last }[event.key];
+      if (next === undefined) return;
+      event.preventDefault();
+      const target = tabs[(next + tabs.length) % tabs.length];
+      target.focus();
+      showView(target);
+    });
+  });
+
+  /** Рядок списку: плитка з літерою (за потреби), назва, підпис. */
+  function row(name, note, letter) {
+    const li = document.createElement("li");
+    li.innerHTML = "<div><b></b><small></small></div>";
+    li.querySelector("b").textContent = name;
+    li.querySelector("small").textContent = note;
+    if (letter) {
+      const tile = document.createElement("i");
+      tile.setAttribute("aria-hidden", "true");
+      tile.textContent = letter;
+      li.prepend(tile);
+    }
+    return li;
+  }
+
+  /* Каталог: справжні моди Modrinth, сумісність звірено з його API; встановлення умовне. */
+  const MODS = [
+    { name: "Sodium", on: { "1.21.1": "Fabric NeoForge", "1.20.1": "Fabric" }, text: { uk: "Швидший рендеринг і вищий FPS", en: "Faster rendering and higher FPS" } },
+    { name: "Create", on: { "1.21.1": "NeoForge", "1.20.1": "Forge NeoForge" }, text: { uk: "Механізми, конвеєри та поїзди", en: "Machines, conveyors and trains" } },
+    { name: "Iris Shaders", on: { "1.21.1": "Fabric NeoForge", "1.20.1": "Fabric" }, text: { uk: "Підтримка шейдерів", en: "Shader pack support" } },
+    { name: "JourneyMap", on: { "1.21.1": "Fabric Forge NeoForge", "1.20.1": "Fabric Forge NeoForge", "1.12.2": "Forge" }, text: { uk: "Мінікарта та мітки", en: "Minimap and waypoints" } },
+    { name: "Just Enough Items", on: { "1.21.1": "Fabric Forge NeoForge", "1.20.1": "Fabric Forge", "1.12.2": "Forge" }, text: { uk: "Предмети й рецепти", en: "Items and recipes" } },
+    { name: "Farmer's Delight", on: { "1.21.1": "NeoForge", "1.20.1": "Forge NeoForge" }, text: { uk: "Кулінарія та фермерство", en: "Cooking and farming" } },
+    { name: "Lithium", on: { "1.21.1": "Fabric NeoForge", "1.20.1": "Fabric" }, text: { uk: "Оптимізація логіки гри", en: "Game logic optimization" } },
+    { name: "Jade", on: { "1.21.1": "Fabric NeoForge", "1.20.1": "Fabric Forge NeoForge" }, text: { uk: "Підказка про блок, на який ви дивитеся", en: "Info about the block you look at" } }
+  ];
+  const loaders = all("#catLoader button");
+  /** Стан встановлення за ключем «мод|версія|завантажувач»: "busy" або "done". */
+  const installs = new Map();
+
+  function renderCatalog() {
+    const version = $("catVersion").value;
+    const loader = loaders.find((button) => button.getAttribute("aria-pressed") === "true").textContent;
+    const query = $("catQuery").value.trim().toLowerCase();
+    const found = MODS.filter((mod) => (mod.on[version] || "").split(" ").includes(loader) && `${mod.name} ${mod.text[lang]}`.toLowerCase().includes(query));
+    const shown = found.slice(0, 4);
+    $("catList").replaceChildren(...shown.map((mod) => {
+      const key = `${mod.name}|${version}|${loader}`;
+      const state = installs.get(key);
+      const li = row(mod.name, mod.text[lang], mod.name[0]);
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = `small ${state === "done" ? "done" : "go"}`;
+      button.textContent = t(state === "done" ? "installed" : state === "busy" ? "installing" : "install");
+      button.setAttribute("aria-label", `${button.textContent}: ${mod.name}`);
+      button.setAttribute("aria-disabled", String(Boolean(state)));
+      button.dataset.key = key;
+      button.addEventListener("click", () => install(key));
+      li.append(button);
+      return li;
+    }));
+    const count = found.length ? t("found")(shown.length, found.length) : t("nothing");
+    if ($("catCount").textContent !== count) $("catCount").textContent = count;
+  }
+  function setInstall(key, state) {
+    installs.set(key, state);
+    const focused = document.activeElement.dataset.key;
+    renderCatalog();
+    // Список перемальовано: повертаємо фокус на ту саму кнопку.
+    if (focused) all("#catList button").find((button) => button.dataset.key === focused)?.focus();
+  }
+  function install(key) {
+    if (installs.has(key)) return;
+    setInstall(key, "busy");
+    setTimeout(() => setInstall(key, "done"), 1100);
+  }
+  function filterByPack() {
+    $("catVersion").value = pack.mc;
+    for (const button of loaders) button.setAttribute("aria-pressed", String(button.textContent === pack.loader));
+    renderCatalog();
+  }
+  $("catQuery").addEventListener("input", renderCatalog);
+  $("catVersion").addEventListener("change", renderCatalog);
+  for (const button of loaders) {
+    button.addEventListener("click", () => {
+      for (const other of loaders) other.setAttribute("aria-pressed", String(other === button));
+      renderCatalog();
+    });
+  }
+
+  /* Акаунт і друзі */
+  const FRIENDS = [
+    { name: "@orest", pack: "Mechanica", since: Date.now() - 1468e3 },
+    { name: "@mira", pack: "Rubizh", since: Date.now() - 4275e3 },
+    { name: "@taras", menu: true },
+    { name: "@lev" }
+  ];
+  const clock = (since) => {
+    const s = Math.max(0, Math.floor((Date.now() - since) / 1000));
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${s >= 3600 ? `${Math.floor(s / 3600)}:` : ""}${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`;
+  };
+  function renderFriends() {
+    $("friends").replaceChildren(...FRIENDS.map((friend) => {
+      const li = row(friend.name, friend.pack ? t("plays")(friend.pack) : t(friend.menu ? "inMenu" : "offline"), friend.name[1].toUpperCase());
+      if (friend.pack) {
+        const time = document.createElement("time");
+        time.dataset.since = friend.since;
+        time.textContent = clock(friend.since);
+        li.append(time);
+      }
+      return li;
+    }));
+  }
+  function renderPresence() {
+    const text = job && job.step === "running" ? t("plays")(job.pack.name) : t("inMenu");
+    if ($("mePresence").textContent !== text) $("mePresence").textContent = text;
+  }
+  setInterval(() => {
+    if ($("v-account").hidden) return;
+    for (const time of all("#friends time")) time.textContent = clock(Number(time.dataset.since));
+  }, 1000);
+  const nicks = all("#nicks button");
+  for (const button of nicks) {
+    button.addEventListener("click", () => {
+      for (const other of nicks) other.setAttribute("aria-pressed", String(other === button));
+      $("meFace").textContent = button.textContent[0];
+      say(() => t("nick")(button.textContent));
+    });
+  }
+
+  /* Налаштування */
+  const DIRS = ["%APPDATA%\\com.custom.mclauncher", "D:\\Games\\Terrapolis"];
+  const MIRRORS = [["GitHub Raw", "raw.githubusercontent.com"], ["jsDelivr", "cdn.jsdelivr.net"], ["jsDelivr Fastly", "fastly.jsdelivr.net"]];
+  let dir = 0;
+  /** null, поки не перевіряли; далі — затримки у мс у порядку MIRRORS (undefined = ще чекаємо). */
+  let pings = null;
+
+  function renderSettings() {
+    const gb = Number($("ram").value);
+    $("ramOut").textContent = `${gb} ${t("gb")}`;
+    $("ram").setAttribute("aria-valuetext", $("ramOut").textContent);
+    $("ramHint").textContent = t(gb < 4 ? "ramLow" : gb > 12 ? "ramHigh" : "ramOk");
+    for (const node of all("[data-dir]")) node.textContent = `${DIRS[dir]}\\${node.dataset.dir}`;
+
+    const complete = pings && pings.every((ms) => ms !== undefined);
+    const best = complete ? Math.min(...pings) : 0;
+    $("mirrors").replaceChildren(...MIRRORS.map(([name, host], i) => {
+      const li = row(name, host);
+      const result = document.createElement("span");
+      const ms = pings && pings[i];
+      result.textContent = !pings ? t("unchecked") : ms === undefined ? "…" : `${ms} ${t("ms")}${ms === best ? ` · ${t("fastest")}` : ""}`;
+      li.classList.toggle("best", Boolean(complete) && ms === best);
+      li.append(result);
+      return li;
+    }));
+    $("mirBtn").textContent = t(pings && !complete ? "checking" : "checkMirrors");
+    $("mirBtn").setAttribute("aria-disabled", String(Boolean(pings && !complete)));
+  }
+  $("ram").addEventListener("input", renderSettings);
+  $("dirBtn").addEventListener("click", () => {
+    dir = 1 - dir;
+    renderSettings();
+  });
+  $("mirBtn").addEventListener("click", () => {
+    if (pings && pings.includes(undefined)) return;
+    pings = MIRRORS.map(() => undefined);
+    renderSettings();
+    MIRRORS.forEach((_, i) => setTimeout(() => {
+      pings[i] = [64, 31, 38][i] + Math.floor(Math.random() * 6);
+      renderSettings();
+      if (!pings.includes(undefined)) say(() => t("mirrorsOk"));
+    }, 450 * (i + 1)));
+  });
+
+  const setAccent = (input) => { root.dataset.accent = input.value; };
+  for (const input of all('input[name="accent"]')) {
+    input.addEventListener("change", () => setAccent(input));
+    if (input.checked) setAccent(input); // браузер міг відновити вибір після перезавантаження
+  }
+
+  /* ═════════════ Можливості та навігація ═════════════ */
+
+  for (const item of all(".item")) {
+    const group = [...item.closest(".acc").children];
+    item.querySelector("button").addEventListener("click", () => {
+      const open = !item.classList.contains("open");
+      for (const other of group) {
+        const on = other === item && open;
+        other.classList.toggle("open", on);
+        other.querySelector("button").setAttribute("aria-expanded", String(on));
+      }
+    });
+  }
+
+  // Бейдж ліцензії: плавно до картки, а коли прокручування завершилося — підсвітити рамку.
+  $("licBadge").addEventListener("click", (event) => {
+    event.preventDefault();
+    const card = $("license");
+    const fits = card.offsetHeight < innerHeight - 72;
+    card.scrollIntoView({ behavior: calm.matches ? "auto" : "smooth", block: fits ? "center" : "start" });
+    card.focus({ preventScroll: true });
+    let timer = 0;
+    const flash = () => {
+      clearTimeout(timer);
+      removeEventListener("scrollend", flash);
+      const { borderColor } = getComputedStyle(card);
+      const accent = getComputedStyle(root).getPropertyValue("--accent-text").trim();
+      const lit = { borderColor: accent, boxShadow: `0 0 0 3px ${accent}` };
+      card.animate([{ borderColor, boxShadow: "0 0 0 0 transparent" }, { ...lit, offset: 0.2 }, { ...lit, offset: 0.65 }, { borderColor, boxShadow: "0 0 0 0 transparent" }], { duration: 1200, easing: "ease-out" });
+    };
+    addEventListener("scrollend", flash);
+    timer = setTimeout(flash, 1500); // якщо scrollend не підтримується або прокручувати нікуди
+  });
+
+  const links = all(".nav a");
+  const sections = links.map((link) => $(link.hash.slice(1)));
+  let queued = false;
+  function markSection() {
+    queued = false;
+    let active = 0;
+    sections.forEach((section, i) => { if (section.getBoundingClientRect().top < innerHeight * 0.4) active = i; });
+    if (innerHeight + scrollY >= root.scrollHeight - 4) active = sections.length - 1;
+    links.forEach((link, i) => {
+      if (i === active) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    });
+  }
+  addEventListener("scroll", () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(markSection);
+  }, { passive: true });
+
+  loadRelease();
+  setTheme(root.dataset.theme);
+  applyLanguage();
+  root.classList.remove("wait");
+  markSection();
+})();
+</script>
+
+</body>
+</html>

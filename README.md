@@ -1,4 +1,8 @@
 <div align="center">
+  <img src="website/assets/logo.png" alt="Terrapolis" width="480" />
+</div>
+
+<div align="center">
 
 # 🏛️ TERRAPOLIS
 
@@ -12,6 +16,7 @@
   <img src="https://img.shields.io/badge/Engine-Tauri_v2-24C8DB?style=for-the-badge&logo=tauri&logoColor=white" alt="Tauri v2" />
   <img src="https://img.shields.io/badge/UI-WebView2-0078D7?style=for-the-badge&logo=microsoftedge&logoColor=white" alt="WebView2" />
   <img src="https://img.shields.io/badge/Platform-Windows-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-3da639?style=for-the-badge&logo=gnu&logoColor=white" alt="License GNU GPL-3.0" /></a>
 </p>
 
 [🇺🇦 Українська](#-українська-версія) • [🇬🇧 English](#-english-version)
@@ -67,6 +72,10 @@
 - 🚀 **`v0.5.x`** *(актуальний етап)* — Модульна архітектура фронтенду, швидка синхронізація дзеркал без затримок CDN, оновлені вкладки «Акаунт» і «Налаштування», обов'язкові оновлення клієнта та швидка публікація в `manifest-builder` з автоматичним оновленням `projects.json`.
 - 🔮 **`v0.6.x+`** — Подальший розвиток платформи та нові можливості спільноти.
 
+### 📄 Ліцензія
+
+Terrapolis розповсюджується за ліцензією **[GNU GPL-3.0](LICENSE)**. Код можна вільно використовувати, вивчати, змінювати й поширювати. Змінені версії та форки, які ви поширюєте, мають залишатися відкритими під тією самою ліцензією зі збереженням авторства.
+
 ---
 
 ## 🇬🇧 English Version
@@ -116,9 +125,13 @@ By relying on the native Windows **WebView2** runtime and a compiled **Rust** ba
 - 🚀 **`v0.5.x`** *(current)* — Modular frontend architecture, fast mirror synchronization without CDN delays, redesigned Account and Settings views, required client updates, and fast publishing in `manifest-builder` with automatic `projects.json` updates.
 - 🔮 **`v0.6.x+`** — Further platform improvements and new community features.
 
+### 📄 License
+
+Terrapolis is distributed under the **[GNU GPL-3.0](LICENSE)** license. You may freely use, study, change and share the code. Modified versions and forks that you distribute must stay open under the same license and keep the authorship notices.
+
 ---
 
 <div align="center">
-  <sub>Розроблено командою <b>HDT</b> • Developed by <b>HDT</b> • 2026</sub><br/>
+  <sub>Розроблено командою <b>HDT</b> • Developed by <b>HDT</b> • 2026 • <a href="LICENSE">GNU GPL-3.0</a></sub><br/>
   <sub>NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.</sub>
 </div>
