@@ -7,15 +7,15 @@ import { renderHero } from "./hero.js";
 import { t } from "./i18n.js";
 import { ICONS } from "./icons.js";
 import { mergeInstance, renderList, selectInstance } from "./instances.js";
-import { setIsland } from "./island.js";
+import { setIsland, setIslandLive } from "./island.js";
 import { renderMarkdown } from "./markdown.js";
-import { MOTION, holdMotion, settled } from "./motion.js";
+import { MOTION, dismiss, holdMotion, settled } from "./motion.js";
 import { renderPlay } from "./play.js";
 import { changelogDate, setLoading } from "./project.js";
 import { switchTab } from "./render.js";
 import { ENABLE_CURSEFORGE, S } from "./state.js";
-import { closeModal, errHuman, leave, openModal } from "./ui.js";
-import { errText, esc, formatCount, loaderIcon, loaderName } from "./util.js";
+import { closeModal, errHuman, openModal } from "./ui.js";
+import { errText, esc, formatCount, isHorizon, loaderIcon, loaderName, runsJavaMods } from "./util.js";
 
 /* каталог контенту (Modrinth / CurseForge) у стилі Prism Launcher: моди, ресурс-паки, шейдери, готові збірки */
 
@@ -75,15 +75,17 @@ const CATALOG_DEBOUNCE_MS = 280;
  * Каталог контенту. `id` — власна збірка (моди, ресурс-паки, шейдери й готові збірки);
  * збірка проєкту — лише перегляд складу модів; порожній `id` — лише каталог готових збірок.
  */
-export async function openContentDialog(id = S.activeId, startKind = "") {
+export async function openContentDialog(id = S.activeId, startKind = "", { page = false } = {}) {
   const inst = id ? S.view?.instances.find((i) => i.id === id) : null;
   if (id && !inst) return;
   const vanilla = Boolean(inst) && (!inst.loader || inst.loader === "vanilla");
   // Збірка проєкту: склад визначає manifest.json, тож лише перегляд модів.
   const managed = Boolean(inst) && !inst.custom;
-  if (managed && vanilla) return;
+  // Horizon (Rust): ресурс-паки й шейдерпаки — так, моди Java Edition — ні.
+  const horizon = isHorizon(inst?.loader);
+  if (managed && !runsJavaMods(inst.loader)) return;
   const kinds = managed ? ["mod"] : inst ? CONTENT_KINDS : ["modpack"];
-  const fallback = managed ? "mod" : !inst ? "modpack" : vanilla ? "resourcepack" : "mod";
+  const fallback = managed ? "mod" : !inst ? "modpack" : vanilla || horizon ? "resourcepack" : "mod";
   const M = {
     kind: kinds.includes(startKind) ? startKind : fallback,
     source: "modrinth",
@@ -112,6 +114,7 @@ export async function openContentDialog(id = S.activeId, startKind = "") {
   };
   const leadFor = (kind) => {
     if (managed) return t("mods.managedLead");
+    if (kind === "mod" && horizon) return t("content.horizonLead", { mc: inst.minecraft_version });
     if (kind === "mod") return t("mods.lead", { loader: loaderText, mc: inst.minecraft_version });
     if (kind === "resourcepack") return t("content.leadResourcepacks", { mc: inst.minecraft_version });
     if (kind === "shader") return t("content.leadShaders", { mc: inst.minecraft_version });
@@ -166,6 +169,7 @@ export async function openContentDialog(id = S.activeId, startKind = "") {
     html,
     xl: true,
     kind: "content",
+    page,
     buttons: [{ id: "done", label: t("common.done"), kind: "primary" }]
   });
 
@@ -207,6 +211,10 @@ export async function openContentDialog(id = S.activeId, startKind = "") {
     let action = "";
     if (!managed && inst && M.kind === "mod" && vanilla) text = t("content.modsVanilla");
     else if (!managed && inst && M.kind === "shader" && vanilla) text = t("content.shaderVanilla");
+    else if (horizon && M.kind === "mod") {
+      text = t("content.horizonMods");
+      action = t("content.horizonModsOpen");
+    } else if (horizon && M.kind === "shader") text = t("content.horizonShaders");
     else if (!managed && inst && M.kind === "shader" && !M.shaderMod) {
       text = t("content.shaderNeed");
       action = t("content.shaderInstall", { mod: shaderModName() });
@@ -247,7 +255,7 @@ export async function openContentDialog(id = S.activeId, startKind = "") {
     }
     const packs = M.kind === "modpack";
     if (packs) M.tab = "browse";
-    $("mFolder").hidden = packs || !inst;
+    $("mFolder").hidden = packs || !inst || (horizon && M.kind === "mod");
     if (!packs) $("mFolderText").textContent = t(KIND_FOLDER[M.kind]);
     if (!managed) {
       $("mTabs").hidden = packs;
@@ -279,7 +287,7 @@ export async function openContentDialog(id = S.activeId, startKind = "") {
   };
 
   const loadStatus = async () => {
-    if (!inst || managed || vanilla) return;
+    if (!inst || managed || vanilla || horizon) return;
     try {
       M.shaderMod = Boolean((await invoke("content_status", { instanceId: id })).shader_mod);
     } catch {
@@ -391,10 +399,12 @@ export async function openContentDialog(id = S.activeId, startKind = "") {
       setIsland("ok", t("content.removed", { name: mod?.title || filename }));
       if (kind !== M.kind) return;
       M.installed = M.installed.filter((m) => m.filename !== filename);
-      leave(row, "leaving", 240, () => {
+      const after = () => {
         renderInstalled();
         refreshInstallButtons();
-      });
+      };
+      if (row) dismiss(row, after, 240);
+      else after();
       if (kind === "mod") loadStatus();
     } catch (error) {
       button.disabled = false;
@@ -458,7 +468,7 @@ export async function openContentDialog(id = S.activeId, startKind = "") {
     SHEET.node = null;
     SHEET.seq++;
     for (const child of sheetHost.children) if (child !== node) child.inert = false;
-    leave(node, "closing", 180, () => node.remove());
+    dismiss(node, () => node.remove());
     if (SHEET.returnFocus?.isConnected) SHEET.returnFocus.focus();
   };
   const openDetails = async (projectId, source = "modrinth", row = null) => {
@@ -690,6 +700,7 @@ export async function openContentDialog(id = S.activeId, startKind = "") {
     } finally {
       S.busy = null;
       S.modpackName = "";
+      setIslandLive(null);
       M.busy.delete(key);
       refreshInstallButtons();
       renderList();
@@ -701,6 +712,12 @@ export async function openContentDialog(id = S.activeId, startKind = "") {
     if (M.kind === "modpack") return installPack(projectId, row);
     if (S.running === id) {
       setIsland("warn", t("mods.running"));
+      return;
+    }
+    // Мод, знайдений за прямим посиланням: каталоги мають лише моди Java Edition.
+    if (horizon && M.kind === "mod") {
+      setIsland("warn", t("content.horizonJavaMod"));
+      showRowError(row, t("content.horizonJavaMod"));
       return;
     }
     const key = keyOf(projectId);
@@ -766,6 +783,10 @@ export async function openContentDialog(id = S.activeId, startKind = "") {
   $("mNoteAct").addEventListener("click", async (event) => {
     const button = event.currentTarget;
     if (button.disabled) return;
+    if (horizon) {
+      invoke("open_horizon_mods").catch((error) => setIsland("error", errText(error)));
+      return;
+    }
     if (S.running === id) {
       setIsland("warn", t("mods.running"));
       return;
@@ -950,6 +971,7 @@ export function onModpackProgress(payload) {
   const p = Math.max(0, Math.min(100, Math.floor(Number(payload.percent) || 0)));
   setIsland("busy", t("mp.progress", { name: S.modpackName || "…", p }));
   if (!packLabel?.isConnected || !packLabel.closest(".loading")) packLabel = document.querySelector("#mResults [data-install].loading .btn-text");
+  setIslandLive({ percent: p, label: t("island.downloading"), title: t("mp.installing"), file: payload.file || S.modpackName, amount: "", steps: [], index: 0 });
   const label = packLabel;
   if (label) label.textContent = p + "%";
 }

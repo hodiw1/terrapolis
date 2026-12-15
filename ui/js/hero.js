@@ -1,52 +1,53 @@
 import { invoke } from "./api.js";
-import { paintHeroImage, resolveAsset } from "./assets.js";
+import { heroFrameReady, paintHeroImage, resolveAsset } from "./assets.js";
 import { $, el } from "./dom.js";
 import { plural, t } from "./i18n.js";
 import { mergeInstance, renderServer } from "./instances.js";
 import { setIsland } from "./island.js";
+import { syncCatalogTab } from "./layout.js";
 import { renderPlay, renderRamNote } from "./play.js";
-import { motion } from "./progress.js";
+import { MOTION, holdMotion, liftIn } from "./motion.js";
 import { drawHead, loadSkin } from "./skins.js";
 import { S, activeProfile, current } from "./state.js";
+import { isRedesigned } from "./theme.js";
 import { errHuman } from "./ui.js";
-import { esc, formatSize, loaderIcon, loaderName } from "./util.js";
+import { esc, formatSize, loaderIcon, loaderName, runsJavaMods } from "./util.js";
 import { VISIBILITIES } from "./visibility.js";
 
-let heroShownId = null;
-/** Інша збірка — заголовок, опис і бейджі м'яко «підіймаються» з невеликою затримкою один за одним. */
-function heroSwap(inst) {
-  const id = inst?.id || "";
-  if (heroShownId === id) return;
-  const first = heroShownId === null;
-  heroShownId = id;
-  if (first) return;
-  [el.badgeMc.parentElement, el.instName, el.instDesc, el.instMeta].forEach((node, index) =>
-    motion(
-      node,
-      [
-        { opacity: 0, transform: "translate3d(0, 8px, 0)" },
-        { opacity: 1, transform: "none" }
-      ],
-      420,
-      index * 35
-    )
-  );
+/** Довше на картинку не чекаємо: текст з'являється сам, а фон проявиться, щойно завантажиться. */
+const FRAME_WAIT_MS = 120;
+let shownId = "";
+let nextId = "";
+/** Інша збірка: текст і кросфейд фону стартують в одному кадрі — коли новий фон уже декодовано. */
+async function swapHero(id) {
+  if (nextId === id) return;
+  nextId = id;
+  holdMotion(FRAME_WAIT_MS + MOTION.hero);
+  await Promise.race([heroFrameReady(current()), new Promise((resolve) => setTimeout(resolve, FRAME_WAIT_MS))]);
+  if (!document.hidden) await new Promise(requestAnimationFrame);
+  // Поки чекали, вибрали іншу збірку: її зміна вже в дорозі.
+  if (nextId !== id) return;
+  nextId = "";
+  shownId = id;
+  renderHero();
+  for (const node of [el.badgeMc.parentElement, el.instName, el.instMeta]) liftIn(node);
 }
 export function renderHero() {
   const inst = current();
-  heroSwap(inst);
+  if (shownId && inst && inst.id !== shownId) return swapHero(inst.id);
+  shownId = inst?.id || "";
+  nextId = "";
+  syncCatalogTab(inst);
   el.badgeOffline.hidden = !(inst && S.view?.offline && !inst.custom);
   if (!inst) {
     el.instName.textContent = S.viewError ? t("list.error") : S.view ? t("home.empty") : "";
     el.instName.classList.toggle("small", Boolean(S.viewError));
-    el.instDesc.hidden = !S.viewError;
-    el.instDesc.textContent = S.viewError || "";
-    el.instMeta.textContent = "";
+    el.instMeta.textContent = S.viewError || "";
     el.badgeMc.hidden = true;
     el.badgeLoader.hidden = true;
     renderAuthorBadge(null);
     el.badgeServer.hidden = true;
-    el.ramNote.hidden = true;
+    renderRamNote();
     el.modsBtn.hidden = true;
     el.coopBtn.hidden = true;
     $("manageBtn").hidden = true;
@@ -59,8 +60,6 @@ export function renderHero() {
   }
   el.instName.textContent = inst.name;
   el.instName.classList.remove("small");
-  el.instDesc.textContent = inst.description || "";
-  el.instDesc.hidden = !inst.description;
 
   el.badgeMc.hidden = !inst.minecraft_version;
   el.badgeMc.textContent = "Minecraft " + inst.minecraft_version;
@@ -69,13 +68,7 @@ export function renderHero() {
   el.badgeLoader.innerHTML = loaderIcon(inst.loader) + esc(loader + (inst.loader_version ? " " + inst.loader_version : ""));
   renderAuthorBadge(inst);
 
-  const vanilla = !inst.loader || inst.loader === "vanilla";
-  if (inst.custom) {
-    // Підказка «що робити далі» замість опису з репозиторію.
-    const key = vanilla ? "home.customDescVanilla" : inst.installed ? "home.customDescMods" : "home.customDescNew";
-    el.instDesc.textContent = t(key, { mc: inst.minecraft_version, loader });
-    el.instDesc.hidden = false;
-  }
+  const plain = !runsJavaMods(inst.loader);
   el.heroMark.hidden = !inst.custom;
   el.heroMark.innerHTML = inst.custom ? loaderIcon(inst.loader) : "";
   // «Контент» — моди, ресурс-паки й шейдери; ванільній збірці доступні ресурс-паки.
@@ -83,7 +76,7 @@ export function renderHero() {
   el.modsBtn.disabled = false;
   el.modsBtn.title = t("home.modsTitle");
   // «Гра з другом» і бейдж Інспектора — для власних збірок із модами.
-  const tools = inst.custom && !vanilla;
+  const tools = inst.custom && !plain;
   el.coopBtn.hidden = !tools;
   // Керування збіркою (сервери, світи, скріншоти, папки) і консоль гри (за налаштуванням).
   $("manageBtn").hidden = !(inst.installed || inst.custom);
@@ -94,13 +87,13 @@ export function renderHero() {
     const state = health.errors ? "bad" : health.warnings ? "warn" : "ok";
     el.healthBadge.dataset.state = state;
     el.healthText.textContent =
-      state === "ok" ? t("ins.badgeOk") : plural(health.errors || health.warnings, health.errors ? "plural.problems" : "plural.warnings");
+      state === "ok" ? t(isRedesigned() ? "ins.badgeReady" : "ins.badgeOk") : plural(health.errors || health.warnings, health.errors ? "plural.problems" : "plural.warnings");
   }
 
   const meta = [];
   if (inst.custom) {
     meta.push(inst.origin || t("home.customMeta"), inst.installed ? t("inst.installed") : t("home.notInstalledMeta"));
-    if (!vanilla) meta.push(plural(inst.mods_count || 0, "plural.mods"));
+    if (!plain) meta.push(plural(inst.mods_count || 0, "plural.mods"));
     if (VISIBILITIES.includes(inst.visibility)) {
       meta.push(t("vis." + inst.visibility) + (inst.visibility !== "private" && inst.published ? " (" + t("vis.publishedTag") + ")" : ""));
     }

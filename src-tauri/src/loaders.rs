@@ -1,17 +1,22 @@
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::Stdio;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use reqwest::Client;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::AppHandle;
 use tokio::process::Command;
 
+use crate::constants::HORIZON_MINECRAFT_VERSION;
+use crate::custom::{fetch_text, xml_versions, NeoVersions};
 use crate::error::{fail, Context, Result};
 use crate::events::status;
 use crate::manifest::Manifest;
 use crate::paths::Paths;
 use crate::t;
-use crate::util::{download_file, hide_window, noop, read_zip_text, Checksum};
+use crate::util::{download_file, fetch_json, hide_window, noop, read_zip_text, Checksum};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum LoaderKind {
@@ -20,6 +25,8 @@ pub enum LoaderKind {
     Forge,
     NeoForge,
     Quilt,
+    /// Horizon (Rust): нативний клієнт без Java, запускається через `horizon.rs`.
+    Horizon,
 }
 
 impl LoaderKind {
@@ -30,6 +37,7 @@ impl LoaderKind {
             "forge" => Ok(LoaderKind::Forge),
             "neoforge" | "neo-forge" | "neo_forge" => Ok(LoaderKind::NeoForge),
             "quilt" => Ok(LoaderKind::Quilt),
+            "horizon" => Ok(LoaderKind::Horizon),
             other => fail(format!("невідомий завантажувач у маніфесті: {other}")),
         }
     }
@@ -41,8 +49,131 @@ impl LoaderKind {
             LoaderKind::Forge => "forge",
             LoaderKind::NeoForge => "neoforge",
             LoaderKind::Quilt => "quilt",
+            LoaderKind::Horizon => "horizon",
         }
     }
+
+    /// Чи запускається гра через Java (профіль версії, classpath, клієнтський .jar).
+    pub fn needs_java(self) -> bool {
+        self != LoaderKind::Horizon
+    }
+}
+
+// ───────────────────────────── підтримувані версії гри ─────────────────────────────
+
+/// Нова версія Minecraft має з'явитися в завантажувача швидко, але не ціною запитів
+/// при кожному відкритті конструктора.
+const GAMES_TTL_SECS: u64 = 60 * 60;
+
+/// Версії Minecraft, які підтримує завантажувач, і коли їх отримано (Unix-час).
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+struct Games {
+    at: u64,
+    versions: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct MetaGame {
+    version: String,
+}
+
+/// Версія Minecraft за версією NeoForge — обернене до `custom::neoforge_prefix`:
+/// 21.1.5 → 1.21.1, 21.0.3 → 1.21, 26.1.0.19 → 26.1, 26.1.2.7 → 26.1.2.
+fn neoforge_game(version: &str) -> Option<String> {
+    if version.contains('+') {
+        return None;
+    }
+    let mut parts = version.split('.').map(|part| part.parse::<u32>().ok());
+    let (major, minor) = (parts.next()??, parts.next()??);
+    match major {
+        20..=25 if minor == 0 => Some(format!("1.{major}")),
+        20..=25 => Some(format!("1.{major}.{minor}")),
+        26.. => match parts.next()?? {
+            0 => Some(format!("{major}.{minor}")),
+            patch => Some(format!("{major}.{minor}.{patch}")),
+        },
+        _ => None,
+    }
+}
+
+async fn fetch_games(client: &Client, kind: LoaderKind) -> Result<Vec<String>> {
+    let mut games: Vec<String> = match kind {
+        LoaderKind::Fabric | LoaderKind::Quilt => {
+            let url = if kind == LoaderKind::Quilt {
+                "https://meta.quiltmc.org/v3/versions/game"
+            } else {
+                "https://meta.fabricmc.net/v2/versions/game"
+            };
+            let list: Vec<MetaGame> = fetch_json(client, url).await?;
+            list.into_iter().map(|game| game.version).collect()
+        }
+        LoaderKind::Forge => {
+            let url = "https://maven.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml";
+            xml_versions(&fetch_text(client, url).await?)
+                .iter()
+                .filter_map(|version| version.split_once('-').map(|(game, _)| game.to_string()))
+                .collect()
+        }
+        LoaderKind::NeoForge => {
+            let url = "https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/neoforge";
+            let list: NeoVersions = fetch_json(client, url).await?;
+            // Для 1.20.1 NeoForge виходив під окремим артефактом `forge`.
+            let legacy = std::iter::once("1.20.1".to_string());
+            legacy.chain(list.versions.iter().filter_map(|version| neoforge_game(version))).collect()
+        }
+        LoaderKind::Vanilla | LoaderKind::Horizon => Vec::new(),
+    };
+    games.sort();
+    games.dedup();
+    if games.is_empty() {
+        return fail("loader has no game versions");
+    }
+    Ok(games)
+}
+
+/// Які версії Minecraft підтримує кожен завантажувач (для фільтрів конструктора збірок). Дані —
+/// з кешу на диску; застарілі оновлюються, а без мережі діють далі. Завантажувача без жодних
+/// даних у відповіді немає: інтерфейс тоді його не відсіює. Vanilla працює з будь-якою версією.
+pub async fn supported_games(client: &Client, cache: &Path) -> BTreeMap<String, Vec<String>> {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let cached: BTreeMap<String, Games> = tokio::fs::read_to_string(cache)
+        .await
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default();
+    let kinds = [LoaderKind::Fabric, LoaderKind::Forge, LoaderKind::NeoForge, LoaderKind::Quilt];
+    let loaded = futures_util::future::join_all(kinds.map(|kind| {
+        let known = cached.get(kind.id()).filter(|games| !games.versions.is_empty()).cloned();
+        async move {
+            let fresh = known.as_ref().is_some_and(|games| now.saturating_sub(games.at) < GAMES_TTL_SECS);
+            if fresh {
+                return (kind, known, false);
+            }
+            match fetch_games(client, kind).await {
+                Ok(versions) => (kind, Some(Games { at: now, versions }), true),
+                Err(error) => {
+                    eprintln!("{} game versions: {}", kind.id(), error.0);
+                    (kind, known, false)
+                }
+            }
+        }
+    }))
+    .await;
+
+    let updated = loaded.iter().any(|(_, _, updated)| *updated);
+    let games: BTreeMap<String, Games> =
+        loaded.into_iter().filter_map(|(kind, games, _)| Some((kind.id().to_string(), games?))).collect();
+    if updated {
+        if let Some(parent) = cache.parent() {
+            let _ = tokio::fs::create_dir_all(parent).await;
+        }
+        if let Ok(text) = serde_json::to_string(&games) {
+            let _ = tokio::fs::write(cache, text).await;
+        }
+    }
+    let mut out: BTreeMap<String, Vec<String>> = games.into_iter().map(|(loader, games)| (loader, games.versions)).collect();
+    out.insert(LoaderKind::Horizon.id().to_string(), vec![HORIZON_MINECRAFT_VERSION.to_string()]);
+    out
 }
 
 pub async fn prepare_loader(
@@ -61,6 +192,9 @@ pub async fn prepare_loader(
     }
     if loader_version.is_empty() {
         return fail("у маніфесті не вказано версію завантажувача");
+    }
+    if !kind.needs_java() {
+        return fail("Horizon не має профілю Java-версії");
     }
 
     match kind {
@@ -236,4 +370,50 @@ async fn prepare_forge_like(
     }
     tokio::fs::write(&marker, &id).await?;
     Ok(id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::custom::neoforge_prefix;
+
+    #[test]
+    fn neoforge_versions_map_to_the_game_and_back() {
+        for (version, game) in [
+            ("20.2.3-beta", "1.20.2"),
+            ("21.0.167", "1.21"),
+            ("21.1.268", "1.21.1"),
+            ("21.10.64", "1.21.10"),
+            ("26.1.0.19-beta", "26.1"),
+            ("26.1.2.130", "26.1.2"),
+            ("26.3.0.119", "26.3"),
+        ] {
+            assert_eq!(neoforge_game(version).as_deref(), Some(game));
+            assert!(version.starts_with(&neoforge_prefix(game)), "{version} {game}");
+        }
+        // Збірки для 26.1.2 не потрапляють у список 26.1.
+        assert!(!"26.1.2.130".starts_with(&neoforge_prefix("26.1")));
+        for other in ["0.25w14craftmine.3-beta", "26.1.0.0-alpha.1+snapshot-1", "", "x"] {
+            assert_eq!(neoforge_game(other), None, "{other}");
+        }
+    }
+
+    #[tokio::test]
+    async fn supported_games_come_from_fresh_cache_without_requests() {
+        let dir = std::env::temp_dir().join(format!("terrapolis-games-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let cache = dir.join("loader-games.json");
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
+        let games: BTreeMap<&str, Games> = ["fabric", "forge", "neoforge", "quilt"]
+            .map(|loader| (loader, Games { at: now, versions: vec![format!("{loader}-game")] }))
+            .into();
+        std::fs::write(&cache, serde_json::to_string(&games).unwrap()).unwrap();
+
+        let map = supported_games(&Client::new(), &cache).await;
+        assert_eq!(map["fabric"], ["fabric-game"]);
+        assert_eq!(map["quilt"], ["quilt-game"]);
+        assert_eq!(map["horizon"], [HORIZON_MINECRAFT_VERSION]);
+        assert!(!map.contains_key("vanilla"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

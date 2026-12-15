@@ -1,5 +1,5 @@
 import { el } from "./dom.js";
-import { leave } from "./ui.js";
+import { dismiss, reveal } from "./motion.js";
 
 /* ═══════════════════════════ ПІДКАЗКИ ═══════════════════════════ */
 
@@ -9,18 +9,14 @@ let tipTimer = 0;
 export function hideTip() {
   clearTimeout(tipTimer);
   tipTarget = null;
-  if (el.tip.hidden || el.tip.classList.contains("leaving")) return;
-  leave(el.tip, "leaving", 120, () => {
-    if (!tipTarget) el.tip.hidden = true;
-    el.tip.classList.remove("leaving");
-  });
+  if (!el.tip.hidden) dismiss(el.tip, () => (el.tip.hidden = true), 100);
 }
 function showTip(target) {
   const text = target.dataset.tip;
   if (!text || !target.isConnected) return;
   el.tip.textContent = text;
-  el.tip.classList.remove("leaving", "below");
-  el.tip.hidden = false;
+  el.tip.classList.remove("below");
+  reveal(el.tip);
   const rect = target.getBoundingClientRect();
   const width = el.tip.offsetWidth;
   const height = el.tip.offsetHeight;

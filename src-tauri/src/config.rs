@@ -2,9 +2,9 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::appearance::{self, Appearance};
+use crate::appearance::{self, Appearance, Backdrop};
 use crate::constants::{DEFAULT_GAME_LANG, DEFAULT_PRESET, DEFAULT_UI_LANG};
 use crate::error::{fail, AppError, Result};
 use crate::i18n::tr;
@@ -23,6 +23,8 @@ pub const CUSTOM_THEME: &str = "custom";
 pub fn is_theme(theme: &str, custom_accent: &str) -> bool {
     THEMES.contains(&theme) || (theme == CUSTOM_THEME && appearance::normalize_hex(custom_accent).is_some())
 }
+/// Макети головного вікна: перший — стандартний.
+pub const LAYOUT_MODES: [&str; 2] = ["classic", "redesigned"];
 pub const UI_LANGS: [&str; 2] = ["uk", "en"];
 pub const GAME_LANGS: [&str; 10] = [
     "uk_ua", "en_us", "en_gb", "pl_pl", "de_de", "fr_fr", "es_es", "cs_cz", "ru_ru", "be_by",
@@ -162,6 +164,12 @@ pub struct Config {
     /// Тема, матеріал вікна, скло, радіуси, щільність і решта вигляду (з v0.5.5).
     #[serde(default, deserialize_with = "appearance::lenient")]
     pub appearance: Appearance,
+    /// Макет головного вікна: `classic` | `redesigned` (див. [`LAYOUT_MODES`], з v0.6.0).
+    #[serde(default = "default_layout", deserialize_with = "lenient_layout")]
+    pub layout_mode: String,
+    /// Стандартний фон збірок без власного (з v0.6.0).
+    #[serde(default, deserialize_with = "appearance::lenient")]
+    pub hero_backdrop: Backdrop,
     /// Гравець пройшов майстер першого запуску (@username + нік + палітра → проєкт або «Пропустити»).
     #[serde(default)]
     pub onboarded: bool,
@@ -195,6 +203,18 @@ pub struct Config {
 /// Поточна версія правил вибору відеокарти (див. [`Config::gpu_schema`]).
 pub const GPU_SCHEMA: u32 = 1;
 
+fn default_layout() -> String {
+    LAYOUT_MODES[0].to_string()
+}
+
+/// Значення не того типу не має коштувати гравцеві решти конфігу (як і `appearance::lenient`).
+fn lenient_layout<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<String, D::Error> {
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(value.as_str().map_or_else(default_layout, str::to_string))
+}
+
 fn default_gpu() -> String {
     crate::hardware::DEFAULT_GPU.to_string()
 }
@@ -225,6 +245,8 @@ impl Default for Config {
             curseforge_api_key: String::new(),
             theme: default_theme(),
             appearance: Appearance::default(),
+            layout_mode: default_layout(),
+            hero_backdrop: Backdrop::default(),
             onboarded: false,
             invisible: false,
             notification_sounds: true,
@@ -265,6 +287,10 @@ impl Config {
             self.game_lang = default_game_lang();
         }
         self.appearance.normalize();
+        self.hero_backdrop.normalize();
+        if !LAYOUT_MODES.contains(&self.layout_mode.as_str()) {
+            self.layout_mode = default_layout();
+        }
         if !is_theme(&self.theme, &self.appearance.custom_accent) {
             self.theme = default_theme();
         }
@@ -393,6 +419,8 @@ impl Config {
             ui_lang: self.ui_lang.clone(),
             theme: self.theme.clone(),
             appearance: self.appearance.clone(),
+            layout_mode: self.layout_mode.clone(),
+            hero_backdrop: self.hero_backdrop.clone(),
             onboarded: self.onboarded,
             invisible: self.invisible,
             notification_sounds: self.notification_sounds,
@@ -903,6 +931,51 @@ mod tests {
         let reset = reloaded.reset_technical();
         assert_eq!(reset.appearance, config.appearance);
         assert_eq!(reset.theme, CUSTOM_THEME);
+    }
+
+    #[test]
+    fn layout_mode_defaults_to_classic_and_round_trips() {
+        assert_eq!(Config::default().layout_mode, "classic");
+        // Конфіг до v0.6.0, невідоме значення й не той тип — «Класика», решта даних на місці.
+        for old in [
+            r#"{"username":"steveua"}"#,
+            r#"{"username":"steveua","layout_mode":"tiles"}"#,
+            r#"{"username":"steveua","layout_mode":7}"#,
+            r#"{"username":"steveua","layout_mode":null}"#,
+        ] {
+            let config = parse(old);
+            assert_eq!(config.layout_mode, "classic", "{old}");
+            assert_eq!(config.username, "steveua", "{old}");
+        }
+        for mode in LAYOUT_MODES {
+            let mut config = account();
+            config.layout_mode = mode.into();
+            let json = serde_json::to_value(&config).unwrap();
+            assert_eq!(json["layout_mode"], mode);
+            let reloaded = parse(&json.to_string());
+            assert_eq!(reloaded.layout_mode, mode);
+            assert_eq!(reloaded.reset_technical().layout_mode, mode);
+        }
+    }
+
+    #[test]
+    fn hero_backdrop_defaults_to_slideshow_and_round_trips() {
+        // Конфіг без блоку, з `null` або не тим типом — слайд-шоу з усіх фонів, решта даних на місці.
+        for old in [
+            r#"{"username":"steveua"}"#,
+            r#"{"username":"steveua","hero_backdrop":null}"#,
+            r#"{"username":"steveua","hero_backdrop":{"pool":7}}"#,
+            r#"{"username":"steveua","hero_backdrop":{"mode":"shuffle","pool":[],"active":"def99"}}"#,
+        ] {
+            let config = parse(old);
+            assert_eq!(config.hero_backdrop, Backdrop::default(), "{old}");
+            assert_eq!(config.username, "steveua", "{old}");
+        }
+        let mut config = account();
+        config.hero_backdrop = Backdrop { mode: "single".into(), pool: vec!["def2".into(), "def4".into()], active: "def3".into() };
+        let reloaded = parse(&serde_json::to_string(&config).unwrap());
+        assert_eq!(reloaded.hero_backdrop, config.hero_backdrop);
+        assert_eq!(reloaded.reset_technical().hero_backdrop, config.hero_backdrop);
     }
 
     #[test]

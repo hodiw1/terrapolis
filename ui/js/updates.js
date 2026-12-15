@@ -7,6 +7,7 @@ import { loadSeq, renderList, renderTop } from "./instances.js";
 import { idleIsland, setIsland } from "./island.js";
 import { renderMarkdown } from "./markdown.js";
 import { renderPlay } from "./play.js";
+import { conceal, isShown, reveal } from "./motion.js";
 import { megabytes } from "./progress.js";
 import { changelogDate, renderProject } from "./project.js";
 import { S } from "./state.js";
@@ -184,7 +185,7 @@ function updateVersionLine(check) {
 }
 export function showUpdateToast(check, { silent = false } = {}) {
   const existing = $("toast-update");
-  if (existing && !existing.classList.contains("leaving") && existing.dataset.version === check.release.version) return existing;
+  if (existing && isShown(existing) && existing.dataset.version === check.release.version) return existing;
   const node = toast({
     id: "update",
     icon: "sparkle",
@@ -225,7 +226,7 @@ function openUpdateChangelog(check) {
 }
 function ensureUpdateToast() {
   const existing = $("toast-update");
-  if (existing && !existing.classList.contains("leaving")) return existing;
+  if (existing && isShown(existing)) return existing;
   if (S.update?.release) return showUpdateToast(S.update);
   const node = toast({
     id: "update",
@@ -314,7 +315,7 @@ function setRequiredState({ busy = false, error = "", status = "" } = {}) {
   }
 }
 /** Відкриває незнімне вікно обов'язкового оновлення (незалежно від автооновлення). */
-export function showRequiredUpdate(check) {
+function showRequiredUpdate(check) {
   const release = check?.release;
   if (!release) return;
   const same = S.requiredUpdateLocked && S.requiredRelease === release.version;
@@ -327,7 +328,7 @@ export function showRequiredUpdate(check) {
   dismissToast($("toast-update"));
   closeModal(null);
   if (S.busy !== "update") setRequiredState();
-  el.reqUpdate.hidden = false;
+  reveal(el.reqUpdate);
   lockBackground(true);
   requestAnimationFrame(() => el.reqGo.focus());
 }
@@ -335,7 +336,7 @@ function unlockRequiredUpdate() {
   S.requiredUpdateLocked = false;
   S.requiredRelease = null;
   lockBackground(false);
-  el.reqUpdate.hidden = true;
+  conceal(el.reqUpdate);
 }
 /** «Продовжити»: завантаження й встановлення в тому ж вікні; при збої — «Спробувати ще раз». */
 async function onRequiredContinue() {

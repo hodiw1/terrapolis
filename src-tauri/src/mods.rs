@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::constants::ENABLE_CURSEFORGE;
 use crate::error::{fail, Result};
+use crate::horizon;
 use crate::i18n::tr;
 use crate::manifest::{is_mod_path, Manifest};
 use crate::paths::Paths;
@@ -138,6 +139,9 @@ impl Target {
     /// Моди: потрібен завантажувач.
     pub fn new(minecraft_version: &str, loader: &str) -> Result<Self> {
         let loader = loader.trim().to_lowercase();
+        if horizon::is_horizon(&loader) {
+            return fail(horizon::java_mod_text());
+        }
         if !matches!(loader.as_str(), "fabric" | "forge" | "neoforge" | "quilt") {
             return fail(tr(
                 "Моди працюють лише зі збірками на Fabric, Forge, NeoForge або Quilt",
@@ -155,6 +159,12 @@ impl Target {
     /// готові збірки — без фільтра (версію гри та завантажувач визначає сама збірка).
     pub fn content(kind: ContentKind, minecraft_version: &str, loader: &str) -> Result<Self> {
         match kind {
+            // Пошук модів для Horizon — лише з позначкою `horizon`; Java-моди відсіює [`install`].
+            ContentKind::Mod if horizon::is_horizon(loader) => Ok(Self {
+                minecraft_version: minecraft_version.trim().to_string(),
+                loader: horizon::LOADER.to_string(),
+                kind,
+            }),
             ContentKind::Mod => Self::new(minecraft_version, loader),
             ContentKind::Modpack => Ok(Self::modpacks()),
             _ => Ok(Self {
@@ -173,6 +183,11 @@ impl Target {
         }
     }
 
+    /// Моди для нативного клієнта Horizon (Rust), а не для Java Edition.
+    pub fn is_horizon_mods(&self) -> bool {
+        self.kind == ContentKind::Mod && horizon::is_horizon(&self.loader)
+    }
+
     /// Сумісні завантажувачі: Quilt запускає моди Fabric, NeoForge 1.20.1 — моди Forge.
     /// Для ресурс-паків, шейдерів і збірок фільтра за завантажувачем немає.
     pub fn loaders(&self) -> Vec<&'static str> {
@@ -184,6 +199,7 @@ impl Target {
             ("neoforge", "1.20.1") => vec!["neoforge", "forge"],
             ("neoforge", _) => vec!["neoforge"],
             ("forge", _) => vec!["forge"],
+            ("horizon", _) => vec![horizon::LOADER],
             _ => vec!["fabric"],
         }
     }
@@ -402,7 +418,8 @@ pub async fn search(
     }
     rank_hits(query, &mut page.hits);
     let exact = page.hits.iter().any(|hit| match_score(query, hit) == 2);
-    let fallback = needs_fallback(query, offset, page.hits.len());
+    // Для Horizon запасний пошук без фільтра завантажувача показав би самі Java-моди.
+    let fallback = !target.is_horizon_mods() && needs_fallback(query, offset, page.hits.len());
     let slug = !exact && looks_like_slug(query);
     if !fallback && !slug {
         return Ok(page);
@@ -444,6 +461,10 @@ async fn search_raw(
     offset: u32,
     strict: bool,
 ) -> Result<SearchPage> {
+    // CurseForge не має типу завантажувача для Horizon: без нього пошук віддає моди для Java.
+    if target.is_horizon_mods() && api.source == Source::CurseForge {
+        return Ok(SearchPage::default());
+    }
     let mut page = match api.source {
         Source::Modrinth => modrinth::search(api.client, target, query, category, offset, strict).await?,
         Source::CurseForge => curseforge::search(api, target, query, category, offset, strict).await?,
@@ -822,6 +843,10 @@ pub async fn install(
     if kind == ContentKind::Modpack {
         return fail("modpacks are installed as new instances");
     }
+    // Modrinth і CurseForge розповсюджують лише моди Java Edition.
+    if target.is_horizon_mods() {
+        return fail(horizon::java_mod_text());
+    }
     let dir = content_dir(paths, id, kind);
     tokio::fs::create_dir_all(&dir).await?;
     let mut records = load_records(paths, id, kind).await;
@@ -979,6 +1004,14 @@ mod tests {
         let target = Target::content(ContentKind::ResourcePack, "1.21.1", "vanilla").unwrap();
         assert!(target.loaders().is_empty());
         assert!(Target::content(ContentKind::Mod, "1.21.1", "vanilla").is_err());
+        // Horizon (Rust): пошук — лише моди з його позначкою, встановити Java-мод не можна.
+        let rust = Target::content(ContentKind::Mod, "26.3", "horizon").unwrap();
+        assert_eq!(rust.loaders(), ["horizon"]);
+        assert!(rust.is_horizon_mods());
+        assert!(!compatible(&rust, &["26.3".to_string()], &["fabric".to_string()]));
+        assert!(Target::new("26.3", "horizon").is_err());
+        let packs = Target::content(ContentKind::ResourcePack, "26.3", "horizon").unwrap();
+        assert!(packs.loaders().is_empty() && !packs.is_horizon_mods());
         assert_eq!(Target::content(ContentKind::Mod, "1.20.1", "neoforge").unwrap().loaders(), vec!["neoforge", "forge"]);
     }
 

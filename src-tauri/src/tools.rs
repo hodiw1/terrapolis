@@ -39,6 +39,11 @@ async fn custom_spec(paths: &Paths, id: &str) -> Result<CustomSpec> {
 fn needs_loader(spec: &CustomSpec) -> Result<()> {
     if custom::supports_mods(&spec.loader) {
         Ok(())
+    } else if crate::horizon::is_horizon(&spec.loader) {
+        fail(tr(
+            "Цей інструмент працює з модами Java Edition — у збірці Horizon (Rust) вони не запускаються",
+            "This tool works with Java Edition mods — they don't run in a Horizon (Rust) modpack",
+        ))
     } else {
         fail(tr(
             "Для модів потрібен завантажувач (Fabric, Forge, NeoForge або Quilt) — у Vanilla їх не встановити",

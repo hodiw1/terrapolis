@@ -1,5 +1,5 @@
 import { el } from "./dom.js";
-import { settled } from "./motion.js";
+import { MOTION, motion, settled } from "./motion.js";
 import { S, dormant, reduceMotion } from "./state.js";
 
 /* ═══════════════════════════ КАРТИНКИ З РЕПОЗИТОРІЮ ═══════════════════════════ */
@@ -146,6 +146,8 @@ function seriesFor(inst) {
     if (fresh) series.frames = saved.frames.filter((url) => typeof url === "string" && url.startsWith(base));
     else series.complete = false;
   }
+  // Власна збірка: шукати нічого — стандартний фон показуємо одразу, без очікування.
+  if (!base && !series.fallback.some(Boolean)) series.firstUrl = null;
   bgSeries.set(key, series);
   return series;
 }
@@ -166,6 +168,30 @@ function discoverNext(series) {
     series.probing = null;
   })();
   return series.probing;
+}
+/* ── стандартні фони: для збірок, які не мають власного ── */
+
+/** `assets/bg/<id>.webp` і мініатюри `assets/bg/thumb/<id>.webp`; той самий перелік — `appearance::BACKDROPS` у Rust. */
+export const BACKDROPS = ["def1", "def2", "def3", "def4", "def5"];
+const backdropUrl = (id) => "assets/bg/" + id + ".webp";
+export const backdropThumb = (id) => "assets/bg/thumb/" + id + ".webp";
+let bundled = null;
+/** Одна серія на всі такі збірки: перемикання між ними не перезапускає слайд-шоу. */
+function defaultSeries() {
+  const { mode, pool, active } = S.settings.hero_backdrop;
+  const frames = (mode === "single" ? [active] : pool).map(backdropUrl);
+  const key = frames.join("|");
+  if (bundled?.key !== key) bundled = { key, frames, complete: true, bundled: true };
+  return bundled;
+}
+/** Адреса кадру, який справді завантажився: вбудовані лежать поруч, решту шукаємо в репозиторії й дзеркалах. */
+function frameUrl(series, index) {
+  const raw = series.frames[index];
+  return series.bundled ? loadImage(raw).then((ok) => (ok ? raw : null)) : resolveAsset([raw]);
+}
+/** На екрані стандартний фон, бо автор збірки не задав свого (а не тому, що його не вдалося завантажити). */
+export function canPickBackdrop(inst) {
+  return Boolean(slide.series?.bundled) && !inst?.image && !inst?.backgrounds?.length;
 }
 /** Перший кадр (1.png) або одиночний фон; `null` — фону немає. Результат кешується в series. */
 function firstBackground(series) {
@@ -261,21 +287,20 @@ export function prefetchAssets() {
 /* фон Hero: два шари (подвійний буфер), перехід лише через opacity/transform */
 let heroLayer = 0;
 let heroUrl = null;
-let heroHideTimer = 0;
-/** Скільки триває кросфейд кадру (має збігатися з .hero-media.is-slideshow .hero-bg у style.css) + запас. */
-const HERO_FADE_MS = 1300;
+/** Кросфейд між кадрами слайд-шоу; між збірками — MOTION.hero. */
+const SLIDE_FADE_MS = 1000;
 /**
  * Справжній кросфейд: новий кадр проявляється ПОВЕРХ старого, а старий шар ховається лише після
- * завершення переходу — без «провалу» в темряву посередині. Картинка до цього вже декодована (loadImage).
+ * завершення переходу — без «провалу» в темряву посередині. Картинка до цього вже декодована (decodeAhead).
  */
-function showHeroImage(url) {
+function showHeroImage(url, duration = MOTION.hero) {
   if (url === heroUrl) return;
   heroUrl = url;
   const layers = el.heroMedia.children;
   const previous = layers[heroLayer];
-  clearTimeout(heroHideTimer);
   if (!url) {
-    previous.classList.remove("ready");
+    // Обидва шари: під верхнім після швидкого перемикання збірок міг лишитися ще й старіший фон.
+    for (const layer of layers) layer.classList.remove("ready");
     el.hero.classList.remove("has-image");
     return;
   }
@@ -286,48 +311,39 @@ function showHeroImage(url) {
   }
   heroLayer ^= 1;
   const next = layers[heroLayer];
-  // Шар, що повертається з-під низу, миттєво скидаємо в opacity: 0 — без зворотного переходу.
-  next.classList.add("instant");
-  next.classList.remove("ready", "front");
+  for (const animation of next.getAnimations()) animation.cancel();
   next.style.backgroundImage = 'url("' + url.replace(/["\\\n]/g, "") + '")';
-  // Перший кадр фіксує стан opacity: 0, наступний запускає перехід — без читання offsetWidth.
-  requestAnimationFrame(() =>
-    requestAnimationFrame(() => {
-      if (layers[heroLayer] !== next) return;
-      next.classList.remove("instant");
-      next.classList.add("front", "ready");
-      previous.classList.remove("front");
-      heroHideTimer = setTimeout(() => {
-        if (layers[heroLayer] !== next) return;
-        previous.classList.remove("ready");
-        // Прихований шар не тримає картинку: у DOM лишаються лише поточний кадр і наступний.
-        previous.style.backgroundImage = "";
-      }, HERO_FADE_MS);
-    })
-  );
+  next.classList.add("front", "ready");
+  previous.classList.remove("front");
   el.hero.classList.add("has-image");
+  const fade = motion(next, [{ opacity: 0, transform: "scale(1.015)" }, { opacity: 1, transform: "none" }], duration);
+  Promise.resolve(fade?.finished).then(() => {
+    if (layers[heroLayer] !== next) return;
+    previous.classList.remove("ready");
+    // Прихований шар не тримає картинку: у DOM лишаються лише поточний кадр і наступний.
+    previous.style.backgroundImage = "";
+  }, () => {});
 }
 /* ── слайд-шоу з 1.png..N.png ── */
 
 const SLIDE_MS = 7000;
 const SLIDE_RETRY_MS = 2500;
 const slide = { series: null, index: 0, timer: 0, token: 0, busy: false, ahead: null };
-/** Таймер працює лише у видимому вікні, без запущеної гри і без prefers-reduced-motion. */
+/** Таймер працює лише на відкритій головній без вікон поверх, у видимому вікні, без запущеної гри
+ *  і з повними анімаціями. */
 function slideshowAllowed() {
-  return !dormant() && !S.running && !reduceMotion.matches;
+  return S.tab === "home" && el.modal.hidden && !dormant() && !S.running && !reduceMotion.matches;
 }
-/** Наступний кадр, заздалегідь декодований (єдиний, крім поточного на екрані). */
-function holdAhead(url) {
-  if (slide.ahead?.dataset.url === url) return;
-  if (slide.ahead) slide.ahead.src = "";
-  slide.ahead = null;
-  if (!url) return;
-  const image = new Image();
-  image.decoding = "async";
-  image.dataset.url = url;
-  image.src = url;
-  image.decode().catch(() => {});
-  slide.ahead = image;
+/** Наступний кадр, декодований заздалегідь (єдиний, крім поточного на екрані). Посилання на Image
+ *  тримаємо, доки кадр не стане фоном: інакше CSS декодував би його вдруге, вже посеред кросфейду. */
+function decodeAhead(url) {
+  if (!url || url === heroUrl) return Promise.resolve();
+  if (slide.ahead?.url !== url) {
+    const image = new Image();
+    image.src = url;
+    slide.ahead = { url, image, ready: image.decode().catch(() => {}) };
+  }
+  return slide.ahead.ready;
 }
 /** Вікно приховане / сон: шари Hero віддають картинки, після повернення поточний кадр — назад. */
 let heroDormant = false;
@@ -336,15 +352,13 @@ function setHeroDormant(on) {
   heroDormant = on;
   const layers = el.heroMedia.children;
   if (on) {
-    clearTimeout(heroHideTimer);
-    holdAhead(null);
+    slide.ahead = null;
     for (const layer of layers) layer.style.backgroundImage = "";
     return;
   }
   const front = layers[heroLayer];
   if (heroUrl && front) {
     front.style.backgroundImage = 'url("' + heroUrl.replace(/["\\\n]/g, "") + '")';
-    front.classList.remove("instant");
     front.classList.add("front", "ready");
   }
   // Другий шар міг лишитися «ready» посеред кросфейду — без картинки він має бути прихованим.
@@ -363,7 +377,6 @@ function scheduleSlide(delay = SLIDE_MS) {
 /** Пауза/відновлення: виклик із updateCalm (згортання вікна, гра) і зміни prefers-reduced-motion. */
 export function syncSlideshow() {
   setHeroDormant(dormant());
-  el.heroMedia.classList.toggle("is-slideshow", (slide.series?.frames.length || 0) >= 2);
   if (!slideshowAllowed()) stopSlideshow();
   else if (!slide.timer && !slide.busy) scheduleSlide();
 }
@@ -377,8 +390,8 @@ async function nextIndex(series, from) {
 async function preloadAhead(series, token) {
   const next = await nextIndex(series, slide.index);
   if (slide.token === token && series.frames[next] && series.frames.length >= 2) {
-    const url = await resolveAsset([series.frames[next]]);
-    if (slide.token === token && !dormant()) holdAhead(url);
+    const url = await frameUrl(series, next);
+    if (slide.token === token && !dormant()) decodeAhead(url);
   }
   if (slide.token === token) syncSlideshow();
 }
@@ -390,8 +403,8 @@ async function nextSlide() {
   try {
     await settled();
     const next = await nextIndex(series, slide.index);
-    // Перехід стартує лише тоді, коли кадр уже завантажено й декодовано (new Image() у loadImage).
-    const url = await resolveAsset([series.frames[next]]);
+    const url = await frameUrl(series, next);
+    await decodeAhead(url);
     if (slide.token !== token) return;
     slide.index = next;
     if (!url) {
@@ -399,16 +412,30 @@ async function nextSlide() {
       return;
     }
     if (!slideshowAllowed()) return;
-    showHeroImage(url);
+    showHeroImage(url, SLIDE_FADE_MS);
     preloadAhead(series, token);
     scheduleSlide();
   } finally {
     if (slide.token === token) slide.busy = false;
   }
 }
+/** Кадр, з якого почнеться показ збірки, завантажено й декодовано (або його немає). */
+export async function heroFrameReady(inst) {
+  const own = seriesFor(inst);
+  const url = own.firstUrl !== null && (await firstBackground(own));
+  return decodeAhead(url || (await openingFrame(defaultSeries())));
+}
+/** Стандартні фони продовжуються з того кадру, що вже на екрані. */
+const openingIndex = (series) => (series.bundled ? Math.max(0, series.frames.indexOf(heroUrl)) : 0);
+const openingFrame = (series) => (series.bundled ? frameUrl(series, openingIndex(series)) : firstBackground(series));
+/** Фон збірки, а якщо її автор його не задав — стандартний. Поки список збірок вантажиться, фону немає. */
 export function paintHeroImage(inst) {
-  if (!inst) {
-    holdAhead(null);
+  if (!inst && !S.view && !S.viewError) return playSeries(null);
+  const own = inst && seriesFor(inst);
+  playSeries(own && own.firstUrl !== null ? own : defaultSeries());
+}
+function playSeries(series) {
+  if (!series) {
     stopSlideshow();
     slide.series = null;
     slide.token++;
@@ -416,23 +443,21 @@ export function paintHeroImage(inst) {
     syncSlideshow();
     return showHeroImage(null);
   }
-  const series = seriesFor(inst);
   // Та сама збірка (перемальовування картки, оновлення стану) — слайд-шоу не перезапускаємо.
   if (slide.series === series) return syncSlideshow();
   stopSlideshow();
-  holdAhead(null);
   slide.series = series;
-  slide.index = 0;
+  slide.index = openingIndex(series);
   slide.busy = false;
   const token = ++slide.token;
   syncSlideshow();
-  const show = (url) => {
+  // Попередній фон лишається, доки новий не готовий: кросфейд без «провалу» в темряву.
+  openingFrame(series).then(async (url) => {
+    await decodeAhead(url);
     if (slide.token !== token) return;
+    if (!url && !series.bundled) return playSeries(defaultSeries());
     showHeroImage(url);
     if (series.frames.length) preloadAhead(series, token);
-  };
-  // Попередній фон лишається, доки новий не готовий: кросфейд без «провалу» в темряву.
-  if (series.firstUrl !== undefined) show(series.firstUrl);
-  else firstBackground(series).then(show);
+  });
 }
 reduceMotion.addEventListener?.("change", syncSlideshow);

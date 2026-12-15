@@ -2,7 +2,7 @@ import { playNotify } from "./audio.js";
 import { $, el } from "./dom.js";
 import { t } from "./i18n.js";
 import { ICONS } from "./icons.js";
-import { leave } from "./ui.js";
+import { dismiss } from "./motion.js";
 import { esc } from "./util.js";
 
 /* ═══════════════════════════ СПОВІЩЕННЯ ═══════════════════════════ */
@@ -48,5 +48,5 @@ export function dismissToast(node, instant = false) {
     node.remove();
     return;
   }
-  leave(node, "leaving", 260, () => node.remove());
+  dismiss(node, () => node.remove());
 }

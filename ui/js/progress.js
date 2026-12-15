@@ -1,7 +1,9 @@
 import { el } from "./dom.js";
 import { DICT, lang, t } from "./i18n.js";
+import { ERROR_MS, isIslandOpen, setIsland, setIslandLive } from "./island.js";
+import { dismiss, flip, liftIn, reveal, siblings } from "./motion.js";
 import { schedulePlay } from "./play.js";
-import { MB, S, reduceMotion } from "./state.js";
+import { MB, S } from "./state.js";
 
 /* ═══════════════════════════ ЗБІРКИ ═══════════════════════════ */
 
@@ -15,10 +17,16 @@ const STEP_OF_STAGE = {
   "debug-download": "debug",
   client: "minecraft",
   java: "java",
+  horizon: "loader",
+  prepare: "loader",
   libraries: "libraries",
   assets: "assets"
 };
-const BYTE_STAGES = new Set(["client", "java", "download", "debug-download", "launcher-update"]);
+const BYTE_STAGES = new Set(["client", "java", "horizon", "download", "debug-download", "launcher-update"]);
+/** Етапи, які лише звіряють файли. */
+const CHECK_STAGES = new Set(["verify", "debug"]);
+/** Дії, що показують свої етапи (S.run); решта — лише смужку. */
+const RUN_ACTIONS = new Set(["play", "repair", "debug"]);
 const LOG_LIMIT = 120;
 let progressHideTimer = 0;
 function stageText(stage) {
@@ -38,56 +46,19 @@ export function megabytes(bytes) {
 }
 /* ═══ плавна поява/зникнення панелі прогресу ═══ */
 
-const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
-let progressLeaveTimer = 0;
-/** Анімація лише transform/opacity. Якщо вікно згорнуте й кадри не малюються —
- *  через тривалість анімації елемент гарантовано стає в кінцевий стан. */
-export function motion(node, keyframes, duration, delay = 0) {
-  if (!node || reduceMotion.matches || document.hidden) return;
-  const animation = node.animate(keyframes, { duration, delay, easing: EASE, fill: "backwards" });
-  setTimeout(() => animation.cancel(), delay + duration + 150);
-}
-/** Сусіди панелі в Hero не стрибають, а плавно «підіймаються» (FLIP, лише transform). */
-function flipHero(change) {
-  const nodes = [...el.progress.parentElement.children].filter((node) => node !== el.progress && !node.hidden);
-  const before = nodes.map((node) => node.getBoundingClientRect().top);
-  change();
-  nodes.forEach((node, index) => {
-    const dy = before[index] - node.getBoundingClientRect().top;
-    if (Math.abs(dy) < 1) return;
-    motion(node, [{ transform: `translate3d(0, ${dy}px, 0)` }, { transform: "none" }], 520);
-  });
-}
-/** Короткий «підйом» тексту, коли змінюється етап. */
-export function liftIn(node) {
-  motion(
-    node,
-    [
-      { opacity: 0, transform: "translate3d(0, 6px, 0)" },
-      { opacity: 1, transform: "none" }
-    ],
-    320
-  );
-}
 function setProgressStatus(text) {
   if (el.progressStatus.textContent === text) return;
   el.progressStatus.textContent = text;
   liftIn(el.progressStatus);
 }
 function showProgress() {
-  clearTimeout(progressLeaveTimer);
   const panel = el.progress;
-  if (panel.classList.contains("leaving")) {
-    panel.classList.remove("leaving");
-    return;
-  }
-  if (!panel.hidden) return;
-  flipHero(() => {
-    panel.hidden = false;
-  });
+  // Панель саме згортається від попередньої дії — повертаємо її на місце.
+  if (!panel.hidden) return reveal(panel);
+  flip(siblings(panel), () => reveal(panel));
 }
 function resetProgressPanel() {
-  el.progress.classList.remove("simple", "failed", "finished", "leaving");
+  el.progress.classList.remove("simple", "failed", "finished");
   el.progressFill.style.transform = "scaleX(0)";
 }
 function stepsFor(mode) {
@@ -95,9 +66,11 @@ function stepsFor(mode) {
   if (mode === "debug") return ["debug"];
   // Власні збірки дебагер не чіпає.
   if (mode === "custom") return STEPS.filter((step) => step !== "debug");
+  // Horizon (Rust): без Java, бібліотек і клієнтського .jar.
+  if (mode === "native") return ["loader", "launch"];
   return STEPS;
 }
-/** Почати показ етапів: mode = "play" | "custom" | "repair" | "debug". */
+/** Почати показ етапів: mode = "play" | "custom" | "native" | "repair" | "debug". */
 export function startProgress(mode) {
   clearTimeout(progressHideTimer);
   S.run = {
@@ -109,6 +82,7 @@ export function startProgress(mode) {
     failed: "",
     finished: false,
     stage: "",
+    status: "",
     percent: 0,
     measured: false,
     speed: 0,
@@ -124,7 +98,35 @@ export function startProgress(mode) {
   setBar(null);
   renderSteps();
 }
+/** Відсоток на смужці або null, коли лічильника немає. */
+let shownPercent = null;
+function stepState(run, name) {
+  if (run.failed === name) return "failed";
+  if (run.done.has(name)) return "done";
+  return name === run.step ? "active" : "";
+}
+/** Коротко, що саме триває, — напис капсули. */
+function liveLabel(stage) {
+  if (stage === "prepare") return t("stage.prepare");
+  if (shownPercent === null) return S.run?.step === "launch" ? t("step.launch") : t("progress.starting");
+  return t(CHECK_STAGES.has(stage) ? "island.checking" : "island.downloading");
+}
+/** Той самий прогрес в острові — його видно з будь-якої вкладки. `stage` — для дій без етапів. */
+function paintLive(stage = "") {
+  const run = S.run;
+  setIslandLive({
+    percent: shownPercent,
+    label: liveLabel(run ? run.stage : stage),
+    title: el.progressStage.textContent,
+    file: (shownPercent !== null && el.progressFile.textContent.trim()) || run?.status || "",
+    amount: el.progressAmount.textContent,
+    steps: run ? run.steps.map((name) => ({ state: stepState(run, name), title: t("step." + name) })) : [],
+    index: run ? Math.max(1, run.steps.indexOf(run.step) + 1) : 0,
+    failed: Boolean(run?.failed)
+  });
+}
 function setBar(percent) {
+  shownPercent = percent;
   const indeterminate = percent === null;
   const wasIndeterminate = el.progressTrack.classList.contains("indeterminate");
   el.progressTrack.classList.toggle("indeterminate", indeterminate);
@@ -152,10 +154,7 @@ export function renderSteps() {
     el.progressSteps.replaceChildren(...run.steps.map(() => document.createElement("li")));
   }
   run.steps.forEach((name, i) => {
-    let state = "";
-    if (run.failed === name) state = "failed";
-    else if (run.done.has(name)) state = "done";
-    else if (name === run.step) state = "active";
+    const state = stepState(run, name);
     const node = el.progressSteps.children[i];
     if (node.className !== state) node.className = state;
     node.title = t("step." + name);
@@ -163,6 +162,8 @@ export function renderSteps() {
   if (run.failed) el.progressStage.textContent = t("progress.failedAt", { step: t("step." + run.failed) });
   else if (index < 0) el.progressStage.textContent = t("progress.starting");
   else el.progressStage.textContent = t("progress.step", { n: index + 1, total: run.steps.length }) + " · " + t("step." + run.step);
+  // Завершену роботу острів уже підсумував: зміна мови не повертає її етапів.
+  if (!run.finished) paintLive();
 }
 function addLog(text, kind = "") {
   const run = S.run;
@@ -196,6 +197,7 @@ export function setStep(name) {
   run.stepStart = performance.now();
   run.measured = false;
   run.stage = "";
+  run.status = "";
   run.sample = null;
   run.speed = 0;
   el.progressFile.textContent = " ";
@@ -225,9 +227,17 @@ function amountText(payload) {
   }
   return text;
 }
+/** Панель попередньої (завершеної чи невдалої) роботи не заважає показати поступ нової дії без етапів. */
+function dropFinishedRun() {
+  if (!S.run?.finished || !S.busy || RUN_ACTIONS.has(S.busy)) return;
+  clearTimeout(progressHideTimer);
+  S.run = null;
+  resetProgressPanel();
+}
 export function setProgress(payload) {
   const percent = Math.max(0, Math.min(100, Number(payload.percent) || 0));
   S.percent = percent;
+  dropFinishedRun();
   const run = S.run;
   if (!run) {
     // Оновлення лаунчера чи інша дія без етапів — лише смужка.
@@ -237,6 +247,7 @@ export function setProgress(payload) {
     setBar(percent);
     el.progressFile.textContent = payload.file || " ";
     el.progressAmount.textContent = amountText(payload);
+    paintLive(payload.stage);
     return;
   }
   if (run.finished) return;
@@ -253,6 +264,7 @@ export function setProgress(payload) {
   setBar(percent);
   el.progressFile.textContent = payload.file || " ";
   el.progressAmount.textContent = amountText(payload);
+  paintLive();
   schedulePlay();
 }
 export function onLauncherStatus(text) {
@@ -260,12 +272,23 @@ export function onLauncherStatus(text) {
   if (!run || run.finished) return;
   setProgressStatus(text);
   addLog(text);
+  run.status = text;
   // Після 100% триває робота без лічильника (розпакування, інсталятор) — «бігунок».
   if (run.measured && run.percent >= 100) {
     run.measured = false;
     setBar(null);
     el.progressAmount.textContent = "";
   }
+  paintLive();
+}
+/** Панель завершеної роботи зникає сама; помилку не ховаємо, доки читають її журнал чи картку острова. */
+function hideLater(run, ms) {
+  clearTimeout(progressHideTimer);
+  progressHideTimer = setTimeout(() => {
+    if (S.run !== run) return;
+    if (run.failed && (el.progress.querySelector("details[open]") || isIslandOpen())) hideLater(run, ERROR_MS / 3);
+    else hideProgress();
+  }, ms);
 }
 export function finishProgress(ok, text) {
   const run = S.run;
@@ -282,9 +305,9 @@ export function finishProgress(ok, text) {
     setProgressStatus(text);
     addLog("✓ " + text, "ok");
     renderSteps();
-    progressHideTimer = setTimeout(() => {
-      if (S.run === run) hideProgress();
-    }, 2600);
+    setIslandLive(null);
+    setIsland("ok", text, { quiet: true });
+    hideLater(run, 2600);
     return;
   }
   run.failed = run.step || run.steps[0];
@@ -293,24 +316,26 @@ export function finishProgress(ok, text) {
   setProgressStatus(text);
   addLog("✕ " + text, "err");
   renderSteps();
+  // Етап із помилкою лишається в картці острова, доки видно саму помилку.
+  paintLive();
+  setIsland("error", text, { quiet: true });
+  hideLater(run, ERROR_MS);
 }
 export function hideProgress() {
   clearTimeout(progressHideTimer);
   S.run = null;
   S.percent = 0;
   const panel = el.progress;
-  if (panel.hidden || reduceMotion.matches) {
-    panel.hidden = true;
-    resetProgressPanel();
-    return;
-  }
+  setIslandLive(null);
+  if (panel.hidden) return resetProgressPanel();
   // Спершу панель плавно опускається й зникає, потім решта Hero м'яко сідає на місце.
-  panel.classList.add("leaving");
-  clearTimeout(progressLeaveTimer);
-  progressLeaveTimer = setTimeout(() => {
-    flipHero(() => {
-      panel.hidden = true;
-      resetProgressPanel();
-    });
-  }, 260);
+  dismiss(
+    panel,
+    () =>
+      flip(siblings(panel), () => {
+        panel.hidden = true;
+        resetProgressPanel();
+      }),
+    260
+  );
 }

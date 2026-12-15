@@ -905,7 +905,8 @@ pub fn inspect(paths: &Paths, id: &str, mc: &str, loader: &str, ram_mb: u32) -> 
         .into_iter()
         .map(|(file, path, _, modified)| Scanned { read: read_jar(&path), file, modified })
         .collect();
-    let issues = if loader == "vanilla" { Vec::new() } else { analyze(scanned, mc, loader, ram_mb) };
+    // Horizon не запускає .jar-моди, тож їхні метадані й залежності не перевіряємо.
+    let issues = if loader == "vanilla" || crate::horizon::is_horizon(loader) { Vec::new() } else { analyze(scanned, mc, loader, ram_mb) };
     let report = Report {
         mods: count,
         errors: issues.iter().filter(|i| i.severity == "error").count(),

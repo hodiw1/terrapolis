@@ -43,7 +43,7 @@ function diagHtml(d) {
 }
 
 /** Повний текстовий звіт для буфера обміну (помилки лаунчера; для крашу — `crash_report` бекенда). */
-export function diagnosisReport(d, raw = "") {
+function diagnosisReport(d, raw = "") {
   const lines = [`=== ${pick(d.title)} [${d.category}] ===`, `${t("diag.what")}: ${pick(d.summary)}`];
   const cause = pick(d.probable_cause);
   if (cause) lines.push(`${t("diag.cause")}: ${cause}`);
@@ -81,7 +81,7 @@ function primaryAction(d, instanceId) {
  * Вікно діагностики: що сталося, ймовірна причина, проблемний мод/файл, кроки,
  * згорнутий технічний лог, «Скопіювати звіт» і «Полагодити / Repair» (коли `can_repair`).
  */
-export function showDiagnosis(d, { raw = "", instanceId = null, report = null, extra = [] } = {}) {
+function showDiagnosis(d, { raw = "", instanceId = null, report = null, extra = [] } = {}) {
   const primary = primaryAction(d, instanceId);
   const buttons = [
     {

@@ -11,7 +11,7 @@ use crate::error::{Context, Result};
 /// <root>/                 AppData лаунчера: config.json, skins/, projects/ (кеш індексів)
 /// <data>/                 робоча папка (за замовчуванням = root, змінюється в налаштуваннях)
 ///   minecraft/            СПІЛЬНЕ: versions/, libraries/, assets/ — без дублювання між збірками
-///   runtime/              СПІЛЬНЕ: завантажені Java
+///   runtime/              СПІЛЬНЕ: завантажені Java, horizon-<версія>/ — підготовлені ресурси Horizon
 ///   cache/                інсталятори завантажувачів
 ///   instances/<id>/       ІЗОЛЬОВАНА збірка: mods/, config/, resourcepacks/, shaderpacks/,
 ///                         servers.dat, saves/, options.txt, .launcher/ (службові файли)
@@ -91,6 +91,11 @@ impl Paths {
 
     pub fn version_jar(&self, id: &str) -> PathBuf {
         self.version_dir(id).join(format!("{id}.jar"))
+    }
+
+    /// Підготовлені ресурси Horizon — одні на всі збірки з цією версією Minecraft.
+    pub fn horizon_resources(&self, mc: &str) -> PathBuf {
+        self.runtime.join(format!("horizon-{mc}"))
     }
 
     pub fn instance_dir(&self, id: &str) -> PathBuf {

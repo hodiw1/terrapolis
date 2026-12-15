@@ -5,9 +5,11 @@ import { $, el } from "./dom.js";
 import { Dropdown } from "./dropdown.js";
 import { renderHero } from "./hero.js";
 import { DICT, applyI18n, lang, setCurrentLang } from "./i18n.js";
-import { closeMenu, renderList, renderTop, scheduleServerPing, stopServerPing } from "./instances.js";
-import { closeIsland, idleIsland, paintHistory, silently } from "./island.js";
-import { MOTION, holdMotion, settled } from "./motion.js";
+import { renderList, renderTop, scheduleServerPing, stopServerPing } from "./instances.js";
+import { closeIsland, idleIsland, placeIsland, refreshIsland, silently } from "./island.js";
+import { syncNavTips } from "./layout.js";
+import { closeMenu } from "./menu.js";
+import { MOTION, holdMotion, motion, settled } from "./motion.js";
 import { OB, paintMigration, paintRecoveryChoice, renderProjectList } from "./onboarding.js";
 import { renderRamNote } from "./play.js";
 import { renderProfiles } from "./profiles.js";
@@ -18,10 +20,11 @@ import { refreshSettings } from "./settings.js";
 import { setSkinViewActive } from "./skin3d.js";
 import { renderHeads } from "./skins.js";
 import { loadSocial, markRequestsSeen, renderFriends, resetFriendsSig, syncFriendTicker } from "./social.js";
-import { S, dormant, reduceMotion } from "./state.js";
+import { S, dormant } from "./state.js";
 import { onboardingThemes, renderThemeGrid } from "./theme.js";
 import { dismissToast } from "./toast.js";
 import { hideTip } from "./tooltip.js";
+import { closeModal, isCatalogPage } from "./ui.js";
 import { showUpdateToast } from "./updates.js";
 
 export function updateCalm() {
@@ -47,9 +50,20 @@ function settleContent(view) {
   requestAnimationFrame(() => {
     for (const animation of view.getAnimations({ subtree: true })) {
       const { effect } = animation;
-      if (effect.target !== view && Number.isFinite(effect.getComputedTiming().endTime)) animation.finish();
+      if (effect.target !== view && animation.animationName !== "view-in" && Number.isFinite(effect.getComputedTiming().endTime)) animation.finish();
     }
   });
+}
+/** Підсвічує пункт меню; «Каталог» — сторінка, а не вкладка, тож S.tab він не змінює. */
+export function markTab(name) {
+  for (const button of el.nav.querySelectorAll(".nav-item")) {
+    const on = button.dataset.tab === name;
+    button.classList.toggle("on", on);
+    if (on) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  }
+  // Поза «Збірками» острів видно лише тоді, коли йому є що сказати.
+  placeIsland();
 }
 export function switchTab(name, smooth = true) {
   // Геометрію пункту меню читаємо, поки DOM ще не чіпали: інакше посеред кадру — перерахунок.
@@ -62,22 +76,21 @@ export function switchTab(name, smooth = true) {
   Dropdown.closeAll();
   hideTip();
   closeIsland();
+  if (isCatalogPage()) closeModal(null);
   // Пішли з «Друзів» — показані там заявки вважаються переглянутими.
   if (S.tab === "friends" && name !== "friends") markRequestsSeen();
   S.tab = name;
-  setSkinViewActive(name === "profiles");
+  // Відновлення WebGL забирає кілька кадрів — лише після переходу; вихід звільняє контекст одразу.
+  if (name === "profiles") settled().then(() => S.tab === "profiles" && setSkinViewActive(true));
+  else setSkinViewActive(false);
+  syncSlideshow();
   for (const view of document.querySelectorAll(".view")) {
     const on = view.dataset.view === name;
     view.classList.toggle("on", on);
     view.inert = !on;
     if (on && moved) settleContent(view);
   }
-  for (const button of el.nav.querySelectorAll(".nav-item")) {
-    const on = button.dataset.tab === name;
-    button.classList.toggle("on", on);
-    if (on) button.setAttribute("aria-current", "page");
-    else button.removeAttribute("aria-current");
-  }
+  markTab(name);
   moveNavIndicator(spot, smooth);
   // Дешевий вміст малюється одразу; мережа, диск і 3D всередині цих функцій чекають кінця переходу.
   if (name === "settings") refreshSettings();
@@ -120,13 +133,13 @@ export function setLang(next) {
 }
 /** М'яка поява після заміни текстів: лише opacity (GPU), кліки не блокуються. */
 function fadeIn(node) {
-  if (reduceMotion.matches || document.hidden) return;
-  node.animate([{ opacity: 0.3 }, { opacity: 1 }], { duration: 130, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+  motion(node, [{ opacity: 0.3 }, { opacity: 1 }], 130);
 }
 
 function renderAll() {
   if (el.app.hidden) return;
   renderTop();
+  syncNavTips();
   renderNickNote();
   renderList();
   renderHero();
@@ -142,7 +155,7 @@ function renderAll() {
   renderSteps();
   renderRamNote();
   idleIsland();
-  paintHistory();
+  refreshIsland();
   const active = el.nav.querySelector(".nav-item.on");
   requestAnimationFrame(() => moveNavIndicator(active, false));
 }

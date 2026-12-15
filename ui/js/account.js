@@ -3,8 +3,9 @@ import { el } from "./dom.js";
 import { Dropdown } from "./dropdown.js";
 import { lang, t } from "./i18n.js";
 import { ICONS } from "./icons.js";
-import { closeMenu, renderList } from "./instances.js";
+import { renderList } from "./instances.js";
 import { clearIslandHistory, setIsland } from "./island.js";
+import { conceal, liftIn, reveal } from "./motion.js";
 import { showOnboarding } from "./onboarding.js";
 import { renderPlay } from "./play.js";
 import { applyProfiles } from "./profiles.js";
@@ -12,10 +13,10 @@ import { switchTab } from "./render.js";
 import { drawHead, loadSkin } from "./skins.js";
 import { renderFriendsBadge } from "./social.js";
 import { strictConfirm } from "./settings.js";
-import { S, activeProfile, reduceMotion } from "./state.js";
+import { S, activeProfile } from "./state.js";
 import { toast } from "./toast.js";
 import { hideTip } from "./tooltip.js";
-import { confirmDialog, errHuman, leave, showError } from "./ui.js";
+import { confirmDialog, errHuman, showError } from "./ui.js";
 import { esc } from "./util.js";
 
 /** Формат @username, як у бекенді й SQL (`[a-z0-9_]{3,20}`, без урахування регістру). */
@@ -70,21 +71,6 @@ export function renderAccountCard() {
 
 const ACC = { seq: 0, details: null, renaming: false, deleting: false };
 
-/** Перезапуск анімації появи підрозділу: зняти клас → reflow → поставити знову.
-    Клас знімається по animationend, тож тимчасовий overflow-y: hidden вкладки не залишається. */
-function playPaneEnter(node) {
-  for (const p of [el.accSkins, el.accManage]) if (p !== node) p.classList.remove("is-entering");
-  if (reduceMotion.matches) return;
-  node.classList.remove("is-entering");
-  void node.offsetWidth;
-  node.classList.add("is-entering");
-}
-for (const p of [el.accSkins, el.accManage]) {
-  p.addEventListener("animationend", (event) => {
-    if (event.target === p) p.classList.remove("is-entering");
-  });
-}
-
 /** Перемикач підрозділів. Обидві панелі — в одній сітці, тож ширина не стрибає. */
 export function setAccountPane(name, focus = false) {
   const pane = name === "manage" ? "manage" : "skins";
@@ -100,7 +86,7 @@ export function setAccountPane(name, focus = false) {
   el.accSkins.hidden = pane !== "skins";
   el.accManage.hidden = pane !== "manage";
   // Лише справжня зміна підрозділу — повторні виклики й фонові оновлення не миготять.
-  if (changed) playPaneEnter(pane === "manage" ? el.accManage : el.accSkins);
+  if (changed) liftIn(pane === "manage" ? el.accManage : el.accSkins);
   if (pane === "manage") {
     renderAccountCard();
     loadAccountDetails();
@@ -125,7 +111,7 @@ function paintAccountFacts() {
   el.acFriends.textContent = same && d.friends !== null && d.friends !== undefined ? String(d.friends) : "—";
 }
 /** Дата створення й кількість друзів із хмари. Запізнілу відповідь старого запиту відкидаємо. */
-export async function loadAccountDetails() {
+async function loadAccountDetails() {
   const my = ++ACC.seq;
   try {
     const details = await invoke("account_details");
@@ -329,7 +315,6 @@ export function renderCloudChip() {
 }
 /* поповер міні-картки профілю */
 
-let popToken = 0;
 export function renderAccountPop() {
   el.apUser.textContent = "@" + (S.account?.username || "—");
   paintCloud(el.apState);
@@ -350,32 +335,22 @@ export function renderAccountPop() {
   renderInvisible();
 }
 export function openAccountPop() {
-  if (!el.accountPop.hidden && !el.accountPop.classList.contains("closing")) {
-    closeAccountPop();
-    return;
-  }
-  popToken++;
+  if (closeAccountPop()) return;
   closeMenu();
   hideTip();
   Dropdown.closeAll();
   renderAccountPop();
-  el.accountPop.classList.remove("closing");
-  el.accountPop.hidden = false;
+  reveal(el.accountPop);
   const rect = el.topProfile.getBoundingClientRect();
   el.accountPop.style.top = rect.bottom + 6 + "px";
   el.accountPop.style.left = Math.max(8, rect.right - el.accountPop.offsetWidth) + "px";
   el.topProfile.setAttribute("aria-expanded", "true");
   el.accountPop.querySelector(".ap-nick.on, button:not(:disabled)")?.focus();
 }
+/** Повертає true, якщо меню було відкрите. */
 export function closeAccountPop() {
-  if (el.accountPop.hidden || el.accountPop.classList.contains("closing")) return;
-  const my = ++popToken;
   el.topProfile.setAttribute("aria-expanded", "false");
-  leave(el.accountPop, "closing", 140, () => {
-    if (my !== popToken) return;
-    el.accountPop.hidden = true;
-    el.accountPop.classList.remove("closing");
-  });
+  return conceal(el.accountPop);
 }
 export async function onAccountPopClick(event) {
   const nick = event.target.closest("[data-nick]");

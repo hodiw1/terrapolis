@@ -1,7 +1,7 @@
 import { t } from "./i18n.js";
 import { ICONS } from "./icons.js";
 import { hideTip } from "./tooltip.js";
-import { leave } from "./ui.js";
+import { dismiss } from "./motion.js";
 import { esc } from "./util.js";
 
 /* ═══════════════════════════ ВИПАДНІ СПИСКИ ═══════════════════════════ */
@@ -18,7 +18,7 @@ function badgesHtml(badges) {
  * релізу, підсвічена активна версія, клавіатура (↑↓ Enter Esc Home End), плавне відкриття.
  * items: [{ value, label, sub?, badges?: [{text, kind}], search?, action? }]
  * `action` — пункт-команда: вибір не змінюється, список закривається й викликається функція.
- * opts.prefix — текст перед вибраним значенням у тригері; opts.triggerIcon = false — без іконки в ньому.
+ * opts.prefix — текст перед вибраним значенням у тригері; opts.up — завжди відкривати вгору (функція).
  */
 export class Dropdown {
   static current = null;
@@ -110,7 +110,7 @@ export class Dropdown {
     this.root.classList.toggle("is-loading", this.loading);
     const shown = item && !this.loading;
     // Іконка (HTML лише з коду лаунчера, напр. loaderIcon) і короткий опис під назвою — для «багатих» списків.
-    const icon = shown && item.icon && this.opts.triggerIcon !== false ? `<span class="dd-ico" aria-hidden="true">${item.icon}</span>` : "";
+    const icon = shown && item.icon ? `<span class="dd-ico" aria-hidden="true">${item.icon}</span>` : "";
     const label = shown && this.opts.showSub && item.sub ? `<span class="dd-stack"><span class="dd-text">${esc(text)}</span><small class="dd-sub">${esc(item.sub)}</small></span>` : `<span class="dd-text">${esc(text)}</span>`;
     const prefix = this.opts.prefix ? `<span class="dd-prefix">${esc(this.opts.prefix)}</span> ` : "";
     this.trigger.innerHTML = `<span class="dd-value">${prefix}${icon}${label}${shown && this.opts.triggerBadges !== false ? badgesHtml(item.badges) : ""}</span>${
@@ -180,7 +180,7 @@ export class Dropdown {
     const natural = panel.offsetHeight;
     const below = window.innerHeight - rect.bottom - 10;
     const above = rect.top - 10;
-    const up = natural > below && above > below;
+    const up = Boolean(this.opts.up?.()) || (natural > below && above > below);
     const room = Math.max(140, up ? above : below);
     if (natural > room) panel.style.maxHeight = room + "px";
     const height = Math.min(natural, room);
@@ -189,6 +189,7 @@ export class Dropdown {
     left = Math.max(8, Math.min(left, window.innerWidth - width - 8));
     panel.style.left = left + "px";
     panel.style.top = (up ? rect.top - height - 6 : rect.bottom + 6) + "px";
+    panel.style.transformOrigin = `${rect.left + rect.width / 2 - left}px ${up ? "100%" : "0"}`;
     panel.classList.toggle("up", up);
   }
 
@@ -297,7 +298,7 @@ export class Dropdown {
     if (Dropdown.current === this) Dropdown.current = null;
     this.trigger.setAttribute("aria-expanded", "false");
     this.root.classList.remove("open");
-    leave(panel, "closing", 150, () => panel.remove());
+    dismiss(panel, () => panel.remove());
     if (focusTrigger) this.trigger.focus();
   }
 }

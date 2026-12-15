@@ -6,6 +6,7 @@
 
 use std::sync::OnceLock;
 
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 use tauri::{Theme, WebviewWindow};
 
@@ -21,6 +22,9 @@ pub const UI_SCALES: [u32; 3] = [90, 100, 110];
 pub const HERO_DIMS: [&str; 3] = ["light", "medium", "deep"];
 pub const CARD_STYLES: [&str; 3] = ["filled", "outlined", "glass"];
 pub const MOTION_MODES: [&str; 3] = ["full", "reduced", "none"];
+/// Вбудовані фони `ui/assets/bg/<id>.webp` (той самий перелік — `BACKDROPS` у `ui/js/assets.js`).
+pub const BACKDROPS: [&str; 5] = ["def1", "def2", "def3", "def4", "def5"];
+pub const BACKDROP_MODES: [&str; 2] = ["slideshow", "single"];
 
 /// Windows 11 21H2: перша збірка з Mica.
 const BUILD_MICA: u32 = 22_000;
@@ -125,11 +129,57 @@ impl Appearance {
     }
 }
 
-/// Читає `appearance` із config.json. Зіпсований блок (не той тип поля) не має коштувати гравцеві
+/// Стандартний фон головної картки — для збірок, які не мають власного (вибір — ПКМ по фону).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(default)]
+pub struct Backdrop {
+    /// `slideshow` — картинки з `pool` по черзі; `single` — завжди `active`.
+    pub mode: String,
+    pub pool: Vec<String>,
+    pub active: String,
+}
+
+impl Default for Backdrop {
+    fn default() -> Self {
+        Self {
+            mode: BACKDROP_MODES[0].into(),
+            pool: BACKDROPS.map(String::from).to_vec(),
+            active: BACKDROPS[0].into(),
+        }
+    }
+}
+
+impl Backdrop {
+    /// Невідоме стає стандартним, `pool` — без повторів, у порядку [`BACKDROPS`] і ніколи не порожній.
+    pub fn normalize(&mut self) {
+        let standard = Self::default();
+        if !BACKDROP_MODES.contains(&self.mode.as_str()) {
+            self.mode = standard.mode;
+        }
+        if !BACKDROPS.contains(&self.active.as_str()) {
+            self.active = standard.active;
+        }
+        let known = standard.pool.iter().filter(|id| self.pool.contains(id));
+        let known: Vec<String> = known.cloned().collect();
+        self.pool = if known.is_empty() { standard.pool } else { known };
+    }
+
+    /// Значення з інтерфейсу: невідоме — помилка, а не тиха заміна (як [`Appearance::checked`]).
+    pub fn checked(&self) -> Result<Self> {
+        let mut clean = self.clone();
+        clean.normalize();
+        if clean != *self {
+            return fail("unknown backdrop value");
+        }
+        Ok(clean)
+    }
+}
+
+/// Читає блок вигляду із config.json. Зіпсований блок (не той тип поля) не має коштувати гравцеві
 /// решти конфігу — акаунта, ніків і проєкту, тож замість помилки повертаються стандартні значення.
-pub fn lenient<'de, D: Deserializer<'de>>(
+pub fn lenient<'de, D: Deserializer<'de>, T: DeserializeOwned + Default>(
     deserializer: D,
-) -> std::result::Result<Appearance, D::Error> {
+) -> std::result::Result<T, D::Error> {
     let value = serde_json::Value::deserialize(deserializer)?;
     Ok(serde_json::from_value(value).unwrap_or_default())
 }
@@ -410,6 +460,40 @@ pub async fn get_supported_window_materials() -> Result<WindowMaterials> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_backdrop_is_bundled() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui/assets/bg");
+        for id in BACKDROPS {
+            for file in [format!("{id}.webp"), format!("thumb/{id}.webp")] {
+                let bytes = std::fs::read(dir.join(&file)).expect(&file);
+                assert_eq!(&bytes[8..12], b"WEBP", "{file}");
+            }
+        }
+    }
+
+    #[test]
+    fn backdrop_values_are_checked() {
+        let set = |mode: &str, pool: &[&str], active: &str| Backdrop {
+            mode: mode.into(),
+            pool: pool.iter().map(|id| id.to_string()).collect(),
+            active: active.into(),
+        };
+        assert!(Backdrop::default().checked().is_ok());
+        assert!(set("single", &["def2"], "def3").checked().is_ok());
+        for bad in [
+            set("shuffle", &["def1"], "def1"),
+            set("slideshow", &[], "def1"),
+            set("slideshow", &["def1", "def1"], "def1"),
+            set("slideshow", &["def99"], "def1"),
+            set("single", &["def1"], "../def1"),
+        ] {
+            assert!(bad.checked().is_err(), "{bad:?}");
+        }
+        let mut mixed = set("slideshow", &["def4", "def99", "def2", "def4"], "");
+        mixed.normalize();
+        assert_eq!(mixed, set("slideshow", &["def2", "def4"], "def1"));
+    }
 
     #[test]
     fn hex_colours_are_normalized() {

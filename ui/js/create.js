@@ -8,17 +8,17 @@ import { t } from "./i18n.js";
 import { ICONS } from "./icons.js";
 import { renderList, selectInstance } from "./instances.js";
 import { setIsland } from "./island.js";
-import { settled } from "./motion.js";
+import { isShown, settled } from "./motion.js";
 import { S } from "./state.js";
 import { toast } from "./toast.js";
 import { closeModal, errHuman, openModal } from "./ui.js";
-import { esc, loaderIcon, loaderName } from "./util.js";
+import { HORIZON_MC, esc, isHorizon, loaderIcon, loaderName, runsJavaMods } from "./util.js";
 import { FILTER_KEYS, getVersionFilter, setVersionFilter } from "./vfilter.js";
 import { applyVisibility, bindPackIconPicker, bindVisibilitySeg, packIconPicker, setPackIconLetter, visibilitySeg } from "./visibility.js";
 
 /* власна збірка: будь-яка версія Minecraft + завантажувач */
 
-const CUSTOM_LOADERS = ["vanilla", "fabric", "forge", "neoforge", "quilt"];
+const CUSTOM_LOADERS = ["vanilla", "fabric", "forge", "neoforge", "quilt", "horizon"];
 /** Перемикачі модів: ключ стану у формі та id чекбокса. Порядок CUSTOM_LOADERS — пріоритет автовибору. */
 const MOD_TOGGLES = [
   { key: "skinMod", id: "cSkinMod" },
@@ -33,18 +33,18 @@ function modCard(id, key) {
           </label>
         </section>`;
 }
-/** Версії Minecraft для списку: бейджі Release/Snapshot і Latest на найновішій. */
-function mcVersionItems(list) {
-  const latest = new Set();
+/** Тип версії Mojang → перемикач фільтра над списком. */
+const CHIP_OF_KIND = { release: "releases", snapshot: "snapshots", old_beta: "old", old_alpha: "old" };
+const chipOf = (version) => CHIP_OF_KIND[version.kind] || "releases";
+const TYPE_KEYS = FILTER_KEYS.filter((key) => key !== "modified");
+/** Версії Minecraft для списку: бейджі Release/Snapshot і Latest на найновішій з усіх (`all`), а не з відфільтрованих. */
+function mcVersionItems(list, all) {
+  const latest = new Set(["release", "snapshot"].map((kind) => all.find((version) => version.kind === kind)?.id));
+  const kinds = { release: "release", snapshot: "snapshot", old_beta: "beta", old_alpha: "alpha" };
   return list.map((version) => {
-    const badges = [];
-    const kinds = { release: "release", snapshot: "snapshot", old_beta: "beta", old_alpha: "alpha" };
     const kind = kinds[version.kind] || "release";
-    badges.push({ text: t("badge." + kind), kind });
-    if ((kind === "release" || kind === "snapshot") && !latest.has(kind)) {
-      latest.add(kind);
-      badges.push({ text: t("badge.latest"), kind: "latest" });
-    }
+    const badges = [{ text: t("badge." + kind), kind }];
+    if (latest.has(version.id)) badges.push({ text: t("badge.latest"), kind: "latest" });
     return { value: version.id, label: version.id, badges, search: version.kind };
   });
 }
@@ -72,9 +72,9 @@ function versionFilterChips(filter) {
   ).join("")}</div>`;
 }
 /** Пункти списку завантажувачів: іконка, назва, короткий опис і бейдж «Рекомендовано» для Fabric.
- *  Фільтр «Модифіковані» вимкнено — лише Vanilla. */
-function loaderItems(modified = true) {
-  return CUSTOM_LOADERS.filter((loader) => modified || loader === "vanilla").map((loader) => ({
+ *  `allowed` — чи показувати завантажувач (фільтр «Модифіковані» та підтримка обраної версії гри). */
+function loaderItems(allowed) {
+  return CUSTOM_LOADERS.filter((loader) => loader === "vanilla" || allowed(loader)).map((loader) => ({
     value: loader,
     label: loaderName(loader),
     sub: t("loader." + loader),
@@ -92,10 +92,15 @@ export async function openCreateDialog() {
   const optOut = new Set();
   let created = null;
   let loaderSeq = 0;
-  let mcSeq = 0;
+  // Усі версії Mojang (null — ще вантажаться) і підтримка: завантажувач → Set версій гри (null — ще невідомо).
+  let mcAll = null;
+  let support = null;
+  // Пари «завантажувач версія», для яких версій завантажувача насправді не знайшлося.
+  const rejected = new Set();
+  let loadedPair = "";
   const mcDd = new Dropdown({ search: true, label: t("create.mc"), placeholder: "—", searchPh: "1.21.1, 1.20.1…", minWidth: 260 });
   const lvDd = new Dropdown({ search: true, label: t("create.loaderVersion"), placeholder: "—", empty: t("create.noLoader"), minWidth: 260 });
-  const loaderDd = new Dropdown({ className: "dd-rich", label: t("create.loader"), showSub: true, triggerBadges: false, minWidth: 300, items: loaderItems(vf.modified), value: form.loader });
+  const loaderDd = new Dropdown({ className: "dd-rich", label: t("create.loader"), showSub: true, triggerBadges: false, minWidth: 300, items: loaderItems(() => false), value: form.loader });
   const html = `<p class="create-lead">${esc(t("create.lead"))}</p>
     <div class="create-form">
       <div class="create-grid">
@@ -156,6 +161,7 @@ export async function openCreateDialog() {
     node.textContent = text || "";
     node.hidden = !text;
   };
+  const noVersionsText = () => (isHorizon(form.loader) ? t("create.horizonMc", { version: HORIZON_MC }) : t("create.noLoader"));
   /** «Версія завантажувача» завжди на своєму місці: для Vanilla — приглушена й неактивна,
    *  для Fabric/Forge/NeoForge/Quilt — плавно активується (opacity/transform), висота модалки не змінюється. */
   const setLoaderVersionActive = (on) => {
@@ -167,12 +173,22 @@ export async function openCreateDialog() {
     if (!on) {
       lvDd.opts.empty = "—";
       lvDd.setItems([], "");
-    } else lvDd.opts.empty = t("create.noLoader");
+    } else lvDd.opts.empty = noVersionsText();
+    const hint = field.querySelector('[data-when="on"]');
+    if (hint) hint.textContent = t(isHorizon(form.loader) ? "create.horizonHint" : "create.loaderHint");
   };
+  /** Horizon (Rust) не запускає .jar-модів — картки модів лишаються на місці, але заблоковані з поясненням. */
   const syncModToggles = () => {
+    const locked = isHorizon(form.loader);
     for (const { key, id } of MOD_TOGGLES) {
       const input = $(id);
-      if (input) input.checked = form[key];
+      if (!input) continue;
+      input.checked = form[key];
+      input.disabled = locked;
+      const card = input.closest(".mod-card");
+      card.classList.toggle("is-locked", locked);
+      card.title = t(locked ? "create.horizonNoMods" : "create." + key + "Tip");
+      card.querySelector(".mod-hint").textContent = t(locked ? "create.horizonNoMods" : "create." + key + "Hint");
     }
   };
   const fetchLoaderVersions = (loader, mc) => invoke("loader_versions", { loader, minecraftVersion: mc });
@@ -185,26 +201,75 @@ export async function openCreateDialog() {
     lvDd.setItems([], "");
     lvDd.setLoading(true);
   };
-  /** Увімкнули мод на Vanilla: перший завантажувач, що підтримує цю версію гри (Fabric → Forge → NeoForge → Quilt). */
+  const pair = (loader = form.loader, mc = mcDd.value) => loader + " " + mc;
+  /** Чи підтримує завантажувач версію гри. Немає даних (офлайн, порожній кеш) — не відсіюємо. */
+  const supports = (loader, mc) => {
+    if (loader === "vanilla" || !mc) return true;
+    if (rejected.has(pair(loader, mc))) return false;
+    return support?.[loader]?.has(mc) ?? (!isHorizon(loader) || mc === HORIZON_MC);
+  };
+  const modsWanted = () => MOD_TOGGLES.some(({ key }) => form[key]);
+  const resetToVanilla = () => {
+    form.loader = "vanilla";
+    form.autoLoader = false;
+    for (const { key } of MOD_TOGGLES) form[key] = false;
+    syncModToggles();
+  };
+  /** «1. Версія гри»: лише версії, які підтримує завантажувач; перемикачі без жодної версії сховано. */
+  const syncGame = () => {
+    const list = (mcAll || []).filter((version) => supports(form.loader, version.id));
+    const types = TYPE_KEYS.filter((key) => list.some((version) => chipOf(version) === key));
+    let on = types.filter((key) => vf[key]);
+    // Увімкнені типи в цього завантажувача порожні (лише «Снапшоти» для Forge) — показуємо той, що є.
+    if (!on.length) on = types.slice(0, 1);
+    for (const chip of $("cFilter")?.querySelectorAll("[data-vf]") || []) {
+      const key = chip.dataset.vf;
+      const type = key !== "modified";
+      const active = type && mcAll?.length ? on.includes(key) : Boolean(vf[key]);
+      chip.hidden = type ? Boolean(mcAll?.length) && !types.includes(key) : isHorizon(form.loader);
+      chip.classList.toggle("on", active);
+      chip.setAttribute("aria-pressed", String(active));
+    }
+    const hint = document.querySelector(".cs-mc .create-sub .hint");
+    if (hint) hint.textContent = form.loader === "vanilla" ? t("create.mcHint") : t("create.mcHintLoader", { loader: loaderName(form.loader) });
+    if (!mcAll) return;
+    const shown = list.filter((version) => on.includes(chipOf(version)));
+    const keep = shown.some((version) => version.id === mcDd.value) ? mcDd.value : (shown.find((version) => version.kind === "release") ?? shown[0])?.id ?? "";
+    mcDd.setItems(mcVersionItems(shown, mcAll), keep);
+  };
+  /** Узгоджує обидва списки: версії гри — під завантажувач, завантажувачі — під версію гри. */
+  const sync = () => {
+    syncGame();
+    if (mcAll?.length && !mcDd.value) {
+      resetToVanilla();
+      syncGame();
+    }
+    const mc = mcDd.value;
+    loaderDd.setItems(loaderItems((loader) => loader === form.loader || (vf.modified && Boolean(support) && supports(loader, mc))), form.loader);
+    if (!support) loaderDd.setPending(true);
+    updateNamePlaceholder();
+  };
+  /** Мод увімкнено без придатного завантажувача: перший, що підтримує цю версію гри (Fabric → Forge → NeoForge → Quilt). */
   const autoPickLoader = async () => {
     const mc = mcDd.value;
     const my = ++loaderSeq;
-    const candidates = CUSTOM_LOADERS.filter((loader) => loader !== "vanilla");
+    const candidates = CUSTOM_LOADERS.filter((loader) => runsJavaMods(loader) && supports(loader, mc));
     const select = (loader) => {
       form.loader = loader;
-      loaderDd.setValue(loader);
-      updateNamePlaceholder();
+      sync();
     };
     form.autoLoader = true;
     showError("");
-    // Одразу прибираємо Vanilla, щоб «Створити» під час пошуку не зібрала збірку без модів.
-    select(candidates[0]);
-    setLoaderVersionActive(true);
-    startLoaderLoading();
-    // Список версій гри ще вантажиться — loadMc потім сам викличе loadLoaderVersions.
-    if (!mc) return;
     let failure = null;
-    let answered = false;
+    let answered = !candidates.length;
+    if (candidates.length) {
+      // Одразу прибираємо Vanilla, щоб «Створити» під час пошуку не зібрала збірку без модів.
+      select(candidates[0]);
+      setLoaderVersionActive(true);
+      startLoaderLoading();
+      // Список версій гри ще вантажиться — loadMc потім сам викличе loadLoaderVersions.
+      if (!mc) return;
+    }
     for (const loader of candidates) {
       let list = [];
       try {
@@ -219,14 +284,13 @@ export async function openCreateDialog() {
       await settled();
       if (my !== loaderSeq) return;
       select(loader);
+      loadedPair = pair();
       showLoaderVersions(list);
       return;
     }
     // Жоден не підійшов — назад на Vanilla.
-    select("vanilla");
-    form.autoLoader = false;
-    for (const { key } of MOD_TOGGLES) form[key] = false;
-    syncModToggles();
+    resetToVanilla();
+    sync();
     setLoaderVersionActive(false);
     showError(answered || !failure ? t("create.noModLoader", { version: mc }) : errHuman(failure));
   };
@@ -237,6 +301,7 @@ export async function openCreateDialog() {
     updateNamePlaceholder();
     const mc = mcDd.value;
     const my = ++loaderSeq;
+    loadedPair = pair();
     if (vanilla || !mc) return;
     startLoaderLoading();
     let list = [];
@@ -247,42 +312,65 @@ export async function openCreateDialog() {
       failure = error;
     }
     if (my !== loaderSeq) return;
-    // Автоматично обраний завантажувач не підтримує нову версію гри — підбираємо інший.
-    if (form.autoLoader && !list.length) return autoPickLoader();
+    if (!list.length && (form.autoLoader || !failure)) {
+      // Завантажувач не має збірок для цієї версії гри: не лишаємо його обраним.
+      if (!failure) rejected.add(pair());
+      return leaveLoader();
+    }
     await settled();
     if (my !== loaderSeq) return;
     showLoaderVersions(list);
     if (failure) showError(errHuman(failure));
   };
+  /** Обраний завантажувач не підтримує версію гри: найближчий сумісний, якщо потрібен мод, інакше Vanilla. */
+  const leaveLoader = () => {
+    if (modsWanted()) return autoPickLoader();
+    resetToVanilla();
+    sync();
+    return loadLoaderVersions();
+  };
   const loadMc = async () => {
-    const previous = mcDd.value;
-    const my = ++mcSeq;
+    mcAll = null;
     mcDd.setLoading(true);
+    // Підтримку завантажувачів бекенд бере з кешу на диску; список версій гри її не чекає.
+    const supportJob = support ? null : invoke("loader_game_versions").catch(() => ({}));
+    let failure = null;
+    let list = [];
     try {
-      const list = await invoke("minecraft_versions", { snapshots: vf.snapshots, releases: vf.releases, old: vf.old });
-      await settled();
-      if (my !== mcSeq) return;
-      const keep = previous && list.some((v) => v.id === previous) ? previous : list.find((v) => v.kind === "release")?.id ?? list[0]?.id ?? "";
-      mcDd.setItems(mcVersionItems(list), keep);
-      showError("");
+      list = await invoke("minecraft_versions", { snapshots: true, releases: true, old: true });
     } catch (error) {
-      if (my !== mcSeq) return;
-      mcDd.setItems([], "");
-      showError(errHuman(error));
+      failure = error;
     }
-    if (my === mcSeq) await loadLoaderVersions();
+    await settled();
+    if (!mcDd.root.isConnected) return;
+    mcAll = list;
+    sync();
+    showError(failure ? errHuman(failure) : "");
+    loadLoaderVersions();
+    if (!supportJob) return;
+    const games = await supportJob;
+    await settled();
+    if (!mcDd.root.isConnected) return;
+    support = Object.fromEntries(Object.entries(games).map(([loader, versions]) => [loader, new Set(versions)]));
+    // Мод увімкнули раніше, ніж стало відомо, хто підтримує цю версію гри, — підбираємо ще раз.
+    if (form.autoLoader && !supports(form.loader, mcDd.value)) return autoPickLoader();
+    sync();
+    if (pair() !== loadedPair) loadLoaderVersions();
   };
   mcDd.opts.onChange = () => {
     showError("");
+    if (!supports(form.loader, mcDd.value)) return leaveLoader();
+    sync();
     loadLoaderVersions();
   };
   loaderDd.opts.onChange = (value) => {
     form.loader = value;
     form.autoLoader = false;
     // Ручний вибір: Vanilla вимикає обидва моди, завантажувач вмикає ті, що гравець сам не вимикав.
-    for (const { key } of MOD_TOGGLES) form[key] = value !== "vanilla" && !optOut.has(key);
+    for (const { key } of MOD_TOGGLES) form[key] = runsJavaMods(value) && !optOut.has(key);
     syncModToggles();
     showError("");
+    sync();
     loadLoaderVersions();
   };
 
@@ -303,7 +391,7 @@ export async function openCreateDialog() {
           const mc = mcDd.value;
           const loaderVersion = form.loader === "vanilla" ? "" : lvDd.value;
           if (!mc || (form.loader !== "vanilla" && !loaderVersion)) {
-            showError(t(!mc ? "create.mc" : "create.noLoader"));
+            showError(mc ? noVersionsText() : t("create.mc"));
             return false;
           }
           const name = $("cName").value.trim() || `${loaderName(form.loader)} ${mc}`;
@@ -312,8 +400,8 @@ export async function openCreateDialog() {
             created = await invoke("create_custom_instance", {
               spec: { name, minecraft_version: mc, loader: form.loader, loader_version: loaderVersion, visibility: form.visibility },
               icon: form.icon ? Array.from(form.icon.bytes) : null,
-              includeSkinMod: form.loader !== "vanilla" && form.skinMod,
-              includeLanMod: form.loader !== "vanilla" && form.lanMod
+              includeSkinMod: runsJavaMods(form.loader) && form.skinMod,
+              includeLanMod: runsJavaMods(form.loader) && form.lanMod
             });
           } catch (error) {
             showError(errHuman(error));
@@ -321,7 +409,7 @@ export async function openCreateDialog() {
             return false;
           }
           // Вікно закрили (Escape), поки збірка створювалась: вона вже на диску — показуємо її.
-          if (!button.isConnected || el.modal.hidden || el.modal.classList.contains("closing")) {
+          if (!button.isConnected || !isShown(el.modal)) {
             addCustomInstance(created);
             renderList();
           }
@@ -348,32 +436,24 @@ export async function openCreateDialog() {
       if (form[key]) optOut.delete(key);
       else optOut.add(key);
       // Мод потребує завантажувача — фільтр «Модифіковані» вмикається сам.
-      if (form[key] && !vf.modified) applyFilter(setVersionFilter({ modified: true }), { reloadMc: false });
+      if (form[key] && !vf.modified) applyFilter(setVersionFilter({ modified: true }));
       if (form[key] && form.loader === "vanilla") autoPickLoader();
     });
   }
-  /** Застосовує фільтр: список версій гри й (для «Модифіковані») список завантажувачів. */
-  const applyFilter = (next, { reloadMc }) => {
+  /** Застосовує фільтр: типи версій гри й (для «Модифіковані») список завантажувачів. */
+  const applyFilter = (next) => {
     vf = next;
-    for (const chip of $("cFilter")?.querySelectorAll("[data-vf]") || []) {
-      chip.classList.toggle("on", Boolean(vf[chip.dataset.vf]));
-      chip.setAttribute("aria-pressed", String(Boolean(vf[chip.dataset.vf])));
-    }
-    loaderDd.setItems(loaderItems(vf.modified), vf.modified ? form.loader : "vanilla");
-    if (!vf.modified && form.loader !== "vanilla") {
-      form.loader = "vanilla";
-      form.autoLoader = false;
-      for (const { key } of MOD_TOGGLES) form[key] = false;
-      syncModToggles();
-      loadLoaderVersions();
-    }
-    if (reloadMc) loadMc();
+    if (!vf.modified && form.loader !== "vanilla") resetToVanilla();
+    sync();
+    if (pair() !== loadedPair) loadLoaderVersions();
   };
   $("cFilter")?.addEventListener("click", (event) => {
     const chip = event.target.closest("[data-vf]");
     if (!chip) return;
     const key = chip.dataset.vf;
-    applyFilter(setVersionFilter({ [key]: !vf[key] }), { reloadMc: key !== "modified" });
+    applyFilter(setVersionFilter({ [key]: !vf[key] }));
+    // Список версій не завантажився (не було мережі) — клік по фільтру пробує ще раз.
+    if (mcAll && !mcAll.length) loadMc();
   });
   // Готовий .zip замість створення з нуля: архів імпортується як нова власна збірка.
   $("cZipBtn")?.addEventListener("click", () => {

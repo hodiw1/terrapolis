@@ -3,6 +3,7 @@
    theme.js; джерело правди — config.json, і після get_init_info вигляд звіряється з ним. */
 (function () {
   try {
+    document.documentElement.setAttribute("data-layout", "classic");
     var saved = JSON.parse(localStorage.getItem("terrapolis.look") || "null");
     if (!saved || saved.v !== 1) return;
     var root = document.documentElement;

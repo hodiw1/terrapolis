@@ -1,14 +1,14 @@
 import { invoke } from "./api.js";
-import { el } from "./dom.js";
+import { $, el } from "./dom.js";
 import { t } from "./i18n.js";
 import { ICONS } from "./icons.js";
 import { renderList } from "./instances.js";
 import { setIsland } from "./island.js";
-import { liftIn, motion } from "./progress.js";
+import { flip, liftIn, motion, siblings } from "./motion.js";
 import { renderNickNote } from "./quick.js";
 import { updateCalm } from "./render.js";
 import { renderDisk } from "./settings.js";
-import { S, activeProfile, current, reduceMotion } from "./state.js";
+import { S, activeProfile, current } from "./state.js";
 import { errHuman } from "./ui.js";
 import { esc, formatRam, formatSize } from "./util.js";
 
@@ -39,6 +39,7 @@ function busyLabel() {
     case "java":
       return t("play.prepJava") + (measuring ? " — " + p + "%" : "");
     case "loader":
+      if (run.stage === "prepare") return t("stage.prepare") + (measuring ? " — " + p + "%" : "");
       return t("play.prepLoader");
     case "libraries":
     case "assets":
@@ -59,32 +60,16 @@ export function schedulePlay() {
     });
   }
 }
-/* Розділена кнопка під час гри:
- *   стан 1 — одна кнопка «Встановити / Оновити / Грати»;
- *   стан 2 — [Гра запущена | бар'єр «Закрити гру»];
- *   стан 3 — [Закрити гру? ✓ ✕ | бар'єр]: ✓ викликає stop_instance, ✕ повертає у стан 2.
+/* Головна кнопка під час гри:
+ *   стан 1 — «Встановити / Оновити / Грати»;
+ *   стан 2 — «Гра запущена», натискання відкриває стан 3;
+ *   стан 3 — на тому ж місці «Закрити гру? ✓ ✕»: ✓ викликає stop_instance, ✕ повертає у стан 2.
  * Якщо гра закрилася сама (подія game-state: exited), кнопка повертається у стан 1. */
 const STOP_YES_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
-let splitTimer = 0;
-/** Сусідні кнопки рядка дій не стрибають, коли головна кнопка змінює ширину (FLIP, лише transform). */
-function flipActions(change) {
-  const nodes = [...el.playWrap.parentElement.children].filter((node) => node !== el.playWrap && !node.hidden);
-  const before = nodes.map((node) => node.getBoundingClientRect());
-  change();
-  nodes.forEach((node, index) => {
-    const rect = node.getBoundingClientRect();
-    const dx = before[index].left - rect.left;
-    const dy = before[index].top - rect.top;
-    if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
-    motion(node, [{ transform: `translate3d(${dx}px, ${dy}px, 0)` }, { transform: "none" }], 420);
-  });
-}
 export function renderPlay() {
   const wrap = el.playWrap;
-  const split = Boolean(S.running);
-  const shown = wrap.classList.contains("split") && !wrap.classList.contains("closing");
-  // Поява / зникнення бар'єра змінює ширину рядка дій — сусідів зсуваємо плавно.
-  if (split !== shown) flipActions(renderPlayNow);
+  // Під час гри кнопка має іншу ширину — сусідів зсуваємо плавно.
+  if (Boolean(S.running) !== wrap.classList.contains("split")) flip(siblings(wrap), renderPlayNow);
   else renderPlayNow();
 }
 function renderPlayNow() {
@@ -100,55 +85,39 @@ function renderSplit() {
     S.stopping = false;
   }
   const confirm = split && S.stopConfirm;
+  wrap.classList.toggle("split", split);
   wrap.classList.toggle("confirm", confirm);
   el.playConfirm.inert = !confirm;
-  el.stopBtn.inert = !split;
-  el.stopBtn.setAttribute("aria-label", t("play.stop"));
-  el.stopBtn.setAttribute("aria-expanded", String(confirm));
+  el.play.inert = confirm;
   el.stopYes.setAttribute("aria-label", t("play.stopYes"));
   el.stopNo.setAttribute("aria-label", t("play.stopNo"));
   el.stopYes.disabled = S.stopping;
   el.stopNo.disabled = S.stopping;
-  el.stopBtn.disabled = S.stopping;
   const yesMode = S.stopping ? "busy" : "idle";
   if (el.stopYes.dataset.mode !== yesMode) {
     el.stopYes.dataset.mode = yesMode;
     el.stopYes.innerHTML = S.stopping ? '<span class="btn-spin" aria-hidden="true"></span>' : STOP_YES_ICON;
   }
   el.stopYes.setAttribute("aria-busy", String(S.stopping));
-
-  const shown = wrap.classList.contains("split") && !wrap.classList.contains("closing");
-  if (split === shown) return;
-  clearTimeout(splitTimer);
-  if (split) {
-    wrap.classList.remove("closing");
-    wrap.classList.add("split");
-  } else {
-    // Спершу бар'єр тане на місці, потім контейнер повертає звичайну ширину.
-    wrap.classList.add("closing");
-    splitTimer = setTimeout(() => {
-      if (!wrap.classList.contains("closing")) return;
-      flipActions(() => wrap.classList.remove("split", "closing"));
-    }, reduceMotion.matches ? 0 : 170);
-  }
 }
-/** Бар'єр: відкрити / сховати підтвердження «Закрити гру?». */
-export function onStopToggle() {
+/** Натискання на «Гра запущена»: підтвердження «Закрити гру?». */
+export function onStopAsk() {
   if (!S.running || S.stopping) return;
-  S.stopConfirm = !S.stopConfirm;
+  S.stopConfirm = true;
   renderPlay();
-  if (S.stopConfirm) el.stopNo.focus({ preventScroll: true });
-  else if (el.playConfirm.contains(document.activeElement)) el.stopBtn.focus({ preventScroll: true });
+  el.stopNo.focus({ preventScroll: true });
 }
 export function onStopCancel() {
   if (!S.stopConfirm || S.stopping) return;
   const refocus = el.playConfirm.contains(document.activeElement);
   S.stopConfirm = false;
   renderPlay();
-  if (refocus) el.stopBtn.focus({ preventScroll: true });
+  if (refocus) el.play.focus({ preventScroll: true });
 }
 /** ✓ — примусово закрити запущену гру (stop_instance завершує дерево процесів). */
-export async function onStopConfirm() {
+export async function onStopConfirm(event) {
+  // Другий клік подвійного натискання на «Гра запущена» міг влучити в ✓.
+  if (event.detail > 1) return;
   const id = S.running;
   if (!id || !S.stopConfirm || S.stopping) return;
   S.stopping = true;
@@ -178,7 +147,7 @@ export async function onStopConfirm() {
  * api.github.com тощо) — окремий контур і сюди не впливає: `S.view.offline` бекенд ставить
  * лише тоді, коли не відповіло жодне дзеркало збірок.
  */
-export function hasPackUpdate(inst) {
+function hasPackUpdate(inst) {
   if (!inst || inst.custom || !inst.installed || S.view?.offline) return false;
   return Boolean(inst.update_available || (inst.remote_version && inst.remote_version !== inst.local_version));
 }
@@ -190,18 +159,17 @@ function renderPlayButton() {
   let disabled = false;
   let mode = "play";
 
-  if (S.viewError) {
+  if (S.running) {
+    label = S.running === inst?.id ? t("play.running") : t("play.otherRunning");
+    sub = t("play.subRunning");
+    mode = "running";
+  } else if (S.viewError) {
     label = t("common.retry");
     mode = "update";
   } else if (!inst) {
     label = S.view ? t("play.choose") : t("play.wait");
     disabled = true;
     mode = "";
-  } else if (S.running) {
-    label = S.running === inst.id ? t("play.running") : t("play.otherRunning");
-    sub = t("play.subRunning");
-    disabled = true;
-    mode = "running";
   } else if (S.busy) {
     disabled = true;
     mode = "busy";
@@ -252,7 +220,7 @@ function renderPlayButton() {
       );
     }
   }
-  const shape = label.replace(/[d.,]+/g, "#");
+  const shape = label.replace(/[\d.,]+/g, "#");
   if (el.playLabel.dataset.shape !== shape) {
     if (el.playLabel.dataset.shape !== undefined) liftIn(el.playLabel.parentElement);
     el.playLabel.dataset.shape = shape;
@@ -287,6 +255,9 @@ function renderPlayButton() {
 }
 export function renderRamNote() {
   const inst = current();
+  const badge = $("badgeRam");
+  badge.hidden = !inst || !S.settings;
+  if (S.settings) badge.textContent = t("home.ramBadge", { ram: formatRam(S.settings.ram_mb) });
   const rec = Math.min(inst?.recommended_ram_mb || 0, S.maxRam);
   const cur = S.settings?.ram_mb || 0;
   const show = Boolean(inst && rec && cur && cur < rec && !S.busy);

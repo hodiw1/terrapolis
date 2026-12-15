@@ -2,6 +2,7 @@ import { invoke } from "./api.js";
 import { $, el } from "./dom.js";
 import { lang, t } from "./i18n.js";
 import { setIsland } from "./island.js";
+import { loadLayout } from "./layout.js";
 import { S } from "./state.js";
 import { CUSTOM_THEME, DEFAULT_THEME, LOOK_DEFAULT, THEMES, accentTokens, applyLook, currentScheme, markTheme, normalizeHex, onSchemeChange, renderThemeGrid, setMaterial } from "./theme.js";
 import { errText } from "./util.js";
@@ -150,7 +151,7 @@ function paintMaterial(current) {
 }
 function paint() {
   const current = look();
-  for (const group of document.querySelectorAll("#settings-appearance [data-look]")) {
+  for (const group of document.querySelectorAll('#settings-appearance [data-look]:not([data-look="layout_mode"])')) {
     const value = String(current[group.dataset.look]);
     for (const button of group.querySelectorAll("[data-v]")) {
       const on = button.dataset.v === value;
@@ -177,6 +178,7 @@ export function loadAppearance() {
   clearTimeout(saveTimer);
   S.settings.appearance = look();
   applyLook(S.settings.theme, S.settings.appearance);
+  loadLayout();
   syncWindow();
 }
 /** Вкладку «Налаштування» відкрито або змінилася мова. */
@@ -221,6 +223,8 @@ export function initAppearance() {
     const button = event.target.closest("[data-look] [data-v]");
     if (!button) return;
     const field = button.closest("[data-look]").dataset.look;
+    // Макет перемикає layout.js — і тут, і у верхній панелі.
+    if (field === "layout_mode") return;
     const value = field === "ui_scale" ? Number(button.dataset.v) : button.dataset.v;
     if (field === "backdrop_material") {
       refused = supports(value) ? "" : value;

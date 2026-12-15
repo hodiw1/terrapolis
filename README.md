@@ -11,7 +11,7 @@
 *Lightweight and fast desktop game launcher: manage modpacks, customize mods, play with friends, and join community projects*
 
 <p>
-  <img src="https://img.shields.io/badge/Release-v0.5.5-22c55e?style=for-the-badge&logo=github&logoColor=white" alt="Release v0.5.5" />
+  <img src="https://img.shields.io/badge/Release-v0.6.0-22c55e?style=for-the-badge&logo=github&logoColor=white" alt="Release v0.6.0" />
   <img src="https://img.shields.io/badge/Core-Rust-dea584?style=for-the-badge&logo=rust&logoColor=black" alt="Rust" />
   <img src="https://img.shields.io/badge/Engine-Tauri_v2-24C8DB?style=for-the-badge&logo=tauri&logoColor=white" alt="Tauri v2" />
   <img src="https://img.shields.io/badge/UI-WebView2-0078D7?style=for-the-badge&logo=microsoftedge&logoColor=white" alt="WebView2" />
@@ -38,7 +38,7 @@
 - ⚡ **Нативна архітектура (Rust + WebView2):** миттєвий старт із дискового кешу, модульний інтерфейс, фонове хешування файлів і нативні діалоги вибору файлів Windows.
 - 👤 **Акаунт, 3D-скіни та друзі:** унікальний `@username` із прив'язкою до пристрою, кодом відновлення та можливістю повного видалення профілю; до 5 ігрових ніків зі скінами в інтерактивному **3D-прев'ю** (з підтримкою другого шару), список друзів, **Rich Presence** із живим таймером ігрової сесії та режим невидимки.
 - 🤝 **Спільні збірки з друзями:** налаштування видимості власних збірок (*Приватна*, *Публічна для друзів*, *За проханням*), система запитів на доступ і встановлення збірок друзів в один клік.
-- 🧩 **Власні збірки:** підтримка *Vanilla, Fabric, Forge, NeoForge, Quilt*, імпорт та експорт архівів `.zip`, автоматичне завантаження **Java (Adoptium Temurin JRE)** і потрібних модлоадерів.
+- 🧩 **Власні збірки:** підтримка *Vanilla, Fabric, Forge, NeoForge, Quilt* і нативного клієнта *[Horizon (Rust)](https://github.com/horizon-rust/horizon)* для Minecraft 26.3 (потрібна ліцензійна гра й ресурси, підготовлені офіційним Horizon Launcher), імпорт та експорт архівів `.zip`, автоматичне завантаження **Java (Adoptium Temurin JRE)** і потрібних модлоадерів.
 - 🛒 **Каталог контенту:** пошук і встановлення модів, ресурс-паків, шейдерів (із підказкою та встановленням Iris / Oculus) і готових збірок (`.mrpack` з Modrinth, `.zip` з CurseForge) із фільтрацією під версію гри та завантажувач.
 - 🌐 **Проєкти спільноти:** підключення за кодом або `owner/repo`, перегляд списку публічних проєктів, швидка синхронізація збірок через дзеркала без затримок CDN та перевірка цілісності файлів за **SHA-256**.
 - 🛡️ **Дзеркала, офлайн-режим і захист даних:** автоматичний вибір найшвидшого дзеркала, автономний запуск встановлених збірок без інтернету, збереження особистих світів гравця (`saves/`) під час оновлення й ремонту, а також утиліта **Manifest Builder** для авторів проєктів: публікація збірки в один клік (SHA-256, `manifest.json`, `projects.json`, git push).
@@ -60,17 +60,39 @@
 ### 📥 Встановлення
 
 1. Перейдіть у розділ **[Releases](../../releases)** цього репозиторію.
-2. Відкрийте актуальний випуск **`v0.5.5`**.
+2. Відкрийте актуальний випуск **`v0.6.0`**.
 3. У блоці **Assets** завантажте інсталятор **`terrapolis-installer.exe`** або портативну версію **`terrapolis-portable.exe`**.
 4. Запустіть лаунчер, пройдіть початкове налаштування профілю та обирайте збірку або підключайте проєкт спільноти.
+
+### 🔨 Збірка з вихідного коду
+
+Потрібні Windows 10/11, [Rust](https://rustup.rs) (stable, MSVC) і Visual Studio Build Tools з компонентом «Desktop development with C++».
+
+```powershell
+git clone https://github.com/hodiw1/terrapolis.git
+cd terrapolis
+cargo install tauri-cli --version "^2" --locked
+cd src-tauri
+cargo tauri build
+```
+
+Готові файли: `target/release/Terrapolis.exe` та інсталятор у `target/release/bundle/nsis/`. Хеш власної збірки може відрізнятися від релізного: він залежить від версії компілятора й середовища.
+
+**Перевірка файлів релізу.** Релізи збирає [GitHub Actions](../../actions) з коду цього репозиторію. Починаючи з `v0.6.0`, до них додаються `SHA256SUMS.txt` і підпис походження GitHub:
+
+```powershell
+Get-FileHash .\terrapolis-installer.exe -Algorithm SHA256
+gh attestation verify .\terrapolis-installer.exe --repo hodiw1/terrapolis
+```
 
 ### 🗺️ Roadmap розвитку
 
 - ✅ **`v0.1.x – v0.2.x`** — Базовий каркас на Rust + Tauri v2, мульти-проєктна архітектура та графітовий UI.
 - ✅ **`v0.3.x`** — Запуск і створення збірок, система дзеркал, офлайн-режим, дебагер цілісності, підтримка стартових світів (`saves/`) та слайд-шоу фонів.
 - ✅ **`v0.4.x`** — Самостійний режим без обов'язкового проєкту, каталог контенту, акцентні палітри, єдиний акаунт `@username`, друзі з Rich Presence, спільні збірки та код відновлення.
-- 🚀 **`v0.5.x`** *(актуальний етап)* — Модульна архітектура фронтенду, швидка синхронізація дзеркал без затримок CDN, оновлені вкладки «Акаунт» і «Налаштування», обов'язкові оновлення клієнта та швидка публікація в `manifest-builder` з автоматичним оновленням `projects.json`.
-- 🔮 **`v0.6.x+`** — Подальший розвиток платформи та нові можливості спільноти.
+- ✅ **`v0.5.x`** — Модульна архітектура фронтенду, швидка синхронізація дзеркал без затримок CDN, оновлені вкладки «Акаунт» і «Налаштування», обов'язкові оновлення клієнта та швидка публікація в `manifest-builder` з автоматичним оновленням `projects.json`.
+- 🚀 **`v0.6.x`** *(актуальний етап)* — Новий макет «Переоформлений» із власними фонами та фільтрами збірок, плавніші анімації й менше навантаження на WebView2, підтримка нативного Rust-клієнта **Horizon**.
+- 🔮 **`v0.7.x+`** — Подальший розвиток платформи та нові можливості спільноти.
 
 ### 📄 Ліцензія
 
@@ -91,7 +113,7 @@ By relying on the native Windows **WebView2** runtime and a compiled **Rust** ba
 - ⚡ **Native Architecture (Rust + WebView2):** instant startup from disk cache, modular UI, multi-threaded file hashing, and native Windows file dialogs.
 - 👤 **Account, 3D Skins & Friends:** unique `@username` tied to your device with a recovery code and full account deletion option; up to 5 in-game nicknames with individual skins in an interactive **3D viewer** (including outer layer support), friends list, **Rich Presence** with a live session timer, and invisible mode.
 - 🤝 **Sharing Modpacks with Friends:** configurable visibility for custom instances (*Private*, *Public for friends*, *On request*), access request workflow, and one-click installation of shared packs.
-- 🧩 **Custom Modpacks:** support for *Vanilla, Fabric, Forge, NeoForge, and Quilt*, `.zip` archive import/export, and automatic setup of **Java (Adoptium Temurin JRE)** and mod loaders.
+- 🧩 **Custom Modpacks:** support for *Vanilla, Fabric, Forge, NeoForge, and Quilt*, plus the native *[Horizon (Rust)](https://github.com/horizon-rust/horizon)* client for Minecraft 26.3 (requires a licensed copy of the game and resources prepared by the official Horizon Launcher), `.zip` archive import/export, and automatic setup of **Java (Adoptium Temurin JRE)** and mod loaders.
 - 🛒 **Content Catalog:** search and install mods, resource packs, shaders (with Iris / Oculus detection and one-click install), and ready-to-play modpacks (`.mrpack` from Modrinth, `.zip` from CurseForge) filtered by game version and loader.
 - 🌐 **Community Projects:** connect via project code or `owner/repo`, browse public projects, synchronize modpacks rapidly across mirrors without CDN caching delays, and verify file integrity with **SHA-256**.
 - 🛡️ **Mirrors, Offline Mode & Data Protection:** automatic selection of the fastest mirror, offline launch for installed instances, preservation of player worlds (`saves/`) during updates and repairs, plus the **Manifest Builder** tool for project maintainers: one-click publishing (SHA-256, `manifest.json`, `projects.json`, git push).
@@ -113,17 +135,39 @@ By relying on the native Windows **WebView2** runtime and a compiled **Rust** ba
 ### 📥 Installation
 
 1. Go to the **[Releases](../../releases)** page of this repository.
-2. Open the latest **`v0.5.5`** release.
+2. Open the latest **`v0.6.0`** release.
 3. Under **Assets**, download either the Windows installer **`terrapolis-installer.exe`** or the standalone portable executable **`terrapolis-portable.exe`**.
 4. Launch Terrapolis, complete the initial profile setup, and create a modpack or connect to a community project.
+
+### 🔨 Build from source
+
+You need Windows 10/11, [Rust](https://rustup.rs) (stable, MSVC) and Visual Studio Build Tools with the "Desktop development with C++" workload.
+
+```powershell
+git clone https://github.com/hodiw1/terrapolis.git
+cd terrapolis
+cargo install tauri-cli --version "^2" --locked
+cd src-tauri
+cargo tauri build
+```
+
+Output: `target/release/Terrapolis.exe` and the installer in `target/release/bundle/nsis/`. The hash of your own build may differ from the release: it depends on the compiler version and environment.
+
+**Verifying release files.** Releases are built by [GitHub Actions](../../actions) from the code in this repository. Starting with `v0.6.0`, they include `SHA256SUMS.txt` and a GitHub provenance attestation:
+
+```powershell
+Get-FileHash .\terrapolis-installer.exe -Algorithm SHA256
+gh attestation verify .\terrapolis-installer.exe --repo hodiw1/terrapolis
+```
 
 ### 🗺️ Roadmap
 
 - ✅ **`v0.1.x – v0.2.x`** — Core architecture on Rust + Tauri v2, multi-project structure, and graphite UI.
 - ✅ **`v0.3.x`** — Modpack launching and creation, mirror fallback system, offline mode, integrity debugger, starter worlds (`saves/`), and background slideshows.
 - ✅ **`v0.4.x`** — Standalone mode without a required project, content catalog, accent palettes, unified `@username` accounts, friends with Rich Presence, shared modpacks, and recovery codes.
-- 🚀 **`v0.5.x`** *(current)* — Modular frontend architecture, fast mirror synchronization without CDN delays, redesigned Account and Settings views, required client updates, and fast publishing in `manifest-builder` with automatic `projects.json` updates.
-- 🔮 **`v0.6.x+`** — Further platform improvements and new community features.
+- ✅ **`v0.5.x`** — Modular frontend architecture, fast mirror synchronization without CDN delays, redesigned Account and Settings views, required client updates, and fast publishing in `manifest-builder` with automatic `projects.json` updates.
+- 🚀 **`v0.6.x`** *(current)* — New "Redesigned" layout with custom backgrounds and modpack filters, smoother animations with a lighter WebView2 load, and support for the native Rust client **Horizon**.
+- 🔮 **`v0.7.x+`** — Further platform improvements and new community features.
 
 ### 📄 License
 

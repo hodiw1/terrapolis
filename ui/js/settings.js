@@ -62,7 +62,7 @@ let presetSig = "";
 const presetName = (preset) => t("preset." + (PRESETS.includes(preset) ? preset : "medium"));
 const defaultPreset = () => S.settings?.graphics_preset || "medium";
 /** Пресет, який діє для збірки: власний або стандартний. */
-export function instancePreset(inst) {
+function instancePreset(inst) {
   return PRESETS.includes(inst?.graphics_preset) ? inst.graphics_preset : defaultPreset();
 }
 /** Збірка проєкту, якої ще немає на диску: обрати пресет саме для неї можна після встановлення. */
@@ -138,7 +138,7 @@ export function renderPreset() {
 }
 
 /** Зберігає пресет збірки (`""` — як стандартний) і одразу застосовує його до її options.txt. */
-export async function setInstancePreset(id, preset) {
+async function setInstancePreset(id, preset) {
   const inst = S.view?.instances.find((i) => i.id === id);
   if (!inst) return null;
   const change = await invoke("set_instance_preset", { instanceId: id, preset });
@@ -419,8 +419,9 @@ function renderMirrors() {
 }
 export async function saveSettingsPatch(patch) {
   const view = await invoke("save_settings", { patch });
-  // Палітру й оформлення веде appearance.js: його новіша зміна могла ще не дійти до бекенда.
-  if (view) S.settings = { ...S.settings, ...view, theme: S.settings.theme, appearance: S.settings.appearance };
+  // Палітру, оформлення, макет і стандартний фон ведуть appearance.js, layout.js і backdrop.js: їхня новіша зміна могла ще не дійти до бекенда.
+  const { theme, appearance, layout_mode, hero_backdrop } = S.settings;
+  if (view) S.settings = { ...S.settings, ...view, theme, appearance, layout_mode, hero_backdrop };
   return view;
 }
 let diskSig = "";

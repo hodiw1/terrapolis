@@ -8,12 +8,15 @@ use reqwest::Client;
 use serde::{Deserialize, Serialize};
 
 use crate::config::new_id;
+use crate::constants::HORIZON_MINECRAFT_VERSION;
 use crate::error::{fail, Result};
+use crate::horizon;
 use crate::i18n::tr;
 use crate::loaders::LoaderKind;
 use crate::manifest::{is_safe_token, LoaderSpec, Manifest};
 use crate::mods::{self, load_records, ContentKind, ModRecord};
 use crate::paths::Paths;
+use crate::t;
 use crate::util::{fetch_json, verify_file, Checksum};
 
 pub(crate) const VERSION_MANIFEST_URL: &str =
@@ -87,6 +90,7 @@ const LAN_MOD_FILE: &str = "lanserverproperties-1.0.jar";
 const LAN_MOD_SHA1: &str = "2afe8181d301fefffad17b06ef54b79ad8158a40";
 
 /// Моди з модалки створення потребують завантажувача (Fabric, Forge, NeoForge або Quilt).
+/// Horizon — нативний клієнт: Java-моди (CustomSkinLoader, LAN) у ньому не працюють.
 pub fn supports_mods(loader: &str) -> bool {
     matches!(loader, "fabric" | "forge" | "neoforge" | "quilt")
 }
@@ -330,6 +334,13 @@ fn validate(spec: &mut CustomSpec) -> Result<()> {
             "Choose a loader version",
         ));
     }
+    if kind == LoaderKind::Horizon && spec.minecraft_version != HORIZON_MINECRAFT_VERSION {
+        return fail(t!(
+            "Horizon (Rust) працює лише з Minecraft {}",
+            "Horizon (Rust) only works with Minecraft {}",
+            HORIZON_MINECRAFT_VERSION
+        ));
+    }
     Ok(())
 }
 
@@ -446,15 +457,15 @@ fn looks_unstable(version: &str) -> bool {
 }
 
 #[derive(Deserialize)]
-struct NeoVersions {
-    versions: Vec<String>,
+pub(crate) struct NeoVersions {
+    pub(crate) versions: Vec<String>,
 }
 
-async fn fetch_text(client: &Client, url: &str) -> Result<String> {
+pub(crate) async fn fetch_text(client: &Client, url: &str) -> Result<String> {
     Ok(client.get(url).send().await?.error_for_status()?.text().await?)
 }
 
-fn xml_versions(xml: &str) -> Vec<String> {
+pub(crate) fn xml_versions(xml: &str) -> Vec<String> {
     xml.split("<version>")
         .skip(1)
         .filter_map(|part| part.split("</version>").next())
@@ -462,8 +473,9 @@ fn xml_versions(xml: &str) -> Vec<String> {
         .collect()
 }
 
-/// Префікс версій NeoForge для версії Minecraft: 1.21.1 → "21.1.", 1.21 → "21.0.", 26.1 → "26.1.".
-fn neoforge_prefix(mc: &str) -> String {
+/// Префікс версій NeoForge для версії Minecraft: 1.21.1 → "21.1.", 1.21 → "21.0.", 26.1 → "26.1.0.",
+/// 26.1.1 → "26.1.1." (без нуля «26.1.» захопило б і збірки для 26.1.1 та 26.1.2).
+pub(crate) fn neoforge_prefix(mc: &str) -> String {
     match mc.strip_prefix("1.") {
         Some(rest) => {
             let mut parts = rest.split('.');
@@ -471,6 +483,7 @@ fn neoforge_prefix(mc: &str) -> String {
             let minor = parts.next().unwrap_or("0");
             format!("{major}.{minor}.")
         }
+        None if mc.matches('.').count() == 1 => format!("{mc}.0."),
         None => format!("{mc}."),
     }
 }
@@ -483,11 +496,15 @@ pub async fn loader_versions(client: &Client, loader: &str, mc: &str) -> Result<
         return fail(tr("Обери версію Minecraft", "Choose a Minecraft version"));
     }
     let kind = LoaderKind::parse(loader)?;
+    // Теги релізів GitHub уже впорядковані й мають власні позначки.
+    if kind == LoaderKind::Horizon {
+        return Ok(horizon::loader_versions(client, None, mc).await);
+    }
     // Стабільні версії за даними meta-сервера (Fabric) і рекомендована (Forge promotions).
     let mut stable_flags: std::collections::HashMap<String, bool> = std::collections::HashMap::new();
     let mut promoted: Option<String> = None;
     let mut out: Vec<String> = match kind {
-        LoaderKind::Vanilla => Vec::new(),
+        LoaderKind::Vanilla | LoaderKind::Horizon => Vec::new(),
         LoaderKind::Fabric | LoaderKind::Quilt => {
             let url = if kind == LoaderKind::Quilt {
                 format!("https://meta.quiltmc.org/v3/versions/loader/{mc}")
@@ -547,7 +564,8 @@ pub async fn loader_versions(client: &Client, loader: &str, mc: &str) -> Result<
                 let mut list: Vec<String> = list
                     .versions
                     .into_iter()
-                    .filter(|v| v.starts_with(&prefix))
+                    // «+snapshot-1» — збірки під снапшоти, а не під саму версію гри.
+                    .filter(|v| v.starts_with(&prefix) && !v.contains('+'))
                     .collect();
                 list.reverse();
                 list
@@ -606,10 +624,35 @@ mod tests {
             assert!(supports_mods(loader), "{loader}");
         }
         assert!(!supports_mods("vanilla"));
+        assert!(!supports_mods("horizon"));
         assert!(!supports_mods(""));
         assert!(crate::mods::check_api_id(SKIN_MOD_PROJECT).is_ok());
         for project in LAN_MOD_PROJECTS {
             assert!(mods::check_api_id(project).is_ok(), "{project}");
+        }
+    }
+
+    #[test]
+    fn horizon_loader_is_validated_and_skips_java() {
+        let spec = |mc: &str, version: &str| CustomSpec {
+            name: "Rust".into(),
+            minecraft_version: mc.into(),
+            loader: " Horizon ".into(),
+            loader_version: version.into(),
+            ..CustomSpec::default()
+        };
+        for tag in ["nightly", "v0.2.97", "v2026.10.16.01"] {
+            let mut spec = spec(HORIZON_MINECRAFT_VERSION, tag);
+            validate(&mut spec).unwrap();
+            assert_eq!((spec.loader.as_str(), spec.loader_version.as_str()), ("horizon", tag));
+            let manifest = spec.to_manifest();
+            assert!(!LoaderKind::parse(&manifest.loader.kind).unwrap().needs_java());
+        }
+        assert!(validate(&mut spec("1.21.1", "nightly")).is_err());
+        assert!(validate(&mut spec(HORIZON_MINECRAFT_VERSION, "")).is_err());
+        assert!(validate(&mut spec(HORIZON_MINECRAFT_VERSION, "../x")).is_err());
+        for loader in ["vanilla", "fabric", "forge", "neoforge", "quilt"] {
+            assert!(LoaderKind::parse(loader).unwrap().needs_java(), "{loader}");
         }
     }
 

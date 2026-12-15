@@ -5,22 +5,22 @@ export const MB = 1024 * 1024;
 /* Скорочені анімації: або так налаштовано у Windows, або гравець обрав «Скорочені» / «Без анімацій». */
 const systemReduce = matchMedia("(prefers-reduced-motion: reduce)");
 const motionWatchers = new Set();
-let motionMode = "full";
+let chosenMotion = "full";
+/** Чинний режим `full` | `reduced` | `none`: системне «менше руху» пом'якшує повний до скороченого. */
+export const motionMode = () => (chosenMotion === "full" && systemReduce.matches ? "reduced" : chosenMotion);
 export const reduceMotion = {
   get matches() {
-    return motionMode !== "full" || systemReduce.matches;
+    return motionMode() !== "full";
   },
-  addEventListener(type, watcher) {
-    systemReduce.addEventListener?.(type, watcher);
-    motionWatchers.add(watcher);
-  }
+  addEventListener: (type, watcher) => motionWatchers.add(watcher)
 };
-/** `full` | `reduced` | `none` — з налаштувань (викликає theme.js). */
+/** Режим із налаштувань (викликає theme.js); CSS читає його з data-motion. */
 export function setMotionMode(mode) {
-  if (mode === motionMode) return;
-  motionMode = mode;
+  chosenMotion = mode;
+  document.documentElement.dataset.motion = motionMode();
   for (const watcher of motionWatchers) watcher();
 }
+systemReduce.addEventListener("change", () => setMotionMode(chosenMotion));
 /** CurseForge у каталозі контенту (потрібен API-ключ гравця). Має збігатися з
  *  `ENABLE_CURSEFORGE` у src-tauri/src/constants.rs. */
 export const ENABLE_CURSEFORGE = true;

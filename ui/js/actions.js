@@ -13,7 +13,7 @@ import { refreshSettings } from "./settings.js";
 import { MB, S, activeProfile, current } from "./state.js";
 import { toast } from "./toast.js";
 import { confirmDialog, copyText, errHuman, openModal, showError } from "./ui.js";
-import { esc, formatSize } from "./util.js";
+import { esc, formatSize, isHorizon } from "./util.js";
 
 /** «Грати». `options.server` — «Зайти на сервер» з менеджера серверів (автопідключення після старту). */
 export async function onPlay(options = {}) {
@@ -36,7 +36,7 @@ export async function onPlay(options = {}) {
   }
   S.busy = "play";
   S.phase = "checking";
-  startProgress(inst.custom ? "custom" : "play");
+  startProgress(!inst.custom ? "play" : isHorizon(inst.loader) ? "native" : "custom");
   renderPlay();
   try {
     const result = await invoke("play", { instanceId: inst.id, server });

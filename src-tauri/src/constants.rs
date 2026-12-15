@@ -25,6 +25,23 @@ pub const DEFAULT_PRESET: &str = "medium";
 /// Щоб приховати платформу, досить змінити прапорець на `false` (і `ENABLE_CURSEFORGE` у `ui/js/state.js`).
 pub const ENABLE_CURSEFORGE: bool = true;
 
+// ───────────────────────────── Horizon (Rust) ─────────────────────────────
+
+/// Horizon (Minecraft: Rust Edition) — неофіційний нативний клієнт: https://github.com/horizon-rust/horizon
+pub const HORIZON_GITHUB_OWNER: &str = "horizon-rust";
+pub const HORIZON_GITHUB_REPO: &str = "horizon";
+/// Архів клієнта для Windows у релізі; за ним клієнтські релізи відрізняються від лаунчера й SDK.
+pub const HORIZON_WINDOWS_ASSET: &str = "horizon-windows-x64.zip";
+/// Рухомий тег, під яким виходить актуальний клієнт.
+pub const HORIZON_NIGHTLY_TAG: &str = "nightly";
+/// Єдина версія Minecraft, яку підтримує Horizon (та сама — `HORIZON_MC` у `ui/js/util.js`).
+pub const HORIZON_MINECRAFT_VERSION: &str = "26.3";
+pub const HORIZON_CLIENT_EXE: &str = "horizon-client.exe";
+pub const HORIZON_PREPARE_EXE: &str = "horizon-prepare.exe";
+/// Java для `horizon-prepare.exe`, якщо `research-lock.json` збірки її не називає.
+pub const HORIZON_JAVA_MAJOR: u32 = 25;
+pub const HORIZON_MODS_URL: &str = "https://playhorizon.dev/mods";
+
 // ───────────────────────────── хмара (Supabase) ─────────────────────────────
 //
 // Акаунти `@username`, друзі, Rich Presence і спільні збірки. Схема бази, RPC-функції та

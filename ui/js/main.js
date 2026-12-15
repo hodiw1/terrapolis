@@ -3,19 +3,22 @@ import { onDebug, onDelete, onForget, onImport, onPlay, onRepair } from "./actio
 import { invoke, listen, once } from "./api.js";
 import { initAppearance, loadAppearance } from "./appearance.js";
 import { preloadSound, testSound } from "./audio.js";
+import { initBackdrop } from "./backdrop.js";
 import { modCategoryCache, onModpackProgress, openContentDialog } from "./catalog.js";
 import { $, el } from "./dom.js";
 import { Dropdown } from "./dropdown.js";
 import { renderAuthorBadge, renderHero, toggleAuthor } from "./hero.js";
 import { applyI18n, setCurrentLang, t } from "./i18n.js";
 import { setDiagnosticActions, showCrashDiagnosis, showDiagnosedError } from "./diagnostics.js";
-import { availablePacks, closeMenu, loadProject, openFolder, openMenu, renderList, scheduleServerPing, selectInstance, stopServerPing } from "./instances.js";
+import { availablePacks, loadProject, openFolder, openMenu, renderList, scheduleServerPing, selectInstance, stopServerPing } from "./instances.js";
 import { closeIsland, setIsland, toggleIsland } from "./island.js";
+import { initLayout, openCatalogPage } from "./layout.js";
 import { openManageDialog } from "./manage.js";
+import { closeMenu } from "./menu.js";
 import { initNickPicker } from "./quick.js";
 import { whenIdle } from "./motion.js";
 import { OB, markPicked, onMigrate, onObSkip, onObStep1, onObTheme, onOnboardingSubmit, onProjectPick, onRecoverClick, setObStep, showApp, showMigration, showOnboarding, userState } from "./onboarding.js";
-import { onStopCancel, onStopConfirm, onStopToggle, renderPlay } from "./play.js";
+import { onStopCancel, onStopConfirm, onStopAsk, renderPlay } from "./play.js";
 import { applyProfiles, nickState, onAddProfile, onProfileAction, pickSkin, renderProfiles } from "./profiles.js";
 import { onLauncherStatus, setProgress, setStep } from "./progress.js";
 import { onChangelogClick, onLeave, onSwitchProject, renderProject, setLoading } from "./project.js";
@@ -27,7 +30,7 @@ import { cleanQuery, downloadFriendPack, hideFriendSearch, loadSocial, lowercase
 import { S, current, dormant, reduceMotion } from "./state.js";
 import { toast } from "./toast.js";
 import { hideTip } from "./tooltip.js";
-import { closeModal, confirmDialog, copyText, openModal, setErrorDiagnoser, showError } from "./ui.js";
+import { closeModal, confirmDialog, copyText, setErrorDiagnoser, showError } from "./ui.js";
 import { initTools, onExportChoose, openCoopWizard, openCreateChooser, openGpuDialog, openImportHub, openInspector, openModUpdates } from "./tools.js";
 import { checkUpdate, checkWebview, onSync, onUpdateProgress, startUpdateInstall } from "./updates.js";
 import { errText, esc, formatRam } from "./util.js";
@@ -163,14 +166,16 @@ function bindEvents() {
     }
     const tab = event.target.closest("[data-tab]");
     if (tab) {
-      switchTab(tab.dataset.tab);
+      if (tab.dataset.tab === "catalog") openCatalogPage();
+      else switchTab(tab.dataset.tab);
       return;
     }
-    if (!el.instMenu.hidden && !event.target.closest("#instMenu") && !event.target.closest("[data-more]")) closeMenu();
+    if (!event.target.closest("#instMenu, #heroMenu, [data-more]")) closeMenu();
     if (!el.accountPop.hidden && !event.target.closest("#accountPop") && !event.target.closest("#topProfile")) closeAccountPop();
     if (!el.friendSearch.hidden && !event.target.closest("#friendSearch") && !event.target.closest("#friendForm")) hideFriendSearch();
-    if (!event.target.closest("#islandWrap")) closeIsland();
   });
+  // У фазі перехоплення: картка згортається й тоді, коли кнопка сама обробляє свій клік.
+  document.addEventListener("pointerdown", (event) => event.target.closest("#islandWrap") || closeIsland(), true);
 
   el.island.addEventListener("click", toggleIsland);
   el.obSoundTest.addEventListener("click", testSound);
@@ -212,16 +217,25 @@ function bindEvents() {
     if (card) selectInstance(card.dataset.id);
   });
 
+  // Правий клік по картці — те саме меню, що й ⋮.
+  el.instList.addEventListener("contextmenu", (event) => {
+    const card = event.target.closest(".inst-card");
+    if (card) openMenu(card, card.dataset.id, { x: event.clientX, y: event.clientY });
+  });
+  $("packAdd").addEventListener("click", openCreateChooser);
+
   el.instList.addEventListener("keydown", (event) => {
     const card = event.target.closest(".inst-card");
     if (!card) return;
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
       selectInstance(card.dataset.id);
-    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    } else if (/^Arrow(Up|Down|Left|Right)$/.test(event.key)) {
+      // Список вертикальний у «Класиці» й горизонтальний у «Переоформленому» — працюють обидві пари.
       event.preventDefault();
-      const cards = [...el.instList.querySelectorAll(".inst-card")];
-      const index = cards.indexOf(card) + (event.key === "ArrowDown" ? 1 : -1);
+      // Картки, приховані фільтром рейки, стрілки минають.
+      const cards = [...el.instList.querySelectorAll(".inst-card")].filter((node) => node.offsetParent);
+      const index = cards.indexOf(card) + (/Down|Right/.test(event.key) ? 1 : -1);
       cards[index]?.focus();
     }
   });
@@ -252,8 +266,7 @@ function bindEvents() {
     else if (act === "delete") onDelete(id);
   });
 
-  el.play.addEventListener("click", onPlay);
-  el.stopBtn.addEventListener("click", onStopToggle);
+  el.play.addEventListener("click", () => (S.running ? onStopAsk() : onPlay()));
   el.stopYes.addEventListener("click", onStopConfirm);
   el.stopNo.addEventListener("click", onStopCancel);
   el.repairBtn.addEventListener("click", () => onRepair());
@@ -497,6 +510,8 @@ function bindEvents() {
   });
   initSettingsNav();
   initAppearance();
+  initLayout();
+  initBackdrop();
   el.checkUpdateBtn.addEventListener("click", async () => {
     setLoading(el.checkUpdateBtn, true);
     S.updateDismissed = false;

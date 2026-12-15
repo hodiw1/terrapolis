@@ -5,10 +5,10 @@ import { lang, t } from "./i18n.js";
 import { ICONS } from "./icons.js";
 import { selectInstance } from "./instances.js";
 import { setIsland } from "./island.js";
-import { holdMotion, MOTION, settled } from "./motion.js";
+import { MOTION, dismiss, holdMotion, settled } from "./motion.js";
 import { setLoading } from "./project.js";
 import { S, dormant } from "./state.js";
-import { closeModal, copyText, errHuman, leave, openModal } from "./ui.js";
+import { closeModal, copyText, errHuman, openModal } from "./ui.js";
 import { esc, formatSize } from "./util.js";
 
 /* ═══════════════════════════ КЕРУВАННЯ ЗБІРКОЮ ═══════════════════════════ */
@@ -31,7 +31,7 @@ function dateText(ms) {
 }
 
 /** Рівень рядка журналу: log4j `[thread/LEVEL]`, `[LEVEL]`; стек-трейси успадковують рівень попереднього рядка. */
-export function lineLevel(text, previous = "info") {
+function lineLevel(text, previous = "info") {
   const tagged = /[[/](FATAL|ERROR|SEVERE|WARN|WARNING|INFO|DEBUG|TRACE)\]/i.exec(text);
   if (tagged) {
     const level = tagged[1].toUpperCase();
@@ -339,7 +339,7 @@ export async function openManageDialog(id = S.activeId, tab = "servers") {
       button.disabled = true;
       try {
         const list = indexed().filter((_, i) => i !== index);
-        await new Promise((resolve) => leave(row, "leaving", 200, resolve));
+        await new Promise((resolve) => dismiss(row, resolve, 200));
         await saveServers(list);
         if (G.editing === index) resetForm();
         setIsland("ok", t("mg.srvRemoved", { name: server.name || server.ip }));
@@ -478,7 +478,7 @@ export async function openManageDialog(id = S.activeId, tab = "servers") {
     if (!node) return;
     G.viewer = null;
     for (const child of sheetHost.children) if (child !== node) child.inert = false;
-    leave(node, "closing", 180, () => node.remove());
+    dismiss(node, () => node.remove());
   };
   const openViewer = async (index) => {
     const shot = G.shots[index];

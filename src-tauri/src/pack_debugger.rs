@@ -297,6 +297,15 @@ pub async fn run(
     manifest: &Manifest,
     offline: bool,
 ) -> Result<DebugReport> {
+    // Horizon (Rust) не завантажує .jar-модів і не має Java-залежностей — звіряти в mods/ нічого.
+    if crate::horizon::is_horizon(&manifest.loader.kind) {
+        return Ok(DebugReport {
+            offline,
+            quarantine: QUARANTINE.to_string(),
+            pack_version: manifest.version.clone(),
+            ..DebugReport::default()
+        });
+    }
     step(app, "debug");
     status(
         app,

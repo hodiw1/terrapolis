@@ -5,12 +5,12 @@ import { renderAuthorBadge } from "./hero.js";
 import { lang, t } from "./i18n.js";
 import { ICONS } from "./icons.js";
 import { setIsland } from "./island.js";
-import { isMoving, settled } from "./motion.js";
+import { dismiss, isMoving, settled } from "./motion.js";
 import { renderNickNote } from "./quick.js";
 import { showSkin } from "./skin3d.js";
 import { drawHead, forgetSkin, loadSkin, renderHeads } from "./skins.js";
 import { NICK_RE, PROFILE_LIMIT, S, activeProfile, current, reduceMotion } from "./state.js";
-import { confirmDialog, errHuman, leave } from "./ui.js";
+import { confirmDialog, errHuman } from "./ui.js";
 import { errText, esc } from "./util.js";
 
 /* ═══════════════════════════ ПРОФІЛІ ═══════════════════════════ */
@@ -156,7 +156,7 @@ export async function onProfileAction(row, action) {
       const view = await invoke("remove_profile", { profileId: id });
       forgetSkin(id);
       // Картка спершу плавно зникає, потім список перебудовується.
-      await new Promise((resolve) => leave(row, "leaving", 240, resolve));
+      await new Promise((resolve) => (row ? dismiss(row, resolve, 240) : resolve()));
       applyProfiles(view);
     }
   } catch (error) {

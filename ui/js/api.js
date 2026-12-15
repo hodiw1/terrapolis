@@ -14,7 +14,3 @@ export async function once(key, action) {
     inFlight.delete(key);
   }
 }
-
-function isPending(key) {
-  return inFlight.has(key);
-}

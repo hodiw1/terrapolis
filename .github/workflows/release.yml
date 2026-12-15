@@ -5,8 +5,11 @@ on:
     tags:
       - "v*"
 
+# id-token і attestations — для підпису походження файлів (attest-build-provenance).
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 jobs:
   build:
@@ -93,6 +96,23 @@ jobs:
             "{0}  {1:N0} B  sha256:{2}" -f $_.Name, $_.Length, (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
           }
 
+      # Формат sha256sum: "<хеш>  <файл>", кінці рядків LF.
+      - name: Write SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          $lines = Get-ChildItem dist -Filter *.exe | Sort-Object Name | ForEach-Object {
+            "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name
+          }
+          [IO.File]::WriteAllText("$PWD/dist/SHA256SUMS.txt", ($lines -join "`n") + "`n")
+          $lines
+
+      # Підпис GitHub: файл зібрано цим workflow з цього коміту.
+      # Перевірка: gh attestation verify terrapolis-installer.exe --repo hodiw1/terrapolis
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/*.exe
+
       # Портативний файл завантажується першим: лаунчери до v0.3.0 беруть перший .exe у релізі.
       - name: Publish release (portable)
         uses: softprops/action-gh-release@v2
@@ -110,3 +130,52 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: dist/manifest-builder.exe
+
+      - name: Publish release (SHA256SUMS)
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/SHA256SUMS.txt
+
+      # Необов'язково: працює, лише якщо в репозиторії є секрет VIRUSTOTAL_API_KEY.
+      # Реліз уже опубліковано, тож збій VirusTotal його не зупиняє.
+      - name: Scan with VirusTotal
+        id: virustotal
+        continue-on-error: true
+        timeout-minutes: 40
+        shell: pwsh
+        env:
+          VIRUSTOTAL_API_KEY: ${{ secrets.VIRUSTOTAL_API_KEY }}
+        run: |
+          if (-not $env:VIRUSTOTAL_API_KEY) {
+            Write-Host "Секрет VIRUSTOTAL_API_KEY не задано, перевірку пропущено"
+            exit 0
+          }
+          $api = "https://www.virustotal.com/api/v3"
+          $headers = @{ "x-apikey" = $env:VIRUSTOTAL_API_KEY }
+          $report = @("", "### VirusTotal", "")
+          foreach ($file in Get-ChildItem dist -Filter *.exe | Sort-Object Name) {
+            $upload = Invoke-RestMethod -Method Post -Uri "$api/files" -Headers $headers -Form @{ file = $file }
+            $result = ""
+            # Безкоштовний ключ дозволяє 4 запити на хвилину, тому пауза 20 с.
+            for ($try = 0; $try -lt 30; $try++) {
+              Start-Sleep -Seconds 20
+              $analysis = (Invoke-RestMethod -Uri "$api/analyses/$($upload.data.id)" -Headers $headers).data.attributes
+              if ($analysis.status -eq "completed") {
+                $s = $analysis.stats
+                $found = $s.malicious + $s.suspicious
+                $result = " ($found / $($found + $s.harmless + $s.undetected))"
+                break
+              }
+            }
+            $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLower()
+            $report += "- [$($file.Name)](https://www.virustotal.com/gui/file/$hash)$result"
+          }
+          $report | Set-Content virustotal.md -Encoding utf8
+          "ready=true" >> $env:GITHUB_OUTPUT
+
+      - name: Add VirusTotal report to the release
+        if: steps.virustotal.outputs.ready == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          body_path: virustotal.md
+          append_body: true

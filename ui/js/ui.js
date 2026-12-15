@@ -1,9 +1,9 @@
+import { syncSlideshow } from "./assets.js";
 import { el } from "./dom.js";
 import { Dropdown } from "./dropdown.js";
 import { t } from "./i18n.js";
 import { ICONS } from "./icons.js";
-import { MOTION, holdMotion } from "./motion.js";
-import { reduceMotion } from "./state.js";
+import { MOTION, conceal, holdMotion, isShown, reveal } from "./motion.js";
 import { hideTip } from "./tooltip.js";
 import { errText, esc } from "./util.js";
 
@@ -35,41 +35,32 @@ export function errHuman(error) {
 
 let modalResolve = null;
 let modalReturnFocus = null;
-let modalCloseTimer = 0;
+/** Каталог готових збірок відкрито сторінкою під верхньою панеллю (макет «Переоформлений»). */
+export const isCatalogPage = () => el.modal.hasAttribute("data-page") && isShown(el.modal);
 export function closeModal(result) {
-  if (el.modal.hidden || el.modal.classList.contains("closing")) return;
-  holdMotion(180);
+  if (!isShown(el.modal)) return;
+  holdMotion(MOTION.out);
   const resolve = modalResolve;
   modalResolve = null;
   Dropdown.closeAll();
   hideTip();
-  const finish = () => {
-    modalCloseTimer = 0;
-    el.modal.hidden = true;
-    el.modal.classList.remove("closing", "xl");
+  conceal(el.modal, () => {
+    el.modal.classList.remove("xl");
     el.modal.dataset.kind = "";
+    syncSlideshow();
     modalReturnFocus?.focus?.();
-  };
-  // Таймер, а не animationend: у згорнутому вікні кадри не малюються, і подія може не прийти.
-  if (reduceMotion.matches || document.hidden) finish();
-  else {
-    el.modal.classList.add("closing");
-    modalCloseTimer = setTimeout(finish, 180);
-  }
+  });
   resolve?.(result);
 }
 /**
  * openModal({icon, tone, title, html, buttons:[{id,label,kind,left,onClick}]}) → Promise<id|null>
- * onClick може повернути false, щоб вікно лишилося відкритим.
+ * onClick може повернути false, щоб вікно лишилося відкритим. `page` — сторінка, а не вікно:
+ * живе всередині .app, тож верхня панель, острів і меню лишаються над нею та доступними.
  */
-export function openModal({ icon = "", tone = "", title, html, buttons, wide = false, xl = false, kind = "" }) {
+export function openModal({ icon = "", tone = "", title, html, buttons, wide = false, xl = false, kind = "", page = false }) {
   if (modalResolve) closeModal(null);
   // Відповіді мережі для вмісту вікна почекають, доки воно з'явиться.
   holdMotion(MOTION.modal);
-  // Нове вікно під час анімації закриття попереднього: скасовуємо приховування.
-  clearTimeout(modalCloseTimer);
-  modalCloseTimer = 0;
-  el.modal.classList.remove("closing");
   if (el.modal.hidden) modalReturnFocus = document.activeElement;
   el.modalIcon.innerHTML = ICONS[icon] || "";
   el.modalIcon.className = "modal-icon" + (tone ? " " + tone : "");
@@ -105,9 +96,16 @@ export function openModal({ icon = "", tone = "", title, html, buttons, wide = f
   el.modal.classList.toggle("wide", wide || xl);
   el.modal.classList.toggle("xl", xl);
   el.modal.dataset.kind = kind;
-  el.modal.hidden = false;
+  el.modal.toggleAttribute("data-page", page);
+  const home = page ? el.app : document.body;
+  if (el.modal.parentNode !== home) home.append(el.modal);
+  const card = el.modal.querySelector(".modal-card");
+  card.setAttribute("aria-modal", String(!page));
+  // Нове вікно під час закриття попереднього скасовує його приховування.
+  reveal(el.modal);
+  syncSlideshow();
   el.modalText.scrollTop = 0;
-  el.modal.querySelector(".modal-card").scrollTop = 0;
+  card.scrollTop = 0;
   (primary || el.modalActions.lastElementChild)?.focus();
   return new Promise((resolve) => (modalResolve = resolve));
 }
@@ -173,18 +171,5 @@ export function showPlainError(error, extra) {
   });
 }
 el.modal.addEventListener("pointerdown", (event) => {
-  if (event.target === el.modal) closeModal(null);
+  if (event.target === el.modal && !isCatalogPage()) closeModal(null);
 });
-/* ═══════════════════════════ АНІМАЦІЇ: ДОПОМІЖНЕ ═══════════════════════════ */
-
-/** Плавне зникнення через CSS-клас; завершення — за таймером, тож у згорнутому
- *  вікні (де кадри не малюються й animationend не приходить) нічого не «зависає». */
-export function leave(node, className, ms, done) {
-  if (!node) return;
-  if (reduceMotion.matches || document.hidden) {
-    done?.();
-    return;
-  }
-  node.classList.add(className);
-  setTimeout(() => done?.(), ms);
-}

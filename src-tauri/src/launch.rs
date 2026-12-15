@@ -13,10 +13,11 @@ use crate::constants::LAUNCHER_NAME;
 use crate::diagnostics::{self, Diagnosis};
 use crate::error::{fail, Context, Result};
 use crate::events::{phase, status, step};
+use crate::horizon;
 use crate::i18n::tr;
 use crate::instance;
 use crate::java;
-use crate::loaders;
+use crate::loaders::{self, LoaderKind};
 use crate::manifest::Manifest;
 use crate::minecraft::{self, AssetsInfo};
 use crate::paths::Paths;
@@ -49,7 +50,38 @@ pub struct LastExit {
 }
 
 /// Усе, що потрібно для запуску, вже завантажене й перевірене.
-pub struct Prepared {
+pub enum Prepared {
+    /// Minecraft: Java Edition (Vanilla, Fabric, Forge, NeoForge, Quilt).
+    Java(Box<JavaGame>),
+    /// Horizon (Rust): нативний .exe без JVM.
+    Native(horizon::Installed),
+}
+
+impl Prepared {
+    fn mc(&self) -> &str {
+        match self {
+            Prepared::Java(game) => &game.mc,
+            Prepared::Native(game) => &game.mc,
+        }
+    }
+
+    /// Програма, яку запускаємо: `javaw.exe` або `horizon-client.exe`.
+    fn program(&self) -> &Path {
+        match self {
+            Prepared::Java(game) => &game.java,
+            Prepared::Native(game) => &game.exe,
+        }
+    }
+
+    fn java_major(&self) -> Option<u32> {
+        match self {
+            Prepared::Java(game) => Some(game.java_major),
+            Prepared::Native(_) => None,
+        }
+    }
+}
+
+pub struct JavaGame {
     pub version: VersionJson,
     pub java: PathBuf,
     pub classpath: Vec<PathBuf>,
@@ -136,20 +168,14 @@ fn expand(argument: &Argument, vars: &HashMap<&'static str, String>) -> Vec<Stri
     }
 }
 
-/// Запуск клієнта.
+/// Команда запуску Java-клієнта.
 ///
 /// Minecraft Usage Guidelines: лаунчер не модифікує оригінальні бібліотеки Mojang —
 /// `authlib` та решта завантажуються з libraries.minecraft.net з перевіркою SHA-1 і
 /// потрапляють у classpath як є; жодних `-javaagent`, authlib-injector чи патчів класів.
 /// Офлайн-вхід працює виключно через стандартні аргументи запуску клієнта:
 /// `--username`, `--uuid` (офлайн-UUID з ніка), `--accessToken 0`, `--userType legacy`.
-fn spawn_game(
-    paths: &Paths,
-    game_dir: &Path,
-    log_path: &Path,
-    a: &Prepared,
-    request: &LaunchRequest,
-) -> Result<tokio::process::Child> {
+fn java_command(paths: &Paths, game_dir: &Path, a: &JavaGame, request: &LaunchRequest) -> Result<Command> {
     let mut entries: Vec<String> = a.classpath.iter().map(|p| path_str(p)).collect();
     entries.push(path_str(&a.client_jar));
     let classpath_str = entries.join(";");
@@ -228,6 +254,24 @@ fn spawn_game(
         .clone()
         .ctx("у версії не вказано mainClass")?;
 
+    let mut command = Command::new(&a.java);
+    command.args(&jvm).arg(&main_class).args(&game).current_dir(game_dir);
+    Ok(command)
+}
+
+/// Запускає гру: Java-клієнт або нативний Horizon. Логи, відеокарта й відстеження процесу спільні.
+fn spawn_game(
+    paths: &Paths,
+    game_dir: &Path,
+    log_path: &Path,
+    prepared: &Prepared,
+    request: &LaunchRequest,
+) -> Result<tokio::process::Child> {
+    let mut command = match prepared {
+        Prepared::Java(game) => java_command(paths, game_dir, game, request)?,
+        Prepared::Native(game) => horizon::command(game, game_dir, request.nickname, request.server.as_ref()),
+    };
+
     if let Some(parent) = log_path.parent() {
         std::fs::create_dir_all(parent)?;
     }
@@ -235,23 +279,19 @@ fn spawn_game(
     let log_err = log.try_clone()?;
 
     // Windows читає вибір відеокарти в момент старту процесу — записуємо його саме тут.
-    if let Err(error) = crate::hardware::apply_gpu_preference(&a.java, request.gpu_preference) {
+    if let Err(error) = crate::hardware::apply_gpu_preference(prepared.program(), request.gpu_preference) {
         eprintln!("gpu preference: {}", error.0);
     }
-    let mut command = Command::new(&a.java);
     command
-        .args(&jvm)
-        .arg(&main_class)
-        .args(&game)
-        .current_dir(game_dir)
         .stdin(Stdio::null())
         .stdout(Stdio::from(log))
         .stderr(Stdio::from(log_err));
     hide_window(&mut command);
 
-    command
-        .spawn()
-        .ctx(tr("не вдалося запустити Java", "failed to start Java"))
+    command.spawn().ctx(match prepared {
+        Prepared::Java(_) => tr("не вдалося запустити Java", "failed to start Java"),
+        Prepared::Native(_) => tr("не вдалося запустити Horizon", "failed to start Horizon"),
+    })
 }
 
 /// Останній звіт про краш збірки (для «Скопіювати звіт»).
@@ -270,6 +310,12 @@ pub async fn prepare(
     let mc = manifest.minecraft_version.trim().to_string();
     paths.ensure_shared_dirs().await?;
     phase(app, "preparing");
+
+    // Horizon — окремий нативний клієнт: сам запускається без Java і .jar від Mojang, вони
+    // потрібні лише для одноразової підготовки спільних ресурсів.
+    if !LoaderKind::parse(&manifest.loader.kind)?.needs_java() {
+        return horizon::prepare(app, client, paths, manifest, game_dir, deep).await.map(Prepared::Native);
+    }
 
     step(app, "minecraft");
     status(
@@ -324,7 +370,7 @@ pub async fn prepare(
     status(app, tr("Перевірка ресурсів гри…", "Checking game assets…"));
     let assets = minecraft::install_assets(app, client, paths, &version, game_dir, deep).await?;
 
-    Ok(Prepared {
+    Ok(Prepared::Java(Box::new(JavaGame {
         version,
         java: java_path,
         classpath,
@@ -333,7 +379,7 @@ pub async fn prepare(
         assets,
         mc,
         java_major,
-    })
+    })))
 }
 
 pub fn spawn(
@@ -364,13 +410,21 @@ pub fn spawn(
     phase(app, "launching");
     status(
         app,
-        &t!(
-            "Запуск Minecraft {} · {} · ОЗП {} МБ…",
-            "Starting Minecraft {} · {} · {} MB RAM…",
-            prepared.mc,
-            request.nickname,
-            request.ram_mb
-        ),
+        &match prepared {
+            Prepared::Java(_) => t!(
+                "Запуск Minecraft {} · {} · ОЗП {} МБ…",
+                "Starting Minecraft {} · {} · {} MB RAM…",
+                prepared.mc(),
+                request.nickname,
+                request.ram_mb
+            ),
+            Prepared::Native(_) => t!(
+                "Запуск Horizon · Minecraft {} · {}…",
+                "Starting Horizon · Minecraft {} · {}…",
+                prepared.mc(),
+                request.nickname
+            ),
+        },
     );
     let started = SystemTime::now();
     let spawned = spawn_game(paths, &game_dir, &log_path, prepared, request);
@@ -419,8 +473,8 @@ pub fn spawn(
     let meta_dir = paths.instance_meta(&instance_id);
     let ram_mb = request.ram_mb;
     let recommended_ram_mb = request.recommended_ram_mb;
-    let java_major = prepared.java_major;
-    let java = prepared.java.to_string_lossy().to_string();
+    let java_major = prepared.java_major();
+    let java = prepared.program().to_string_lossy().to_string();
     tauri::async_runtime::spawn(async move {
         let code = match child.wait().await {
             Ok(exit) => exit.code(),
@@ -448,7 +502,7 @@ pub fn spawn(
             context.ram_mb = ram_mb;
             context.total_ram_mb = crate::system::total_ram_mb().min(u32::MAX as u64) as u32;
             context.recommended_ram_mb = recommended_ram_mb;
-            context.java_major = Some(java_major);
+            context.java_major = java_major;
             Some(diagnostics::analyze_crash(&context))
         })
         .await

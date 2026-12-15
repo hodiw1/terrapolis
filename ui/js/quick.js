@@ -10,6 +10,7 @@ import { switchTab } from "./render.js";
 import { getCached } from "./skincache.js";
 import { loadSkin } from "./skins.js";
 import { S, activeProfile } from "./state.js";
+import { isRedesigned } from "./theme.js";
 import { errText, esc } from "./util.js";
 
 /* ═══════════════════════════ «ВИ ГРАЄТЕ ЯК <НІК>» (під кнопками дій) ═══════════════════════════ */
@@ -24,7 +25,7 @@ const heads = new Map();
 
 export function initNickPicker() {
   if (nickDd) return;
-  nickDd = new Dropdown({ className: "nick-dd", minWidth: 220, triggerIcon: false, onOpen: loadHeads, onChange: onNick });
+  nickDd = new Dropdown({ className: "nick-dd", minWidth: 220, up: isRedesigned, onOpen: loadHeads, onChange: onNick });
   nickDd.mount(el.nickPick);
   document.addEventListener("skins:changed", (event) => {
     const url = heads.get(event.detail?.id);
@@ -101,6 +102,8 @@ export function renderNickNote() {
     S.activeProfile
   );
   nickDd.setDisabled(locked);
+  // Голову активного ніка видно одразу, без відкриття списку (у «Класиці» її ховає CSS).
+  if (isRedesigned() && active.has_skin && !heads.has(active.id)) loadHeads();
   // Підказка — на обгортці: вимкнена кнопка не отримує подій вказівника.
   delete el.nickPick.dataset.tip;
   el.nickPick.title = t(locked ? "qb.locked" : "qb.change");

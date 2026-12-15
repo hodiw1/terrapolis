@@ -3,12 +3,12 @@ use tauri::{AppHandle, Manager, State, WebviewWindow};
 
 use std::path::{Path, PathBuf};
 
-use crate::appearance::Appearance;
+use crate::appearance::{Appearance, Backdrop};
 use crate::changelog::{self, Changelog};
 use crate::constants::ENABLE_CURSEFORGE;
 use crate::config::{
     self, new_id, validate_api_key, validate_nickname, Config, Profile, ProjectBinding, CUSTOM_THEME, GAME_LANGS,
-    PRESETS, THEMES, UI_LANGS,
+    LAYOUT_MODES, PRESETS, THEMES, UI_LANGS,
 };
 use crate::custom::{self, CustomSpec, LoaderVersion, McVersion};
 use crate::danger;
@@ -19,7 +19,8 @@ use crate::hardware;
 use crate::i18n::{self, tr};
 use crate::import_pack::{self, ImportReport};
 use crate::instance::{self, DiskInstance, DiskUsage};
-use crate::launch::{self, LastExit, LaunchRequest};
+use crate::horizon;
+use crate::launch::{self, LastExit, LaunchRequest, Prepared};
 use crate::loaders::LoaderKind;
 use crate::manifest::{self, Manifest};
 use crate::mirrors::{self, MirrorsInfo};
@@ -129,6 +130,12 @@ pub async fn open_sponsor() -> Result<()> {
     system::open_url(SPONSOR_URL)
 }
 
+/// Каталог модів самого Horizon (моди Java Edition у ньому не працюють).
+#[tauri::command]
+pub async fn open_horizon_mods() -> Result<()> {
+    system::open_url(crate::constants::HORIZON_MODS_URL)
+}
+
 fn require_project(config: &Config) -> Result<ProjectBinding> {
     config.project.clone().ctx(tr(
         "Проєкт не підключено — введи код проєкту",
@@ -168,6 +175,10 @@ pub struct SettingsView {
     /// Акцентна палітра інтерфейсу.
     pub theme: String,
     pub appearance: Appearance,
+    /// Макет головного вікна: `classic` | `redesigned`.
+    pub layout_mode: String,
+    /// Стандартний фон збірок без власного.
+    pub hero_backdrop: Backdrop,
     pub notification_sounds: bool,
     pub gpu_preference: String,
     /// Відеокарту гравець обрав сам (інакше лаунчер підбирає її за знайденими адаптерами).
@@ -206,6 +217,8 @@ fn settings_view(config: &Config, paths: &Paths, max: u32) -> SettingsView {
         curseforge_key_env: saved.is_empty() && config.curseforge_key().is_some(),
         theme: config.theme.clone(),
         appearance: config.appearance.clone(),
+        layout_mode: config.layout_mode.clone(),
+        hero_backdrop: config.hero_backdrop.clone(),
         notification_sounds: config.notification_sounds,
         gpu_preference: config.gpu_preference.clone(),
         gpu_user_set: config.gpu_user_set,
@@ -360,6 +373,11 @@ pub struct SettingsPatch {
     /// Вигляд інтерфейсу — завжди повним блоком.
     #[serde(default)]
     pub appearance: Option<Appearance>,
+    #[serde(default)]
+    pub layout_mode: Option<String>,
+    /// Стандартний фон — завжди повним блоком.
+    #[serde(default)]
+    pub hero_backdrop: Option<Backdrop>,
     #[serde(default)]
     pub notification_sounds: Option<bool>,
     #[serde(default)]
@@ -1129,7 +1147,13 @@ pub async fn save_settings(
             return fail("unknown theme");
         }
     }
+    if let Some(layout) = &patch.layout_mode {
+        if !LAYOUT_MODES.contains(&layout.as_str()) {
+            return fail("unknown layout mode");
+        }
+    }
     let appearance = patch.appearance.as_ref().map(Appearance::checked).transpose()?;
+    let backdrop = patch.hero_backdrop.as_ref().map(Backdrop::checked).transpose()?;
     if let Some(gpu) = &patch.gpu_preference {
         if !hardware::GPU_PREFERENCES.contains(&gpu.as_str()) {
             return fail("unknown gpu preference");
@@ -1139,6 +1163,12 @@ pub async fn save_settings(
     let game_lang_changed = update_config(&app, &state, |config| {
         if let Some(look) = appearance {
             config.appearance = look;
+        }
+        if let Some(layout) = patch.layout_mode.clone() {
+            config.layout_mode = layout;
+        }
+        if let Some(backdrop) = backdrop {
+            config.hero_backdrop = backdrop;
         }
         if let Some(theme) = patch.theme.clone() {
             if !config::is_theme(&theme, &config.appearance.custom_accent) {
@@ -1812,8 +1842,12 @@ async fn start_game(
 
     // Скіни: оптимізований конфіг CustomSkinLoader і власний скін у LocalSkin — до старту JVM;
     // скіни друзів, які зараз у грі, підтягуються паралельно з підготовкою версії (не блокують).
-    crate::skins::prepare(paths, &game_dir, profile, config.skin_optimization).await;
-    if crate::skins::has_skin_mod(&game_dir) {
+    // Horizon — нативний клієнт без CustomSkinLoader.
+    let native = horizon::is_horizon(&manifest.loader.kind);
+    if !native {
+        crate::skins::prepare(paths, &game_dir, profile, config.skin_optimization).await;
+    }
+    if !native && crate::skins::has_skin_mod(&game_dir) {
         crate::skins::spawn_prewarm(app, game_dir.clone(), profile.nickname.clone());
     }
 
@@ -1823,7 +1857,10 @@ async fn start_game(
         launch::prepare(app, &state.client, paths, manifest, &game_dir, false),
         hardware::specs()
     );
-    let prepared = prepared?;
+    let mut prepared = prepared?;
+    if let Prepared::Native(game) = &mut prepared {
+        game.resources = horizon::find_resources(app, game).await?;
+    }
     // Гравець ще не обирав відеокарту сам — стандартна дискретна, а на ПК без неї «Авто».
     let mut global_gpu = config.gpu_preference.clone();
     if !config.gpu_user_set && hardware::default_preference(&specs.gpus) != global_gpu {
@@ -2517,12 +2554,29 @@ pub async fn minecraft_versions(
     custom::minecraft_versions(&state.client, kinds).await
 }
 
+/// Завантажувач → версії Minecraft, які він підтримує (двостороння фільтрація в конструкторі).
+#[tauri::command]
+pub async fn loader_game_versions(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<std::collections::BTreeMap<String, Vec<String>>> {
+    let (_, paths) = load_ctx(&app).await?;
+    let cache = paths.projects_cache().join("loader-games.json");
+    Ok(crate::loaders::supported_games(&state.client, &cache).await)
+}
+
 #[tauri::command]
 pub async fn loader_versions(
+    app: AppHandle,
     state: State<'_, AppState>,
     loader: String,
     minecraft_version: String,
 ) -> Result<Vec<LoaderVersion>> {
+    if horizon::is_horizon(&loader) {
+        // Список релізів GitHub кешується на диску — без нього діє ліміт анонімного API.
+        let (_, paths) = load_ctx(&app).await?;
+        return Ok(horizon::loader_versions(&state.client, Some(&paths), &minecraft_version).await);
+    }
     custom::loader_versions(&state.client, &loader, &minecraft_version).await
 }
 
@@ -2743,6 +2797,12 @@ pub async fn install_shader_mod(
         "fabric" | "quilt" => &["iris"],
         "neoforge" => &["iris", "oculus"],
         "forge" => &["oculus"],
+        horizon::LOADER => {
+            return fail(tr(
+                "Iris та Oculus — моди для Java Edition. Horizon (Rust) читає шейдерпаки сам, без додаткових модів.",
+                "Iris and Oculus are Java Edition mods. Horizon (Rust) reads shader packs on its own, without extra mods.",
+            ))
+        }
         _ => {
             return fail(tr(
                 "Шейдерам потрібен мод Iris або Oculus, а у ванільній збірці моди не працюють. Створи збірку на Fabric, Forge, NeoForge або Quilt.",

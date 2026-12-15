@@ -20,11 +20,11 @@ import { renderPlay } from "./play.js";
 import { S } from "./state.js";
 import { toast } from "./toast.js";
 import { closeModal, copyText, errHuman, openModal, showError } from "./ui.js";
-import { esc, formatRam, formatSize, loaderIcon, loaderName } from "./util.js";
+import { esc, formatRam, formatSize, loaderIcon, loaderName, runsJavaMods } from "./util.js";
 
 const later = (fn) => setTimeout(fn, 220);
 const find = (id) => S.view?.instances.find((i) => i.id === id);
-const modded = (inst) => Boolean(inst?.custom && inst.loader && inst.loader !== "vanilla");
+const modded = (inst) => Boolean(inst?.custom && runsJavaMods(inst.loader));
 /** Довга дія блокує інші кнопки (як встановлення чи ремонт). */
 async function busy(kind, text, work) {
   if (S.busy || S.updating) return null;
@@ -133,7 +133,7 @@ function presetRam(modules, count) {
   if (count > 30) mb = Math.max(mb, 4096);
   return Math.min(mb, 8192);
 }
-export async function openPresetBuilder() {
+async function openPresetBuilder() {
   if (!S.view || S.busy) return;
   const form = { loader: "fabric", modules: new Set(["performance", "interface"]) };
   let created = null;
@@ -329,7 +329,7 @@ function foundCard(found, index, on) {
       <span class="tag">${esc(source)}</span>
     </label>`;
 }
-export async function openMigrateDialog() {
+async function openMigrateDialog() {
   if (!S.view || S.busy) return;
   let found = [];
   let picked = -1;
@@ -524,7 +524,7 @@ function inspectorBody(report) {
     : `<div class="ins-clean">${ICONS.check}<span><b>${esc(t("ins.clean"))}</b><small>${esc(t("ins.cleanText"))}</small></span></div>`;
   return `<div class="usage">${stats}</div>${list}<p class="hint">${esc(t("ins.backupHint"))}</p>`;
 }
-export function rememberHealth(id, report) {
+function rememberHealth(id, report) {
   S.health[id] = { errors: report.errors, warnings: report.warnings, key: `${id}:${find(id)?.mods_count ?? ""}` };
   renderList();
   renderHero();
@@ -778,7 +778,7 @@ function gpuDetected(specs) {
   return [discrete.length ? t("gpu.discreteIs", { name: discrete.join(", ") }) : "", integrated.length ? t("gpu.integratedIs", { name: integrated.join(", ") }) : ""].filter(Boolean).join(" · ");
 }
 /** Налаштування → «Відеокарта». */
-export function renderGpuSetting() {
+function renderGpuSetting() {
   const seg = $("gpuSeg");
   if (!seg) return;
   const mark = (value) => {
@@ -869,7 +869,7 @@ function specsText(specs) {
   for (const g of specs.gpus) lines.push(`GPU: ${g.name}${g.vram_mb ? " · " + formatRam(g.vram_mb) : ""} (${g.kind})${g.driver ? " · driver " + g.driver : ""}`);
   return lines.join("\n");
 }
-export function renderPcCard() {
+function renderPcCard() {
   const box = $("pcSpecs");
   if (!box || box.dataset.done === "1") return;
   loadSpecs()

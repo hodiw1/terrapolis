@@ -1,6 +1,6 @@
 import { t } from "./i18n.js";
 import { ICONS } from "./icons.js";
-import { setMotionMode } from "./state.js";
+import { motionMode, setMotionMode } from "./state.js";
 import { esc } from "./util.js";
 
 /* ═══════════════════════════ КОЛІР ═══════════════════════════ */
@@ -125,6 +125,8 @@ const MIRROR_KEY = "terrapolis.look";
 const systemDark = matchMedia("(prefers-color-scheme: dark)");
 const now = {
   theme: DEFAULT_THEME,
+  // Макет — окреме поле config.json: ні палітра, ні стилі в один клік його не змінюють.
+  layout: document.documentElement.dataset.layout || "classic",
   look: { ...LOOK_DEFAULT },
   // Матеріал, який справді показує Windows (до відповіді Rust — з минулого запуску).
   material: document.documentElement.dataset.material || "solid"
@@ -148,9 +150,11 @@ systemDark.addEventListener("change", () => {
 
 function paint() {
   const root = document.documentElement;
-  const { theme, look, material } = now;
+  const { theme, look, material, layout } = now;
   const scheme = currentScheme();
+  setMotionMode(look.motion_mode);
   const attrs = {
+    layout,
     material,
     glass: look.glass_mode,
     corners: look.corner_radius,
@@ -158,7 +162,7 @@ function paint() {
     cards: look.card_style,
     "hero-dim": look.hero_dim,
     "hero-accent": look.hero_accent ? "on" : "off",
-    motion: look.motion_mode
+    motion: motionMode()
   };
   const shared = { "--ui-scale": String(look.ui_scale / 100) };
   const vars = {
@@ -168,7 +172,6 @@ function paint() {
   root.setAttribute("data-scheme", scheme);
   for (const [name, value] of Object.entries(attrs)) root.setAttribute("data-" + name, value);
   for (const [name, value] of Object.entries(vars[scheme])) root.style.setProperty(name, value);
-  setMotionMode(look.motion_mode);
   try {
     // Копія для prepaint.js: наступний запуск починається одразу з цього вигляду.
     localStorage.setItem(MIRROR_KEY, JSON.stringify({ v: 1, mode: look.theme_mode, attrs, vars }));
@@ -192,6 +195,11 @@ export function setMaterial(material) {
   now.material = material;
   paint();
 }
+export function setLayoutMode(mode) {
+  now.layout = mode;
+  paint();
+}
+export const isRedesigned = () => now.layout === "redesigned";
 export function isKnownTheme(id) {
   return Object.hasOwn(THEMES, id) || (id === CUSTOM_THEME && Boolean(normalizeHex(now.look.custom_accent)));
 }

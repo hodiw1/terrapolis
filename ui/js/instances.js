@@ -5,13 +5,14 @@ import { renderHero } from "./hero.js";
 import { lang, plural, t } from "./i18n.js";
 import { ICONS } from "./icons.js";
 import { idleIsland, setIsland } from "./island.js";
-import { settled, whenIdle } from "./motion.js";
+import { revealActiveCard, syncFilters } from "./layout.js";
+import { closeMenu, showMenu } from "./menu.js";
+import { isShown, settled, whenIdle } from "./motion.js";
 import { hideProgress } from "./progress.js";
 import { renderRamHint } from "./settings.js";
 import { ENABLE_CURSEFORGE, S, current, dormant } from "./state.js";
-import { hideTip } from "./tooltip.js";
-import { errHuman, leave } from "./ui.js";
-import { errText, esc, formatSize, loaderIcon } from "./util.js";
+import { errHuman } from "./ui.js";
+import { errText, esc, formatSize, loaderIcon, loaderName, runsJavaMods } from "./util.js";
 
 /** Бейдж Інспектора: помилки чи попередження в модах власної збірки. */
 function healthTag(inst) {
@@ -25,7 +26,7 @@ const healthQueued = new Set();
 /** Тиха перевірка модів власних збірок (Інспектор кешує результат, доки файли не змінилися). */
 function scheduleHealth(items) {
   for (const inst of items) {
-    if (!inst.custom || !inst.installed || !inst.loader || inst.loader === "vanilla") continue;
+    if (!inst.custom || !inst.installed || !runsJavaMods(inst.loader)) continue;
     const key = `${inst.id}:${inst.mods_count ?? ""}`;
     if (healthQueued.has(key) || S.health[inst.id]?.key === key) continue;
     healthQueued.add(key);
@@ -40,14 +41,25 @@ function scheduleHealth(items) {
     );
   }
 }
+/** Точка статусу на мініатюрі в рейці: зелена, бурштинова чи червона (порожньо — ще не встановлено). */
+function cardState(inst) {
+  if (S.health[inst.id]?.errors) return "bad";
+  return inst.update_available ? "upd" : inst.installed ? "ok" : "";
+}
 function statusTag(inst) {
   if (S.running === inst.id) return `<span class="tag run">${t("inst.running")}</span>`;
   if (inst.update_available) return `<span class="tag upd">${t("inst.update")}</span>`;
   if (inst.installed) return `<span class="tag ok">${t("inst.installed")}</span>`;
   return `<span class="tag">${t("inst.notInstalled")}</span>`;
 }
+/** Категорія збірки — вона ж значення фільтра рейки. Збірка друга — власна копія спільної. */
+export function kindOf(inst) {
+  if (!inst.custom) return "project";
+  return inst.shared_from ? "friends" : "custom";
+}
 export function renderList() {
   const list = el.instList;
+  syncFilters();
   if (S.viewError || !S.view) list.dataset.layout = "";
   if (S.viewError) {
     list.innerHTML = `<div class="empty"><span>${esc(t("list.error"))}</span><small>${esc(S.viewError)}</small><button class="btn btn-ghost btn-sm" type="button" data-act="reload">${t("list.retry")}</button></div>`;
@@ -82,7 +94,7 @@ export function renderList() {
   const card = (inst) => {
     const on = inst.id === S.activeId;
     const delay = Math.min(index++, 8) * 30;
-    return `<div class="inst-card${on ? " on" : ""}" role="option" tabindex="0" aria-selected="${on}" data-id="${esc(inst.id)}" style="animation-delay:${delay}ms">${cardInner(inst)}</div>`;
+    return `<div class="inst-card${on ? " on" : ""}" role="option" tabindex="0" aria-selected="${on}" data-id="${esc(inst.id)}" data-kind="${kindOf(inst)}" data-state="${cardState(inst)}" style="animation-delay:${delay}ms">${cardInner(inst)}</div>`;
   };
   const addButton = `<button class="inst-add" type="button" data-act="create" aria-label="${esc(t("create.button"))}" title="${esc(t("create.button"))}">${ICONS.plus}</button>`;
   const importNew = `<button class="inst-add" type="button" data-act="import-new" aria-label="${esc(t("import.newTitle"))}" title="${esc(t("import.newTitle"))}">${ICONS.archive}</button>`;
@@ -110,6 +122,7 @@ export function renderList() {
     cardSigs.set(inst.id, cardInner(inst));
     paintCard(node, inst);
   }
+  revealActiveCard(false);
 }
 const cardSigs = new Map();
 /** id збірки → вузол картки: без querySelector на кожне оновлення. */
@@ -146,16 +159,18 @@ function availableCard(pack) {
     </div>`;
 }
 function cardInner(inst) {
-  const mods = inst.custom && inst.loader && inst.loader !== "vanilla" ? plural(inst.mods_count || 0, "plural.mods") : "";
+  const mods = inst.custom && runsJavaMods(inst.loader) ? plural(inst.mods_count || 0, "plural.mods") : "";
   // Назву завантажувача показує іконка (з підказкою), тож у тексті — лише версія та розмір.
-  const details = [inst.minecraft_version, mods || formatSize(inst.size_bytes)].filter(Boolean).join(" · ");
+  // У рейці — навпаки: версія й назва словом, без розміру (що показувати, вирішує CSS).
+  const tail = [mods || formatSize(inst.size_bytes), loaderName(inst.loader || "vanilla")];
+  const details = `${esc(inst.minecraft_version || "")}${tail.map((text, i) => (text ? `<span class="${i ? "ic-ldr" : "ic-more"}"> · ${esc(text)}</span>` : "")).join("")}`;
   const icon = inst.custom
     ? customIcon(inst)
     : `<span class="inst-icon avatar" data-icon="${esc(inst.id)}"></span>`;
   const more = `<button class="more" type="button" data-more="${esc(inst.id)}" aria-label="${esc(t("inst.more"))}" title="${esc(t("inst.more"))}">${ICONS.more}</button>`;
   return `<span class="inst-art" data-art="${esc(inst.id)}"></span>
       ${icon}
-      <span class="inst-info"><b>${esc(inst.name)}</b><span class="inst-sub">${statusTag(inst)}${healthTag(inst)}${inst.loader ? loaderIcon(inst.loader) : ""}<small>${esc(details)}</small></span></span>
+      <span class="inst-info"><b>${esc(inst.name)}</b><span class="inst-sub">${statusTag(inst)}${healthTag(inst)}${inst.loader ? loaderIcon(inst.loader) : ""}<small>${details}</small></span></span>
       <span class="inst-side">${more}</span>`;
 }
 /** Значок власної збірки: обрана гравцем іконка або значок завантажувача. */
@@ -184,12 +199,21 @@ function patchList(items) {
       cardSigs.set(inst.id, inner);
       paintCard(node, inst);
     }
-    const on = inst.id === S.activeId;
+    const state = cardState(inst);
+    if (node.dataset.state !== state) node.dataset.state = state;
+  }
+  markActive();
+  list.classList.remove("intro");
+  return true;
+}
+/** Вибір змінює лише дві картки — попередню й нову. */
+function markActive() {
+  for (const [id, node] of cardNodes) {
+    const on = id === S.activeId;
+    if (node.classList.contains("on") === on) continue;
     node.classList.toggle("on", on);
     node.setAttribute("aria-selected", String(on));
   }
-  list.classList.remove("intro");
-  return true;
 }
 export function renderServer() {
   const inst = current();
@@ -236,10 +260,14 @@ let selectGeneration = 0;
 export async function selectInstance(id, { save = true } = {}) {
   if (!S.view?.instances.some((i) => i.id === id)) return;
   const gen = ++selectGeneration;
-  const changed = S.activeId !== id;
+  const previous = S.activeId;
+  const changed = previous !== id;
   if (changed && !S.busy) hideProgress();
   S.activeId = id;
-  renderList();
+  // Порожній попередній вибір — збірку щойно видалили: набір карток уже інший.
+  if (previous && cardNodes.get(id)?.isConnected) markActive();
+  else renderList();
+  if (changed) revealActiveCard();
   if (changed || save === false) renderHero();
   if (save && changed) {
     clearTimeout(saveActiveTimer);
@@ -249,8 +277,10 @@ export async function selectInstance(id, { save = true } = {}) {
   renderRamHint();
   try {
     const fresh = await invoke("instance_details", { instanceId: id });
+    await settled();
     if (gen !== selectGeneration || S.activeId !== id || fresh?.id !== id) return;
-    mergeInstance(fresh);
+    // Подробиці збігаються з показаними — вдруге нічого не перемальовуємо.
+    if (JSON.stringify(fresh) !== JSON.stringify(current())) mergeInstance(fresh);
   } catch {
     /* без мережі показуємо те, що є */
   }
@@ -340,9 +370,12 @@ export async function loadProject({ quiet = false, cached = null } = {}) {
 function hasProject() {
   return Boolean(S.binding) && S.view?.has_project !== false;
 }
+export function projectName() {
+  return S.view?.name || S.binding?.name || S.binding?.code || "—";
+}
 export function renderTop() {
   const linked = hasProject();
-  const name = linked ? S.view?.name || S.binding?.name || S.binding?.code || "—" : "Terrapolis";
+  const name = linked ? projectName() : "Terrapolis";
   el.topProject.textContent = name;
   el.topProject.parentElement.title = linked ? t("nav.project") : t("top.noProject");
   el.topDot.hidden = !linked;
@@ -360,27 +393,19 @@ export async function openFolder(id) {
 }
 /* меню картки */
 
-export function closeMenu() {
-  if (el.instMenu.hidden || el.instMenu.classList.contains("closing")) return;
-  S.menuFor = null;
-  leave(el.instMenu, "closing", 140, () => {
-    if (S.menuFor === null) el.instMenu.hidden = true;
-    el.instMenu.classList.remove("closing");
-  });
-}
-export function openMenu(button, id) {
-  if (S.menuFor === id && !el.instMenu.hidden) {
+/** `at` — точка правого кліку; без неї меню відкривається біля кнопки ⋮. */
+export function openMenu(button, id, at = null) {
+  if (!at && S.menuFor === id && isShown(el.instMenu)) {
     closeMenu();
     return;
   }
   S.menuFor = id;
-  hideTip();
   const locked = Boolean(S.busy) || Boolean(S.running) || S.updating;
   const target = S.view?.instances.find((i) => i.id === id);
   const item = (act) => el.instMenu.querySelector(`[data-act="${act}"]`);
-  const vanilla = !target?.loader || target.loader === "vanilla";
+  const plain = !runsJavaMods(target?.loader);
   // Інструменти власної збірки з модами: Інспектор, оновлення, «Гра з другом»; відеокарта — для будь-якої власної.
-  const tools = Boolean(target?.custom && !vanilla);
+  const tools = Boolean(target?.custom && !plain);
   for (const act of ["inspect", "updates"]) {
     item(act).hidden = !tools;
     item(act).disabled = locked || !target?.installed;
@@ -395,7 +420,7 @@ export function openMenu(button, id) {
   item("console").hidden = !target?.installed;
   item("folder").disabled = !target?.installed && !target?.custom;
   // Контент: власна збірка — повний каталог (ванільна — ресурс-паки); збірка проєкту — перегляд модів.
-  item("mods").hidden = vanilla && !target?.custom;
+  item("mods").hidden = plain && !target?.custom;
   item("mods").disabled = !target?.custom && !target?.installed;
   item("repair").disabled = locked || !target?.installed;
   item("debug").hidden = Boolean(target?.custom);
@@ -421,16 +446,5 @@ export function openMenu(button, id) {
   item("delete").hidden = forgettable;
   item("delete").disabled = Boolean(S.busy) || S.running === id || (!target?.installed && !target?.custom);
 
-  el.instMenu.classList.remove("closing");
-  el.instMenu.hidden = false;
-  // Поява з display: none сама перезапускає анімацію — примусовий перерахунок не потрібен.
-  const rect = button.getBoundingClientRect();
-  const width = el.instMenu.offsetWidth;
-  const height = el.instMenu.offsetHeight;
-  const below = rect.bottom + 6 + height <= window.innerHeight - 8;
-  const top = below ? rect.bottom + 6 : Math.max(8, rect.top - height - 6);
-  el.instMenu.classList.toggle("up", !below);
-  el.instMenu.style.left = Math.max(8, rect.right - width) + "px";
-  el.instMenu.style.top = top + "px";
-  el.instMenu.querySelector("button:not(:disabled):not([hidden])")?.focus();
+  showMenu(el.instMenu, button, at);
 }

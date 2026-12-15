@@ -13,6 +13,7 @@ mod danger;
 mod diagnostics;
 mod error;
 mod features;
+mod horizon;
 mod hardware;
 mod events;
 mod i18n;
@@ -98,6 +99,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             commands::get_init_info,
             commands::open_sponsor,
+            commands::open_horizon_mods,
             commands::check_webview,
             commands::open_webview_download,
             social::account_info,
@@ -169,6 +171,7 @@ fn main() {
             commands::diagnose_error,
             commands::minecraft_versions,
             commands::loader_versions,
+            commands::loader_game_versions,
             commands::create_custom_instance,
             commands::pick_pack_icon,
             commands::set_custom_icon,
