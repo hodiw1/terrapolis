@@ -611,7 +611,7 @@ h2 { font-size: clamp(1.8rem, 3.1vw, 2.6rem); line-height: 1.14; letter-spacing:
       </div>
 
       <ul class="facts">
-        <li><a class="mono" id="relLink" href="https://github.com/hodiw1/terrapolis/releases/latest">v0.6.0</a></li>
+        <li><a class="mono" id="relLink" href="https://github.com/hodiw1/terrapolis/releases/latest">v0.6.1</a></li>
         <li data-i18n="rel.sha">Хеші SHA-256 вказані в релізі</li>
         <li data-i18n="rel.smart">SmartScreen може показати попередження: білд без платного підпису</li>
       </ul>
@@ -842,8 +842,8 @@ h2 { font-size: clamp(1.8rem, 3.1vw, 2.6rem); line-height: 1.14; letter-spacing:
       <p class="sect-lead" data-i18n="tr.lead">Вірити на слово не обов'язково. Ось як створюється лаунчер, що він робить із вашими даними і де це перевірити.</p>
     </header>
     <ol class="proof">
-      <li><span class="num mono" aria-hidden="true">01</span><h3 data-i18n="tr.1.name">Збірка прямо на очах у всіх, 1-в-1 з коду</h3><p data-i18n="tr.1.text">Файли .exe створює не автор на своєму ПК, а сервер GitHub: автоматично й напряму з відкритого коду. Починаючи з v0.6.0, GitHub додає до файлів криптографічний підпис. Разом із контрольною сумою SHA-256 він підтверджує, що файл ніхто не підмінив.</p></li>
-      <li><span class="num mono" aria-hidden="true">02</span><h3 data-i18n="tr.2.name">Перевірка антивірусами у VirusTotal</h3><p data-i18n="tr.2.text">Починаючи з v0.6.0, файли кожного релізу проходять через VirusTotal, де їх перевіряють десятки антивірусів. Посилання на звіт є в описі релізу, тож результат видно ще до запуску інсталятора.</p></li>
+      <li><span class="num mono" aria-hidden="true">01</span><h3 data-i18n="tr.1.name">Збірка прямо на очах у всіх, 1-в-1 з коду</h3><p data-i18n="tr.1.text">Файли .exe створює не автор на своєму ПК, а сервер GitHub: автоматично й напряму з відкритого коду. Починаючи з v0.6.1, GitHub додає до файлів криптографічний підпис. Разом із контрольною сумою SHA-256 він підтверджує, що файл ніхто не підмінив.</p></li>
+      <li><span class="num mono" aria-hidden="true">02</span><h3 data-i18n="tr.2.name">Перевірка антивірусами у VirusTotal</h3><p data-i18n="tr.2.text">Починаючи з v0.6.1, файли кожного релізу проходять через VirusTotal, де їх перевіряють десятки антивірусів. Посилання на звіт є в описі релізу, тож результат видно ще до запуску інсталятора.</p></li>
       <li><span class="num mono" aria-hidden="true">03</span><h3 data-i18n="tr.3.name">Як перевірити безпеку за 1 хвилину</h3><p data-i18n="tr.3.text">Програмістом бути не треба. Відкрийте історію збірок у GitHub Actions, порівняйте SHA-256 файлу з тим, що вказаний у релізі, і погляньте на звіт VirusTotal. Хочете більшого? Попросіть знайомого розробника зібрати програму з вихідного коду командою cargo tauri build.</p></li>
       <li><span class="num mono" aria-hidden="true">04</span><h3 data-i18n="tr.4.name">Приватність без пошт і паролів</h3><p data-i18n="tr.4.text">Лаунчер не просить пошту, пароль чи зовнішній акаунт, не показує реклами й не має прихованої телеметрії. Налаштування, збірки та світи зберігаються на вашому комп'ютері. Для списку друзів у хмару йдуть лише @username, ігровий нік, статус, поточна збірка та збірки, якими ви ділитеся. Статус можна приховати режимом невидимки, а акаунт видалити. Решта мережі потрібна для гри, модів, скінів та оновлень.</p></li>
       <li><span class="num mono" aria-hidden="true">05</span><h3 data-i18n="tr.5.name">Жива спільнота замість фейкових оцінок</h3><p data-i18n="tr.5.text">Повідомлення про помилки, обговорення та оновлення відкриті на GitHub. Кожен бачить справжні відгуки гравців і те, що змінилося в кожній версії.</p></li>
@@ -1061,9 +1061,9 @@ h2 { font-size: clamp(1.8rem, 3.1vw, 2.6rem); line-height: 1.14; letter-spacing:
     "tr.title": "Transparency",
     "tr.lead": "You don't have to take our word for it. Here is how the launcher is made, what it does with your data and where to check.",
     "tr.1.name": "Built in the open, 1:1 from the code",
-    "tr.1.text": "The .exe files are not made by the author on a home PC. A GitHub server builds them automatically, straight from the open code. Starting with v0.6.0, GitHub adds a cryptographic signature to the files. Together with the SHA-256 checksum it confirms that nobody has swapped the file.",
+    "tr.1.text": "The .exe files are not made by the author on a home PC. A GitHub server builds them automatically, straight from the open code. Starting with v0.6.1, GitHub adds a cryptographic signature to the files. Together with the SHA-256 checksum it confirms that nobody has swapped the file.",
     "tr.2.name": "Antivirus check on VirusTotal",
-    "tr.2.text": "Starting with v0.6.0, the files of every release go through VirusTotal, where dozens of antivirus engines check them. The report link is in the release description, so you can see the result before you run the installer.",
+    "tr.2.text": "Starting with v0.6.1, the files of every release go through VirusTotal, where dozens of antivirus engines check them. The report link is in the release description, so you can see the result before you run the installer.",
     "tr.3.name": "How to check it in 1 minute",
     "tr.3.text": "You don't need to be a programmer. Open the build history in GitHub Actions, compare the file's SHA-256 with the one in the release, and look at the VirusTotal report. Want more? Ask a developer you know to build the app from source with cargo tauri build.",
     "tr.4.name": "Privacy without emails or passwords",

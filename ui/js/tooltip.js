@@ -9,7 +9,7 @@ let tipTimer = 0;
 export function hideTip() {
   clearTimeout(tipTimer);
   tipTarget = null;
-  if (!el.tip.hidden) dismiss(el.tip, () => (el.tip.hidden = true), 100);
+  if (!el.tip.hidden) dismiss(el.tip, () => (el.tip.hidden = true));
 }
 function showTip(target) {
   const text = target.dataset.tip;
@@ -26,7 +26,9 @@ function showTip(target) {
     el.tip.classList.add("below");
   }
   const left = Math.min(Math.max(6, rect.left + rect.width / 2 - width / 2), window.innerWidth - width - 6);
-  el.tip.style.transform = `translate3d(${Math.round(left)}px, ${Math.round(top)}px, 0)`;
+  // Місце — не через transform: scale появи множив би і його, і підказка прилітала б здалеку.
+  el.tip.style.left = Math.round(left) + "px";
+  el.tip.style.top = Math.round(top) + "px";
   el.tip.classList.remove("show");
   void el.tip.offsetWidth;
   el.tip.classList.add("show");

@@ -9,9 +9,9 @@ import { t } from "./i18n.js";
 import { availablePacks, kindOf, projectName } from "./instances.js";
 import { dockIsland, setIsland } from "./island.js";
 import { closeMenu } from "./menu.js";
-import { MOTION, flip, holdMotion, motion, siblings } from "./motion.js";
+import { MOTION, cascade, flip, glide, holdMotion, motion, siblings } from "./motion.js";
 import { markTab, moveNavIndicator, switchTab } from "./render.js";
-import { S, reduceMotion } from "./state.js";
+import { S, motionMode, reduceMotion } from "./state.js";
 import { isRedesigned, setLayoutMode } from "./theme.js";
 import { hideTip } from "./tooltip.js";
 import { closeModal, isCatalogPage } from "./ui.js";
@@ -28,7 +28,7 @@ const LAYOUTS = ["classic", "redesigned"];
 
 /** Знімок старого екрана тане поверх нового (View Transitions): без блимання й стрибків. */
 function crossfade(change) {
-  if (reduceMotion.matches || document.hidden || !document.startViewTransition) return change();
+  if (motionMode() === "none" || document.hidden || !document.startViewTransition) return change();
   holdMotion(MOTION.layout);
   const { ready, finished } = document.startViewTransition(change);
   // Швидкий другий клік пропускає першу анімацію — це не помилка.
@@ -126,7 +126,7 @@ export function syncCatalogTab(inst) {
     if (!catalogKnown) fold();
     else {
       flip(siblings(tab), fold);
-      const [shown, gone] = [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(0.96)" }];
+      const [shown, gone] = [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(0.95)" }];
       motion(tab, folded ? [shown, gone] : [gone, shown], MOTION.layout);
     }
   }
@@ -209,8 +209,26 @@ function revealCard(card, smooth) {
   else if (left + card.offsetWidth + gap > rail.scrollLeft + rail.clientWidth) scrollRail(left + card.offsetWidth + gap - rail.clientWidth, smooth);
 }
 
+/** Категорію змінили: картки, що лишилися в рейці, з'являються хвилею. */
+function waveRail() {
+  // Поява першого списку вже позаду: інакше її анімація ожила б на картках, які щойно показали.
+  el.instList.classList.remove("intro");
+  cascade([...el.instList.querySelectorAll(".inst-card, .inst-cta, .inst-avail")].filter((node) => node.offsetWidth));
+}
+
 /** Підключається один раз (main.js). */
 export function initLayout() {
+  // Сегменти, вкладки вікон і фільтри: підкладка вибраного переїжджає з попереднього. Класи міняє обробник самого
+  // перемикача, тож порівнюємо «до» (фаза захоплення) і «після» (найближчий кадр).
+  document.addEventListener(
+    "click",
+    (event) => {
+      const group = event.target.closest?.(".seg, .kind-tabs, .dock-tabs");
+      const before = group?.querySelector("button.on");
+      if (before) requestAnimationFrame(() => glide(before, group.querySelector("button.on")));
+    },
+    true
+  );
   document.addEventListener("click", (event) => {
     const button = event.target.closest('[data-look="layout_mode"] [data-v]');
     if (button && S.settings) setLayout(button.dataset.v);
@@ -229,8 +247,10 @@ export function initLayout() {
     const button = event.target.closest("[data-filter]");
     if (!button) return;
     wanted = button.dataset.filter;
+    const changed = wanted !== el.instList.dataset.filter;
     setFilter(wanted);
     storageSet(FILTER_KEY, wanted);
     revealActiveCard(false);
+    if (changed) waveRail();
   });
 }

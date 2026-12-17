@@ -1,7 +1,7 @@
 import { el } from "./dom.js";
 import { DICT, lang, t } from "./i18n.js";
 import { ERROR_MS, isIslandOpen, setIsland, setIslandLive } from "./island.js";
-import { dismiss, flip, liftIn, reveal, siblings } from "./motion.js";
+import { dismiss, flip, reveal, siblings, slideIn } from "./motion.js";
 import { schedulePlay } from "./play.js";
 import { MB, S } from "./state.js";
 
@@ -49,7 +49,7 @@ export function megabytes(bytes) {
 function setProgressStatus(text) {
   if (el.progressStatus.textContent === text) return;
   el.progressStatus.textContent = text;
-  liftIn(el.progressStatus);
+  slideIn(el.progressStatus, 0, 6);
 }
 function showProgress() {
   const panel = el.progress;
@@ -329,13 +329,10 @@ export function hideProgress() {
   setIslandLive(null);
   if (panel.hidden) return resetProgressPanel();
   // Спершу панель плавно опускається й зникає, потім решта Hero м'яко сідає на місце.
-  dismiss(
-    panel,
-    () =>
-      flip(siblings(panel), () => {
-        panel.hidden = true;
-        resetProgressPanel();
-      }),
-    260
+  dismiss(panel, () =>
+    flip(siblings(panel), () => {
+      panel.hidden = true;
+      resetProgressPanel();
+    })
   );
 }

@@ -5,7 +5,7 @@ import { lang, t } from "./i18n.js";
 import { ICONS } from "./icons.js";
 import { renderList } from "./instances.js";
 import { clearIslandHistory, setIsland } from "./island.js";
-import { conceal, liftIn, reveal } from "./motion.js";
+import { conceal, reveal, swapPane } from "./motion.js";
 import { showOnboarding } from "./onboarding.js";
 import { renderPlay } from "./play.js";
 import { applyProfiles } from "./profiles.js";
@@ -83,10 +83,14 @@ export function setAccountPane(name, focus = false) {
     button.tabIndex = on ? 0 : -1;
     if (on && focus) button.focus();
   }
-  el.accSkins.hidden = pane !== "skins";
-  el.accManage.hidden = pane !== "manage";
   // Лише справжня зміна підрозділу — повторні виклики й фонові оновлення не миготять.
-  if (changed) liftIn(pane === "manage" ? el.accManage : el.accSkins);
+  if (changed && S.tab === "profiles") {
+    if (pane === "manage") swapPane(el.accSkins, el.accManage, 1);
+    else swapPane(el.accManage, el.accSkins, -1);
+  } else if (changed) {
+    el.accSkins.hidden = pane !== "skins";
+    el.accManage.hidden = pane !== "manage";
+  }
   if (pane === "manage") {
     renderAccountCard();
     loadAccountDetails();

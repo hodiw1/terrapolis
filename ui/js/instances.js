@@ -7,7 +7,7 @@ import { ICONS } from "./icons.js";
 import { idleIsland, setIsland } from "./island.js";
 import { revealActiveCard, syncFilters } from "./layout.js";
 import { closeMenu, showMenu } from "./menu.js";
-import { isShown, settled, whenIdle } from "./motion.js";
+import { isShown, settled, waveIndex, whenIdle } from "./motion.js";
 import { hideProgress } from "./progress.js";
 import { renderRamHint } from "./settings.js";
 import { ENABLE_CURSEFORGE, S, current, dormant } from "./state.js";
@@ -93,8 +93,8 @@ export function renderList() {
   let index = 0;
   const card = (inst) => {
     const on = inst.id === S.activeId;
-    const delay = Math.min(index++, 8) * 30;
-    return `<div class="inst-card${on ? " on" : ""}" role="option" tabindex="0" aria-selected="${on}" data-id="${esc(inst.id)}" data-kind="${kindOf(inst)}" data-state="${cardState(inst)}" style="animation-delay:${delay}ms">${cardInner(inst)}</div>`;
+
+    return `<div class="inst-card${on ? " on" : ""}" role="option" tabindex="0" aria-selected="${on}" data-id="${esc(inst.id)}" data-kind="${kindOf(inst)}" data-state="${cardState(inst)}" style="--stagger-i:${waveIndex(index++)}">${cardInner(inst)}</div>`;
   };
   const addButton = `<button class="inst-add" type="button" data-act="create" aria-label="${esc(t("create.button"))}" title="${esc(t("create.button"))}">${ICONS.plus}</button>`;
   const importNew = `<button class="inst-add" type="button" data-act="import-new" aria-label="${esc(t("import.newTitle"))}" title="${esc(t("import.newTitle"))}">${ICONS.archive}</button>`;
@@ -203,7 +203,6 @@ function patchList(items) {
     if (node.dataset.state !== state) node.dataset.state = state;
   }
   markActive();
-  list.classList.remove("intro");
   return true;
 }
 /** Вибір змінює лише дві картки — попередню й нову. */

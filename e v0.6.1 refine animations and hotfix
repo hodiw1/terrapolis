@@ -1,0 +1,2348 @@
+warning: in the working copy of 'Cargo.lock', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'README.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'manifest-builder/Cargo.toml', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src-tauri/Cargo.toml', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src-tauri/tauri.conf.json', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'ui/js/account.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'ui/js/layout.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'ui/js/manage.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'ui/js/motion.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'ui/js/profiles.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'ui/js/render.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'ui/style.css', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'website/index.html', LF will be replaced by CRLF the next time Git touches it
+[1mdiff --git a/Cargo.lock b/Cargo.lock[m
+[1mindex 0a5ddb1..736a7c8 100644[m
+[1m--- a/Cargo.lock[m
+[1m+++ b/Cargo.lock[m
+[36m@@ -1982,7 +1982,7 @@[m [mdependencies = [[m
+ [m
+ [[package]][m
+ name = "launcher"[m
+[31m-version = "0.6.0"[m
+[32m+[m[32mversion = "0.6.1"[m
+ dependencies = [[m
+  "flate2",[m
+  "futures-util",[m
+[36m@@ -2098,7 +2098,7 @@[m [mchecksum = "4050469837a6ff301cd14c1f8f24f88549e6d548f24f64e2148eb0f72cebc51f"[m
+ [m
+ [[package]][m
+ name = "manifest-builder"[m
+[31m-version = "0.6.0"[m
+[32m+[m[32mversion = "0.6.1"[m
+ dependencies = [[m
+  "axum",[m
+  "hex",[m
+[1mdiff --git a/README.md b/README.md[m
+[1mindex b535005..dd6c048 100644[m
+[1m--- a/README.md[m
+[1m+++ b/README.md[m
+[36m@@ -11,7 +11,7 @@[m
+ *Lightweight and fast desktop game launcher: manage modpacks, customize mods, play with friends, and join community projects*[m
+ [m
+ <p>[m
+[31m-  <img src="https://img.shields.io/badge/Release-v0.6.0-22c55e?style=for-the-badge&logo=github&logoColor=white" alt="Release v0.6.0" />[m
+[32m+[m[32m  <img src="https://img.shields.io/badge/Release-v0.6.1-22c55e?style=for-the-badge&logo=github&logoColor=white" alt="Release v0.6.1" />[m
+   <img src="https://img.shields.io/badge/Core-Rust-dea584?style=for-the-badge&logo=rust&logoColor=black" alt="Rust" />[m
+   <img src="https://img.shields.io/badge/Engine-Tauri_v2-24C8DB?style=for-the-badge&logo=tauri&logoColor=white" alt="Tauri v2" />[m
+   <img src="https://img.shields.io/badge/UI-WebView2-0078D7?style=for-the-badge&logo=microsoftedge&logoColor=white" alt="WebView2" />[m
+[36m@@ -60,7 +60,7 @@[m
+ ### 📥 Встановлення[m
+ [m
+ 1. Перейдіть у розділ **[Releases](../../releases)** цього репозиторію.[m
+[31m-2. Відкрийте актуальний випуск **`v0.6.0`**.[m
+[32m+[m[32m2. Відкрийте актуальний випуск **`v0.6.1`**.[m
+ 3. У блоці **Assets** завантажте інсталятор **`terrapolis-installer.exe`** або портативну версію **`terrapolis-portable.exe`**.[m
+ 4. Запустіть лаунчер, пройдіть початкове налаштування профілю та обирайте збірку або підключайте проєкт спільноти.[m
+ [m
+[36m@@ -78,7 +78,7 @@[m [mcargo tauri build[m
+ [m
+ Готові файли: `target/release/Terrapolis.exe` та інсталятор у `target/release/bundle/nsis/`. Хеш власної збірки може відрізнятися від релізного: він залежить від версії компілятора й середовища.[m
+ [m
+[31m-**Перевірка файлів релізу.** Релізи збирає [GitHub Actions](../../actions) з коду цього репозиторію. Починаючи з `v0.6.0`, до них додаються `SHA256SUMS.txt` і підпис походження GitHub:[m
+[32m+[m[32m**Перевірка файлів релізу.** Релізи збирає [GitHub Actions](../../actions) з коду цього репозиторію. Починаючи з `v0.6.1`, до них додаються `SHA256SUMS.txt` і підпис походження GitHub:[m
+ [m
+ ```powershell[m
+ Get-FileHash .\terrapolis-installer.exe -Algorithm SHA256[m
+[36m@@ -135,7 +135,7 @@[m [mBy relying on the native Windows **WebView2** runtime and a compiled **Rust** ba[m
+ ### 📥 Installation[m
+ [m
+ 1. Go to the **[Releases](../../releases)** page of this repository.[m
+[31m-2. Open the latest **`v0.6.0`** release.[m
+[32m+[m[32m2. Open the latest **`v0.6.1`** release.[m
+ 3. Under **Assets**, download either the Windows installer **`terrapolis-installer.exe`** or the standalone portable executable **`terrapolis-portable.exe`**.[m
+ 4. Launch Terrapolis, complete the initial profile setup, and create a modpack or connect to a community project.[m
+ [m
+[36m@@ -153,7 +153,7 @@[m [mcargo tauri build[m
+ [m
+ Output: `target/release/Terrapolis.exe` and the installer in `target/release/bundle/nsis/`. The hash of your own build may differ from the release: it depends on the compiler version and environment.[m
+ [m
+[31m-**Verifying release files.** Releases are built by [GitHub Actions](../../actions) from the code in this repository. Starting with `v0.6.0`, they include `SHA256SUMS.txt` and a GitHub provenance attestation:[m
+[32m+[m[32m**Verifying release files.** Releases are built by [GitHub Actions](../../actions) from the code in this repository. Starting with `v0.6.1`, they include `SHA256SUMS.txt` and a GitHub provenance attestation:[m
+ [m
+ ```powershell[m
+ Get-FileHash .\terrapolis-installer.exe -Algorithm SHA256[m
+[1mdiff --git a/manifest-builder/Cargo.toml b/manifest-builder/Cargo.toml[m
+[1mindex fdd51b0..2ac0dba 100644[m
+[1m--- a/manifest-builder/Cargo.toml[m
+[1m+++ b/manifest-builder/Cargo.toml[m
+[36m@@ -1,6 +1,6 @@[m
+ [package][m
+ name = "manifest-builder"[m
+[31m-version = "0.6.0"[m
+[32m+[m[32mversion = "0.6.1"[m
+ edition = "2021"[m
+ description = "Локальна адмін-панель збірки Minecraft-лаунчера"[m
+ [m
+[1mdiff --git a/src-tauri/Cargo.toml b/src-tauri/Cargo.toml[m
+[1mindex f550535..4833597 100644[m
+[1m--- a/src-tauri/Cargo.toml[m
+[1m+++ b/src-tauri/Cargo.toml[m
+[36m@@ -1,6 +1,6 @@[m
+ [package][m
+ name = "launcher"[m
+[31m-version = "0.6.0"[m
+[32m+[m[32mversion = "0.6.1"[m
+ edition = "2021"[m
+ description = "Custom Minecraft launcher"[m
+ [m
+[1mdiff --git a/src-tauri/tauri.conf.json b/src-tauri/tauri.conf.json[m
+[1mindex cf94a04..1ed62cc 100644[m
+[1m--- a/src-tauri/tauri.conf.json[m
+[1m+++ b/src-tauri/tauri.conf.json[m
+[36m@@ -1,7 +1,7 @@[m
+ {[m
+   "$schema": "https://schema.tauri.app/config/2",[m
+   "productName": "Terrapolis",[m
+[31m-  "version": "0.6.0",[m
+[32m+[m[32m  "version": "0.6.1",[m
+   "identifier": "com.custom.mclauncher",[m
+   "mainBinaryName": "Terrapolis",[m
+   "build": {[m
+[1mdiff --git a/ui/js/account.js b/ui/js/account.js[m
+[1mindex 9094d5d..2f2b541 100644[m
+[1m--- a/ui/js/account.js[m
+[1m+++ b/ui/js/account.js[m
+[36m@@ -5,7 +5,7 @@[m [mimport { lang, t } from "./i18n.js";[m
+ import { ICONS } from "./icons.js";[m
+ import { renderList } from "./instances.js";[m
+ import { clearIslandHistory, setIsland } from "./island.js";[m
+[31m-import { conceal, liftIn, reveal } from "./motion.js";[m
+[32m+[m[32mimport { conceal, reveal, swapPane } from "./motion.js";[m
+ import { showOnboarding } from "./onboarding.js";[m
+ import { renderPlay } from "./play.js";[m
+ import { applyProfiles } from "./profiles.js";[m
+[36m@@ -83,10 +83,14 @@[m [mexport function setAccountPane(name, focus = false) {[m
+     button.tabIndex = on ? 0 : -1;[m
+     if (on && focus) button.focus();[m
+   }[m
+[31m-  el.accSkins.hidden = pane !== "skins";[m
+[31m-  el.accManage.hidden = pane !== "manage";[m
+   // Лише справжня зміна підрозділу — повторні виклики й фонові оновлення не миготять.[m
+[31m-  if (changed) liftIn(pane === "manage" ? el.accManage : el.accSkins);[m
+[32m+[m[32m  if (changed && S.tab === "profiles") {[m
+[32m+[m[32m    if (pane === "manage") swapPane(el.accSkins, el.accManage, 1);[m
+[32m+[m[32m    else swapPane(el.accManage, el.accSkins, -1);[m
+[32m+[m[32m  } else if (changed) {[m
+[32m+[m[32m    el.accSkins.hidden = pane !== "skins";[m
+[32m+[m[32m    el.accManage.hidden = pane !== "manage";[m
+[32m+[m[32m  }[m
+   if (pane === "manage") {[m
+     renderAccountCard();[m
+     loadAccountDetails();[m
+[1mdiff --git a/ui/js/catalog.js b/ui/js/catalog.js[m
+[1mindex 0521394..88ce04b 100644[m
+[1m--- a/ui/js/catalog.js[m
+[1m+++ b/ui/js/catalog.js[m
+[36m@@ -9,7 +9,7 @@[m [mimport { ICONS } from "./icons.js";[m
+ import { mergeInstance, renderList, selectInstance } from "./instances.js";[m
+ import { setIsland, setIslandLive } from "./island.js";[m
+ import { renderMarkdown } from "./markdown.js";[m
+[31m-import { MOTION, dismiss, holdMotion, settled } from "./motion.js";[m
+[32m+[m[32mimport { MOTION, dismiss, holdMotion, isShown, settled, swapPane, waveIndex } from "./motion.js";[m
+ import { renderPlay } from "./play.js";[m
+ import { changelogDate, setLoading } from "./project.js";[m
+ import { switchTab } from "./render.js";[m
+[36m@@ -198,8 +198,9 @@[m [mexport async function openContentDialog(id = S.activeId, startKind = "", { page[m
+         button.classList.toggle("on", on);[m
+         button.setAttribute("aria-selected", String(on));[m
+       }[m
+[31m-      $("mBrowse").hidden = M.tab !== "browse";[m
+[31m-      $("mInstalled").hidden = M.tab !== "installed";[m
+[32m+[m[32m      const [browse, installed] = [$("mBrowse"), $("mInstalled")];[m
+[32m+[m[32m      if (M.tab === "installed" && !isShown(installed)) swapPane(browse, installed, 1);[m
+[32m+[m[32m      else if (M.tab === "browse" && !isShown(browse)) swapPane(installed, browse, -1);[m
+     }[m
+     $("mCount").textContent = M.installed.length ? String(M.installed.length) : "";[m
+   };[m
+[36m@@ -307,7 +308,7 @@[m [mexport async function openContentDialog(id = S.activeId, startKind = "", { page[m
+     const busy = M.busy.has(key);[m
+     const label = busy ? t("mods.installing") : done ? t("mods.isInstalled") : t("mods.install");[m
+     const mc = M.kind === "modpack" && hit.game_versions?.length ? " · " + t("mp.mc", { v: hit.game_versions[0] }) : "";[m
+[31m-    return `<div class="mod-row is-clickable enter" data-pid="${esc(hit.id)}" tabindex="0" role="group" aria-label="${esc(hit.title + " — " + t("md.hint"))}" style="--i:${Math.min(index, 10)}">[m
+[32m+[m[32m    return `<div class="mod-row is-clickable enter" data-pid="${esc(hit.id)}" tabindex="0" role="group" aria-label="${esc(hit.title + " — " + t("md.hint"))}" style="--stagger-i:${waveIndex(index)}">[m
+         ${modIcon(hit.icon_url)}[m
+         <span class="mod-info"><b>${esc(hit.title)}${hit.check_version ? `<span class="mod-check" title="${esc(t("mods.checkVersionTip"))}">${ICONS.alert}${esc(t("mods.checkVersion"))}</span>` : ""}</b><small>${esc(t("mods.by", { author: hit.author || "?" }))} · ↓ ${esc(formatCount(hit.downloads))}${esc(mc)}</small><span class="mod-desc">${esc(hit.description)}</span><span class="mod-err" hidden></span></span>[m
+         <span class="mod-act">[m
+[36m@@ -403,7 +404,7 @@[m [mexport async function openContentDialog(id = S.activeId, startKind = "", { page[m
+         renderInstalled();[m
+         refreshInstallButtons();[m
+       };[m
+[31m-      if (row) dismiss(row, after, 240);[m
+[32m+[m[32m      if (row) dismiss(row, after);[m
+       else after();[m
+       if (kind === "mod") loadStatus();[m
+     } catch (error) {[m
+[36m@@ -494,7 +495,7 @@[m [mexport async function openContentDialog(id = S.activeId, startKind = "", { page[m
+         <div class="md-body">${modrinth ? `<div class="md-loading"><span class="spinner"></span><span>${esc(t("md.loading"))}</span></div>` : fallbackBody(hit, local, t("md.onlyModrinth"))}</div>[m
+         <footer class="md-foot"><button class="btn btn-ghost btn-sm" type="button" data-md-open hidden>${ICONS.link}<span>${esc(t("md.open"))}</span></button><button class="btn btn-primary btn-sm" type="button" data-md-close>${esc(t("common.close"))}</button></footer>[m
+       </div>`;[m
+[31m-    holdMotion(MOTION.island);[m
+[32m+[m[32m    holdMotion(MOTION.modal);[m
+     SHEET.node = node;[m
+     SHEET.returnFocus = row || document.activeElement;[m
+     const my = ++SHEET.seq;[m
+[36m@@ -556,7 +557,7 @@[m [mexport async function openContentDialog(id = S.activeId, startKind = "", { page[m
+           ? `<span class="mod-state${mod.managed && mod.enabled ? " ok" : ""}" aria-hidden="true"></span>`[m
+           : `<label class="switch" title="${esc(t("content.enable"))}"><input type="checkbox" data-toggle="${esc(mod.filename)}" ${mod.enabled ? "checked" : ""}><span></span></label>[m
+              <button class="more" type="button" data-remove="${esc(mod.filename)}" title="${esc(t("content.remove"))}" aria-label="${esc(t("content.remove"))}">${ICONS.trash}</button>`;[m
+[31m-        return `<div class="mod-row${tone}${animate ? " enter" : ""}${details}" style="--i:${Math.min(index, 10)}">[m
+[32m+[m[32m        return `<div class="mod-row${tone}${animate ? " enter" : ""}${details}" style="--stagger-i:${waveIndex(index)}">[m
+           ${modIcon(mod.icon_url)}[m
+           <span class="mod-info"><b>${esc(mod.title)}</b><small>${esc(sub || mod.filename)}</small></span>[m
+           ${controls}[m
+[1mdiff --git a/ui/js/hero.js b/ui/js/hero.js[m
+[1mindex 2f682ca..5744c2a 100644[m
+[1m--- a/ui/js/hero.js[m
+[1m+++ b/ui/js/hero.js[m
+[36m@@ -6,7 +6,7 @@[m [mimport { mergeInstance, renderServer } from "./instances.js";[m
+ import { setIsland } from "./island.js";[m
+ import { syncCatalogTab } from "./layout.js";[m
+ import { renderPlay, renderRamNote } from "./play.js";[m
+[31m-import { MOTION, holdMotion, liftIn } from "./motion.js";[m
+[32m+[m[32mimport { MOTION, holdMotion, slideIn } from "./motion.js";[m
+ import { drawHead, loadSkin } from "./skins.js";[m
+ import { S, activeProfile, current } from "./state.js";[m
+ import { isRedesigned } from "./theme.js";[m
+[36m@@ -30,7 +30,7 @@[m [masync function swapHero(id) {[m
+   nextId = "";[m
+   shownId = id;[m
+   renderHero();[m
+[31m-  for (const node of [el.badgeMc.parentElement, el.instName, el.instMeta]) liftIn(node);[m
+[32m+[m[32m  for (const node of [el.badgeMc.parentElement, el.instName, el.instMeta, $("playWrap").parentElement]) slideIn(node, 0, 12);[m
+ }[m
+ export function renderHero() {[m
+   const inst = current();[m
+[1mdiff --git a/ui/js/instances.js b/ui/js/instances.js[m
+[1mindex fb77873..d78160a 100644[m
+[1m--- a/ui/js/instances.js[m
+[1m+++ b/ui/js/instances.js[m
+[36m@@ -7,7 +7,7 @@[m [mimport { ICONS } from "./icons.js";[m
+ import { idleIsland, setIsland } from "./island.js";[m
+ import { revealActiveCard, syncFilters } from "./layout.js";[m
+ import { closeMenu, showMenu } from "./menu.js";[m
+[31m-import { isShown, settled, whenIdle } from "./motion.js";[m
+[32m+[m[32mimport { isShown, settled, waveIndex, whenIdle } from "./motion.js";[m
+ import { hideProgress } from "./progress.js";[m
+ import { renderRamHint } from "./settings.js";[m
+ import { ENABLE_CURSEFORGE, S, current, dormant } from "./state.js";[m
+[36m@@ -93,8 +93,8 @@[m [mexport function renderList() {[m
+   let index = 0;[m
+   const card = (inst) => {[m
+     const on = inst.id === S.activeId;[m
+[31m-    const delay = Math.min(index++, 8) * 30;[m
+[31m-    return `<div class="inst-card${on ? " on" : ""}" role="option" tabindex="0" aria-selected="${on}" data-id="${esc(inst.id)}" data-kind="${kindOf(inst)}" data-state="${cardState(inst)}" style="animation-delay:${delay}ms">${cardInner(inst)}</div>`;[m
+[32m+[m
+[32m+[m[32m    return `<div class="inst-card${on ? " on" : ""}" role="option" tabindex="0" aria-selected="${on}" data-id="${esc(inst.id)}" data-kind="${kindOf(inst)}" data-state="${cardState(inst)}" style="--stagger-i:${waveIndex(index++)}">${cardInner(inst)}</div>`;[m
+   };[m
+   const addButton = `<button class="inst-add" type="button" data-act="create" aria-label="${esc(t("create.button"))}" title="${esc(t("create.button"))}">${ICONS.plus}</button>`;[m
+   const importNew = `<button class="inst-add" type="button" data-act="import-new" aria-label="${esc(t("import.newTitle"))}" title="${esc(t("import.newTitle"))}">${ICONS.archive}</button>`;[m
+[36m@@ -203,7 +203,6 @@[m [mfunction patchList(items) {[m
+     if (node.dataset.state !== state) node.dataset.state = state;[m
+   }[m
+   markActive();[m
+[31m-  list.classList.remove("intro");[m
+   return true;[m
+ }[m
+ /** Вибір змінює лише дві картки — попередню й нову. */[m
+[1mdiff --git a/ui/js/island.js b/ui/js/island.js[m
+[1mindex e638422..5889c66 100644[m
+[1m--- a/ui/js/island.js[m
+[1m+++ b/ui/js/island.js[m
+[36m@@ -1,6 +1,6 @@[m
+ import { el } from "./dom.js";[m
+ import { DICT, lang, t } from "./i18n.js";[m
+[31m-import { MOTION, SPRING, holdMotion, motion } from "./motion.js";[m
+[32m+[m[32mimport { MOTION, SLIDE, SPRING, cascade, fadeIn, holdMotion, motion } from "./motion.js";[m
+ import { S, current, motionMode } from "./state.js";[m
+ import { loaderName } from "./util.js";[m
+ [m
+[36m@@ -148,7 +148,7 @@[m [mfunction paint() {[m
+   shownShape = form;[m
+   if (fresh && visible) reshape(change);[m
+   else change();[m
+[31m-  if (textShape !== shownText && visible) motion(el.status, [{ opacity: 0 }, { opacity: 1 }], MOTION.swap);[m
+[32m+[m[32m  if (textShape !== shownText && visible) fadeIn(el.status);[m
+   shownText = textShape;[m
+ }[m
+ [m
+[36m@@ -172,7 +172,7 @@[m [mfunction stretch(change) {[m
+   const before = el.island.offsetWidth;[m
+   change();[m
+   const after = el.island.offsetWidth;[m
+[31m-  const play = (node, from, options) => motion(node, [from, { opacity: 1, transform: "none" }], MOTION.island, { easing: SPRING, ...options });[m
+[32m+[m[32m  const play = (node, from, options) => motion(node, [from, { opacity: 1, transform: "none" }], MOTION.spring, { easing: SPRING, ...options });[m
+   play(el.status, { opacity: 0, transform: "scale(0.96)" });[m
+   if (before === after || !before) return;[m
+   play(el.island, { opacity: 1, transform: `scaleX(${before / after})` }, { pseudoElement: "::before" });[m
+[36m@@ -321,32 +321,94 @@[m [mexport function refreshIsland() {[m
+ [m
+ const HIDDEN = { opacity: 0, transform: "translate3d(-50%, -135%, 0) scale(0.88)" };[m
+ const SHOWN = { opacity: 1, transform: "translate3d(-50%, 0, 0) scale(1)" };[m
+[32m+[m[32mconst DIVE = "cubic-bezier(0.4, 0, 1, 1)";[m
+ [m
+ let open = false;[m
+ let visible = false;[m
+ let booted = false;[m
+[32m+[m[32m/** Чинна зміна форми: { lead, parts — анімації; from, to — розміри }. */[m
+ let shape = null;[m
+ let slide = null;[m
+ let veil = null;[m
+ [m
+[31m-const boxOf = (node) => ({ width: node.offsetWidth + "px", height: node.offsetHeight + "px" });[m
+[32m+[m[32m// Зміна форми не чіпає макет: капсула одразу має новий розмір, а те, що видно, веде clip-path.[m
+[32m+[m[32m// Поверхня (::before) і тінь (::after) на цей час більші за обидві форми — із запасом на відскок[m
+[32m+[m[32m// пружини (--grow-x, --grow-y у style.css).[m
+[32m+[m
+[32m+[m[32m/** Відскок SPRING — до 5 % шляху. */[m
+[32m+[m[32mconst OVERSHOOT = 0.06;[m
+[32m+[m[32mconst RADIUS = "22px";[m
+[32m+[m
+[32m+[m[32m/** Розмір, який видно зараз: посеред руху — проміжний. */[m
+[32m+[m[32mfunction seenBox() {[m
+[32m+[m[32m  const { offsetWidth: w, offsetHeight: h } = el.islandWrap;[m
+[32m+[m[32m  if (!shape) return { w, h };[m
+[32m+[m[32m  const { lead, from, to } = shape;[m
+[32m+[m[32m  const progress = lead.effect.getComputedTiming().progress ?? 1;[m
+[32m+[m[32m  return { w: from.w + (to.w - from.w) * progress, h: from.h + (to.h - from.h) * progress };[m
+[32m+[m[32m}[m
+[32m+[m
+[32m+[m[32m/** Видимі частини капсули → де вони зараз відносно її середини: від неї форма росте в обидва боки. */[m
+[32m+[m[32mfunction seenSpots() {[m
+[32m+[m[32m  const wrap = el.islandWrap.getBoundingClientRect();[m
+[32m+[m[32m  const middle = wrap.left + wrap.width / 2;[m
+[32m+[m[32m  const spots = new Map();[m
+[32m+[m[32m  for (const node of el.island.children) {[m
+[32m+[m[32m    const { left, width } = node.getBoundingClientRect();[m
+[32m+[m[32m    if (width) spots.set(node, left - middle);[m
+[32m+[m[32m  }[m
+[32m+[m[32m  return spots;[m
+[32m+[m[32m}[m
+ [m
+[31m-/** Змінює вміст і плавно перетікає з попереднього розміру в новий. */[m
+[31m-function reshape(change) {[m
+[31m-  const node = el.islandWrap;[m
+[31m-  const from = boxOf(node);[m
+[31m-  shape?.cancel();[m
+[32m+[m[32mfunction stopShape() {[m
+[32m+[m[32m  for (const animation of shape?.parts ?? []) animation.cancel();[m
+   shape = null;[m
+[32m+[m[32m  for (const name of ["--grow-x", "--grow-y"]) el.islandWrap.style.removeProperty(name);[m
+[32m+[m[32m}[m
+[32m+[m
+[32m+[m[32m/** Змінює вміст і пружно перетікає з форми, яку видно зараз, у нову. */[m
+[32m+[m[32mfunction reshape(change) {[m
+[32m+[m[32m  const { islandWrap: wrap, island: head, islandPanel: panel } = el;[m
+[32m+[m[32m  const from = seenBox();[m
+[32m+[m[32m  const before = seenSpots();[m
+[32m+[m[32m  stopShape();[m
+   change();[m
+[31m-  const to = boxOf(node);[m
+[31m-  const moves = from.width !== to.width || from.height !== to.height;[m
+[31m-  const next = moves ? motion(node, [from, to], MOTION.morph, { easing: SPRING }) : null;[m
+[31m-  if (!next) return endShape();[m
+[32m+[m[32m  const to = seenBox();[m
+[32m+[m[32m  const still = Math.abs(from.w - to.w) < 1 && Math.abs(from.h - to.h) < 1;[m
+[32m+[m[32m  if (still || motionMode() !== "full" || document.hidden) return endShape();[m
+[32m+[m
+[32m+[m[32m  // Спершу всі виміри, далі — зміни: один перерахунок макета на весь рух.[m
+[32m+[m[32m  const after = seenSpots();[m
+[32m+[m[32m  const full = {[m
+[32m+[m[32m    w: Math.max(from.w, to.w) + Math.abs(to.w - from.w) * OVERSHOOT,[m
+[32m+[m[32m    h: Math.max(from.h, to.h) + Math.abs(to.h - from.h) * OVERSHOOT[m
+[32m+[m[32m  };[m
+[32m+[m[32m  const headWidth = head.offsetWidth;[m
+[32m+[m[32m  const panelWidth = panel.offsetWidth;[m
+[32m+[m[32m  const panelBottom = wrap.clientTop + panel.offsetTop + panel.offsetHeight;[m
+[32m+[m
+[32m+[m[32m  const parts = [];[m
+[32m+[m[32m  // Згортання — без відскоку: менша за капсулу поверхня відкрила б її напис.[m
+[32m+[m[32m  const easing = to.h < from.h ? SLIDE : SPRING;[m
+[32m+[m[32m  const play = (node, look, pseudoElement) => parts.push(motion(node, [look(from), look(to)], MOTION.morph, { easing, pseudoElement }));[m
+[32m+[m[32m  const side = (width, box) => (width - box.w) / 2 + "px";[m
+[32m+[m[32m  play(wrap, (box) => ({ clipPath: `inset(0px ${side(full.w, box)} ${full.h - box.h}px round ${RADIUS})` }), "::before");[m
+[32m+[m[32m  play(wrap, (box) => ({ transform: `scale(${box.w / full.w}, ${box.h / full.h})` }), "::after");[m
+[32m+[m[32m  // Напис ріжеться лише з боків: по висоті він уміщується завжди.[m
+[32m+[m[32m  play(head, (box) => ({ clipPath: `inset(0px ${side(headWidth, box)})` }));[m
+[32m+[m[32m  if (panelWidth) play(panel, (box) => ({ clipPath: `inset(0px ${side(panelWidth, box)} ${panelBottom - box.h}px round 0px 0px ${RADIUS} ${RADIUS})` }));[m
+[32m+[m[32m  for (const [node, x] of after) {[m
+[32m+[m[32m    const dx = before.has(node) ? before.get(node) - x : 0;[m
+[32m+[m[32m    if (Math.abs(dx) >= 0.5) play(node, (box) => ({ translate: (box === from ? dx : 0) + "px 0px" }));[m
+[32m+[m[32m  }[m
+[32m+[m[32m  wrap.style.setProperty("--grow-x", (full.w - to.w) / 2 + "px");[m
+[32m+[m[32m  wrap.style.setProperty("--grow-y", full.h - to.h + "px");[m
+[32m+[m[32m  const next = { lead: parts[0], parts, from, to };[m
+   shape = next;[m
+[31m-  next.onfinish = () => shape === next && endShape();[m
+[32m+[m[32m  next.lead.onfinish = () => shape === next && endShape();[m
+ }[m
+ function endShape() {[m
+[31m-  shape = null;[m
+[32m+[m[32m  stopShape();[m
+   if (open) return;[m
+   el.islandWrap.classList.remove("closing");[m
+   veil?.cancel();[m
+[36m@@ -382,8 +444,10 @@[m [mfunction place(again = false) {[m
+   }[m
+   visible = want;[m
+   node.classList.remove("out");[m
+[31m-  const frames = dive ? [from, { ...HIDDEN, offset: 0.32 }, SHOWN] : [from, want ? SHOWN : HIDDEN];[m
+[31m-  const next = motion(node, frames, want ? MOTION.emerge : MOTION.tuck, { delay: booted ? 0 : BOOT_MS, fill: "backwards" });[m
+[32m+[m[32m  // Пірнає прискорюючись, випливає пружиною; просто ховається — рівно й швидше.[m
+[32m+[m[32m  const frames = dive ? [{ ...from, easing: DIVE }, { ...HIDDEN, offset: 0.28, easing: SPRING }, SHOWN] : [from, want ? SHOWN : HIDDEN];[m
+[32m+[m[32m  const easing = dive ? "linear" : want ? SPRING : SLIDE;[m
+[32m+[m[32m  const next = motion(node, frames, want ? MOTION.emerge : MOTION.tuck, { easing, delay: booted ? 0 : BOOT_MS, fill: "backwards" });[m
+   booted = true;[m
+   if (!next) return endSlide();[m
+   slide = next;[m
+[36m@@ -401,7 +465,6 @@[m [mexport function placeIsland() {[m
+ /** У прихованому вікні кадрів немає: рух завершуємо одразу. */[m
+ document.addEventListener("visibilitychange", () => {[m
+   if (!document.hidden || !floating) return;[m
+[31m-  shape?.cancel();[m
+   slide?.cancel();[m
+   endShape();[m
+   endSlide();[m
+[36m@@ -429,8 +492,9 @@[m [mexport function dockIsland(float) {[m
+     return;[m
+   }[m
+   const { islandWrap: wrap } = el;[m
+[32m+[m[32m  stopShape();[m
+   for (const animation of wrap.getAnimations({ subtree: true })) animation.cancel();[m
+[31m-  shape = slide = veil = null;[m
+[32m+[m[32m  slide = veil = null;[m
+   wrap.classList.remove("open", "closing", "out");[m
+   wrap.removeAttribute("style");[m
+   floating = float;[m
+[36m@@ -460,7 +524,7 @@[m [mexport function dockIsland(float) {[m
+ [m
+ /** Журнал під капсулою в панелі: рух — CSS-переходи. */[m
+ function setDockedOpen(next) {[m
+[31m-  holdMotion(MOTION.island);[m
+[32m+[m[32m  holdMotion(MOTION.modal);[m
+   if (next) paintHistory();[m
+   markOpen(next);[m
+   el.islandRun.hidden = true;[m
+[36m@@ -485,8 +549,11 @@[m [mfunction setOpen(next) {[m
+   });[m
+   // Ця форма вже показана: наступний відсоток не почне рух спочатку.[m
+   shownShape = formOf(headOf());[m
+[31m-  if (next) veil = motion(panel, [{ opacity: seen }, { opacity: 1 }], MOTION.morph);[m
+[31m-  else if (shape) veil = motion(panel, [{ opacity: seen }, { opacity: 0 }], MOTION.out, { fill: "forwards" });[m
+[32m+[m[32m  if (next) {[m
+[32m+[m[32m    veil = fadeIn(panel, seen);[m
+[32m+[m[32m    // Рядки — хвилею; картку, що ще не встигла згорнутися, вдруге не розсипаємо.[m
+[32m+[m[32m    if (!seen) cascade(cardRows());[m
+[32m+[m[32m  } else if (shape) veil = motion(panel, [{ opacity: seen }, { opacity: 0 }], MOTION.out, { fill: "forwards" });[m
+   // «Скорочені»: розмір міняється одразу, картка лише проявляється.[m
+   if (motionMode() === "reduced") motion(wrap, [{ opacity: 0 }, { opacity: 1 }], MOTION.out);[m
+   if (!next && overdue) {[m
+[36m@@ -497,6 +564,14 @@[m [mfunction setOpen(next) {[m
+   return true;[m
+ }[m
+ [m
+[32m+[m[32m/** Видимі рядки картки згори вниз. */[m
+[32m+[m[32mfunction cardRows() {[m
+[32m+[m[32m  const { islandRun: run, islandSum: sum, islandLog: log } = el;[m
+[32m+[m[32m  const rows = run.hidden ? [] : [...run.children];[m
+[32m+[m[32m  if (!sum.hidden) rows.push(...[...sum.children].filter((node) => node !== log), ...log.children);[m
+[32m+[m[32m  return rows;[m
+[32m+[m[32m}[m
+[32m+[m
+ /** Повертає true, якщо картка була відкрита (для обробки Escape). */[m
+ export function closeIsland() {[m
+   return setOpen(false);[m
+[1mdiff --git a/ui/js/layout.js b/ui/js/layout.js[m
+[1mindex b390357..3b4008e 100644[m
+[1m--- a/ui/js/layout.js[m
+[1m+++ b/ui/js/layout.js[m
+[36m@@ -9,9 +9,9 @@[m [mimport { t } from "./i18n.js";[m
+ import { availablePacks, kindOf, projectName } from "./instances.js";[m
+ import { dockIsland, setIsland } from "./island.js";[m
+ import { closeMenu } from "./menu.js";[m
+[31m-import { MOTION, flip, holdMotion, motion, siblings } from "./motion.js";[m
+[32m+[m[32mimport { MOTION, cascade, flip, glide, holdMotion, motion, siblings } from "./motion.js";[m
+ import { markTab, moveNavIndicator, switchTab } from "./render.js";[m
+[31m-import { S, reduceMotion } from "./state.js";[m
+[32m+[m[32mimport { S, motionMode, reduceMotion } from "./state.js";[m
+ import { isRedesigned, setLayoutMode } from "./theme.js";[m
+ import { hideTip } from "./tooltip.js";[m
+ import { closeModal, isCatalogPage } from "./ui.js";[m
+[36m@@ -28,7 +28,7 @@[m [mconst LAYOUTS = ["classic", "redesigned"];[m
+ [m
+ /** Знімок старого екрана тане поверх нового (View Transitions): без блимання й стрибків. */[m
+ function crossfade(change) {[m
+[31m-  if (reduceMotion.matches || document.hidden || !document.startViewTransition) return change();[m
+[32m+[m[32m  if (motionMode() === "none" || document.hidden || !document.startViewTransition) return change();[m
+   holdMotion(MOTION.layout);[m
+   const { ready, finished } = document.startViewTransition(change);[m
+   // Швидкий другий клік пропускає першу анімацію — це не помилка.[m
+[36m@@ -126,7 +126,7 @@[m [mexport function syncCatalogTab(inst) {[m
+     if (!catalogKnown) fold();[m
+     else {[m
+       flip(siblings(tab), fold);[m
+[31m-      const [shown, gone] = [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(0.96)" }];[m
+[32m+[m[32m      const [shown, gone] = [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(0.95)" }];[m
+       motion(tab, folded ? [shown, gone] : [gone, shown], MOTION.layout);[m
+     }[m
+   }[m
+[36m@@ -209,8 +209,26 @@[m [mfunction revealCard(card, smooth) {[m
+   else if (left + card.offsetWidth + gap > rail.scrollLeft + rail.clientWidth) scrollRail(left + card.offsetWidth + gap - rail.clientWidth, smooth);[m
+ }[m
+ [m
+[32m+[m[32m/** Категорію змінили: картки, що лишилися в рейці, з'являються хвилею. */[m
+[32m+[m[32mfunction waveRail() {[m
+[32m+[m[32m  // Поява першого списку вже позаду: інакше її анімація ожила б на картках, які щойно показали.[m
+[32m+[m[32m  el.instList.classList.remove("intro");[m
+[32m+[m[32m  cascade([...el.instList.querySelectorAll(".inst-card, .inst-cta, .inst-avail")].filter((node) => node.offsetWidth));[m
+[32m+[m[32m}[m
+[32m+[m
+ /** Підключається один раз (main.js). */[m
+ export function initLayout() {[m
+[32m+[m[32m  // Сегменти, вкладки вікон і фільтри: підкладка вибраного переїжджає з попереднього. Класи міняє обробник самого[m
+[32m+[m[32m  // перемикача, тож порівнюємо «до» (фаза захоплення) і «після» (найближчий кадр).[m
+[32m+[m[32m  document.addEventListener([m
+[32m+[m[32m    "click",[m
+[32m+[m[32m    (event) => {[m
+[32m+[m[32m      const group = event.target.closest?.(".seg, .kind-tabs, .dock-tabs");[m
+[32m+[m[32m      const before = group?.querySelector("button.on");[m
+[32m+[m[32m      if (before) requestAnimationFrame(() => glide(before, group.querySelector("button.on")));[m
+[32m+[m[32m    },[m
+[32m+[m[32m    true[m
+[32m+[m[32m  );[m
+   document.addEventListener("click", (event) => {[m
+     const button = event.target.closest('[data-look="layout_mode"] [data-v]');[m
+     if (button && S.settings) setLayout(button.dataset.v);[m
+[36m@@ -229,8 +247,10 @@[m [mexport function initLayout() {[m
+     const button = event.target.closest("[data-filter]");[m
+     if (!button) return;[m
+     wanted = button.dataset.filter;[m
+[32m+[m[32m    const changed = wanted !== el.instList.dataset.filter;[m
+     setFilter(wanted);[m
+     storageSet(FILTER_KEY, wanted);[m
+     revealActiveCard(false);[m
+[32m+[m[32m    if (changed) waveRail();[m
+   });[m
+ }[m
+[1mdiff --git a/ui/js/manage.js b/ui/js/manage.js[m
+[1mindex 6fa97ea..aa76951 100644[m
+[1m--- a/ui/js/manage.js[m
+[1m+++ b/ui/js/manage.js[m
+[36m@@ -5,7 +5,7 @@[m [mimport { lang, t } from "./i18n.js";[m
+ import { ICONS } from "./icons.js";[m
+ import { selectInstance } from "./instances.js";[m
+ import { setIsland } from "./island.js";[m
+[31m-import { MOTION, dismiss, holdMotion, settled } from "./motion.js";[m
+[32m+[m[32mimport { MOTION, WAVE_MS, dismiss, holdMotion, settled, swapPane, waveIndex } from "./motion.js";[m
+ import { setLoading } from "./project.js";[m
+ import { S, dormant } from "./state.js";[m
+ import { closeModal, copyText, errHuman, openModal } from "./ui.js";[m
+[36m@@ -178,13 +178,17 @@[m [mexport async function openManageDialog(id = S.activeId, tab = "servers") {[m
+   /* ───────── вкладки ───────── */[m
+ [m
+   const showTab = (name) => {[m
+[32m+[m[32m    const forward = TABS.indexOf(name) > TABS.indexOf(G.tab);[m
+     G.tab = name;[m
+     for (const button of $("mgTabs").querySelectorAll("[data-mg]")) {[m
+       const on = button.dataset.mg === name;[m
+       button.classList.toggle("on", on);[m
+       button.setAttribute("aria-selected", String(on));[m
+     }[m
+[31m-    for (const pane of root.querySelectorAll(".mg-pane")) pane.hidden = pane.dataset.pane !== name;[m
+[32m+[m[32m    const old = root.querySelector(".mg-pane:not([hidden], .leaving)");[m
+[32m+[m[32m    const next = root.querySelector(`.mg-pane[data-pane="${name}"]`);[m
+[32m+[m[32m    if (old && old !== next) swapPane(old, next, forward ? 1 : -1);[m
+[32m+[m[32m    else next.hidden = false;[m
+     if (name === "servers") loadServers();[m
+     else if (name === "worlds") loadWorlds();[m
+     else if (name === "shots") loadShots();[m
+[36m@@ -208,9 +212,11 @@[m [mexport async function openManageDialog(id = S.activeId, tab = "servers") {[m
+     const icon = server.icon || G.ping.get(server.ip)?.favicon || "";[m
+     return icon.startsWith("data:image/png;base64,") ? `<img class="mg-ico" src="${esc(icon)}" alt="" draggable="false">` : `<span class="mg-ico mg-ico-empty" aria-hidden="true">${ICONS.server}</span>`;[m
+   };[m
+[31m-  const renderServers = () => {[m
+[32m+[m[32m  /** `enter` — список щойно відкрито: рядки з'являються хвилею. Відповіді серверів перемальовують їх на місці. */[m
+[32m+[m[32m  const renderServers = (enter = false) => {[m
+     const box = $("mgSrvList");[m
+     if (!box || !live()) return;[m
+[32m+[m[32m    if (enter) holdMotion(WAVE_MS);[m
+     const lock = running();[m
+     $("mgSrvHint").textContent = lock ? t("mg.srvRunning") : G.servers.length ? t("mg.srvCount", { n: G.servers.length }) : "";[m
+     $("mgSrvAdd").disabled = lock;[m
+[36m@@ -221,7 +227,7 @@[m [mexport async function openManageDialog(id = S.activeId, tab = "servers") {[m
+     box.innerHTML = G.servers[m
+       .map((server, index) => {[m
+         const motd = G.ping.get(server.ip)?.motd || "";[m
+[31m-        return `<div class="mod-row mg-row srv-row${G.editing === index ? " editing" : ""}" data-i="${index}" style="--i:${Math.min(index, 10)}">[m
+[32m+[m[32m        return `<div class="mod-row mg-row srv-row${enter ? " enter" : ""}${G.editing === index ? " editing" : ""}" data-i="${index}" style="--stagger-i:${waveIndex(index)}">[m
+           ${serverIcon(server)}[m
+           <span class="mod-info"><b>${esc(server.name || server.ip)}</b><small class="mono">${esc(server.ip)}</small>${motd ? `<span class="mod-desc srv-motd">${esc(motd)}</span>` : ""}</span>[m
+           ${pingCell(server.ip)}[m
+[36m@@ -234,7 +240,7 @@[m [mexport async function openManageDialog(id = S.activeId, tab = "servers") {[m
+       })[m
+       .join("");[m
+   };[m
+[31m-  const pingAll = (force = false) => {[m
+[32m+[m[32m  const pingAll = (force = false, enter = false) => {[m
+     for (const server of G.servers) {[m
+       const ip = server.ip;[m
+       if (!force && G.ping.has(ip)) continue;[m
+[36m@@ -246,12 +252,13 @@[m [mexport async function openManageDialog(id = S.activeId, tab = "servers") {[m
+         } catch {[m
+           /* недоступний — так і покажемо */[m
+         }[m
+[32m+[m[32m        await settled();[m
+         if (!live()) return;[m
+         G.ping.set(ip, status);[m
+         if (G.tab === "servers") renderServers();[m
+       });[m
+     }[m
+[31m-    renderServers();[m
+[32m+[m[32m    renderServers(enter);[m
+   };[m
+   const loadServers = async () => {[m
+     try {[m
+[36m@@ -262,7 +269,7 @@[m [mexport async function openManageDialog(id = S.activeId, tab = "servers") {[m
+     }[m
+     await settled();[m
+     if (!live()) return;[m
+[31m-    pingAll();[m
+[32m+[m[32m    pingAll(false, true);[m
+   };[m
+   const resetForm = () => {[m
+     G.editing = -1;[m
+[36m@@ -339,7 +346,7 @@[m [mexport async function openManageDialog(id = S.activeId, tab = "servers") {[m
+       button.disabled = true;[m
+       try {[m
+         const list = indexed().filter((_, i) => i !== index);[m
+[31m-        await new Promise((resolve) => dismiss(row, resolve, 200));[m
+[32m+[m[32m        await new Promise((resolve) => dismiss(row, resolve));[m
+         await saveServers(list);[m
+         if (G.editing === index) resetForm();[m
+         setIsland("ok", t("mg.srvRemoved", { name: server.name || server.ip }));[m
+[36m@@ -353,7 +360,7 @@[m [mexport async function openManageDialog(id = S.activeId, tab = "servers") {[m
+   /* ───────── світи ───────── */[m
+ [m
+   const modeText = (mode) => (mode ? t("mg.mode." + mode) : "");[m
+[31m-  const renderWorlds = () => {[m
+[32m+[m[32m  const renderWorlds = (enter = false) => {[m
+     const box = $("mgWorldList");[m
+     if (!box || !live()) return;[m
+     const total = G.worlds.reduce((sum, w) => sum + (w.size_bytes || 0), 0);[m
+[36m@@ -366,7 +373,7 @@[m [mexport async function openManageDialog(id = S.activeId, tab = "servers") {[m
+       .map((world, index) => {[m
+         const icon = world.icon ? `<img class="mg-ico" src="${esc(world.icon)}" alt="" draggable="false">` : `<span class="mg-ico mg-ico-empty" aria-hidden="true">${ICONS.globeWorld}</span>`;[m
+         const chips = [modeText(world.game_mode), world.version, world.cheats ? t("mg.cheats") : ""].filter(Boolean).map((c) => `<span class="chip">${esc(c)}</span>`).join("");[m
+[31m-        return `<div class="mod-row mg-row world-row${world.broken ? " missing" : ""}" data-folder="${esc(world.folder)}" style="--i:${Math.min(index, 10)}">[m
+[32m+[m[32m        return `<div class="mod-row mg-row world-row${enter ? " enter" : ""}${world.broken ? " missing" : ""}" data-folder="${esc(world.folder)}" style="--stagger-i:${waveIndex(index)}">[m
+           ${icon}[m
+           <span class="mod-info"><b>${esc(world.name)}</b><small>${esc(world.broken ? t("mg.worldBroken") : t("mg.worldMeta", { date: dateText(world.last_played), size: formatSize(world.size_bytes) }))}</small><span class="chips">${chips}</span></span>[m
+           <span class="row-actions">[m
+[36m@@ -387,7 +394,7 @@[m [mexport async function openManageDialog(id = S.activeId, tab = "servers") {[m
+       setIsland("error", errHuman(error));[m
+     }[m
+     await settled();[m
+[31m-    renderWorlds();[m
+[32m+[m[32m    renderWorlds(true);[m
+   };[m
+   $("mgWorldList").addEventListener("click", async (event) => {[m
+     const button = event.target.closest("[data-world]");[m
+[36m@@ -446,7 +453,7 @@[m [mexport async function openManageDialog(id = S.activeId, tab = "servers") {[m
+     box.innerHTML = G.shots[m
+       .map([m
+         (shot, index) =>[m
+[31m-          `<button class="shot" type="button" data-name="${esc(shot.name)}" data-i="${index}" title="${esc(shot.name)}"><span class="shot-img"></span><small>${esc(dateText(shot.modified))}</small></button>`[m
+[32m+[m[32m          `<button class="shot enter" type="button" data-name="${esc(shot.name)}" data-i="${index}" style="--stagger-i:${waveIndex(index)}" title="${esc(shot.name)}"><span class="shot-img"></span><small>${esc(dateText(shot.modified))}</small></button>`[m
+       )[m
+       .join("");[m
+     // Мініатюри — лише для видимих плиток (і трохи наперед).[m
+[36m@@ -527,7 +534,7 @@[m [mexport async function openManageDialog(id = S.activeId, tab = "servers") {[m
+         } else if (event.key === "ArrowLeft") openViewer((Number(node.dataset.i) - 1 + G.shots.length) % G.shots.length);[m
+         else if (event.key === "ArrowRight") openViewer((Number(node.dataset.i) + 1) % G.shots.length);[m
+       });[m
+[31m-      holdMotion(MOTION.island);[m
+[32m+[m[32m      holdMotion(MOTION.modal);[m
+       for (const child of sheetHost.children) child.inert = true;[m
+       sheetHost.append(node);[m
+       G.viewer = node;[m
+[1mdiff --git a/ui/js/motion.js b/ui/js/motion.js[m
+[1mindex 6d02495..a1c8a00 100644[m
+[1m--- a/ui/js/motion.js[m
+[1m+++ b/ui/js/motion.js[m
+[36m@@ -2,16 +2,26 @@[m [mimport { motionMode } from "./state.js";[m
+ [m
+ /* ═══════════════════════════ ПЛАВНІСТЬ ═══════════════════════════ */[m
+ [m
+[31m-// Доки грає вхідна анімація (вкладка, модальне вікно, панель острова), важкий DOM, запуск[m
+[31m-// фонових опитувань і застосування їхніх відповідей чекають: у цих кадрах працює лише композитор.[m
+[32m+[m[32m// П'ять патернів на весь лаунчер: Fade (fadeIn), Slide (slideIn, swapPane), Scale (popIn і pop-in у style.css),[m
+[32m+[m[32m// Spring (SPRING, GLIDE, glide) та Stagger (cascade і --stagger-i). Доки грає вхідна анімація, важкий DOM,[m
+[32m+[m[32m// фонові опитування й застосування їхніх відповідей чекають: у цих кадрах працює лише композитор.[m
+ [m
+[31m-/** Тривалості, мс. `view`, `modal`, `out` та `island` збігаються з --t-view, --t-win, --t-out і --t-island у style.css.[m
+[31m- *  `emerge`, `tuck` і `morph` — острів: поява з-під панелі, повернення під неї та розкриття в картку. */[m
+[31m-export const MOTION = { view: 210, modal: 220, out: 150, island: 280, layout: 260, swap: 220, hero: 340, emerge: 560, tuck: 260, morph: 420 };[m
+[32m+[m[32m/** Тривалості, мс. `out`, `view`, `modal`, `wave` і `spring` збігаються з --t-out, --t-view, --t-win, --t-wave і --t-spring[m
+[32m+[m[32m *  у style.css. `emerge`, `tuck` і `morph` — острів: поява з-під панелі, повернення під неї та зміна форми. */[m
+[32m+[m[32mexport const MOTION = { fade: 180, out: 130, view: 220, modal: 180, swap: 200, wave: 240, layout: 260, hero: 340, spring: 420, emerge: 560, tuck: 200, morph: 480 };[m
+ /** «Скорочені»: лише такий прояв, без зсувів. */[m
+[31m-const FADE = 90;[m
+[31m-const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";[m
+[31m-export const SPRING = "cubic-bezier(0.32, 0.72, 0, 1)";[m
+[32m+[m[32mconst FADE = 140;[m
+[32m+[m
+[32m+[m[32m/** Криві — ті самі, що в style.css: джерело одне. */[m
+[32m+[m[32mconst tokens = getComputedStyle(document.documentElement);[m
+[32m+[m[32mconst curve = (name, fallback) => tokens.getPropertyValue(name).trim() || fallback;[m
+[32m+[m[32mconst EASE = curve("--ease", "cubic-bezier(0.22, 1, 0.36, 1)");[m
+[32m+[m[32m/** Ковзання без відскоку. */[m
+[32m+[m[32mexport const SLIDE = curve("--ease-slide", "cubic-bezier(0.16, 1, 0.3, 1)");[m
+[32m+[m[32m/** Пружина з м'яким відскоком (~5 %). */[m
+[32m+[m[32mexport const SPRING = curve("--ease-spring", "cubic-bezier(0.34, 1.36, 0.64, 1)");[m
+[32m+[m[32m/** Пружина для довгих пробігів: відскок ~1 %, тож індикатор не вилітає за межі перемикача. */[m
+[32m+[m[32mconst GLIDE = curve("--ease-glide", "cubic-bezier(0.34, 1.1, 0.64, 1)");[m
+ [m
+ let busyUntil = 0;[m
+ [m
+[36m@@ -43,24 +53,25 @@[m [mexport function whenIdle(work, timeout = 3000) {[m
+ // на час згортання, далі `done` (сховати чи прибрати вузол). Завершення веде таймер, а не[m
+ // animationend: у згорнутому вікні кадри не малюються, і подія може не прийти.[m
+ [m
+[31m-/** Вузол → таймер його згортання. */[m
+[31m-const leaving = new WeakMap();[m
+[32m+[m[32m/** Вузол → { timer, finish } його згортання. */[m
+[32m+[m[32mconst leaving = new Map();[m
+ [m
+ /** Вузол на екрані й не згортається. */[m
+ export const isShown = (node) => !node.hidden && !leaving.has(node);[m
+ [m
+ /** Показує вузол; незавершене згортання скасовується, і анімація появи йде спочатку. */[m
+ export function reveal(node) {[m
+[31m-  clearTimeout(leaving.get(node));[m
+[32m+[m[32m  clearTimeout(leaving.get(node)?.timer);[m
+   leaving.delete(node);[m
+   node.classList.remove("leaving");[m
+   node.hidden = false;[m
+ }[m
+ [m
+ /** Згортає вузол; `done` викликається рівно один раз. Повторний виклик під час згортання нічого не робить. */[m
+[31m-export function dismiss(node, done, ms = MOTION.out) {[m
+[32m+[m[32mexport function dismiss(node, done) {[m
+   if (!node || leaving.has(node)) return;[m
+   const finish = () => {[m
+[32m+[m[32m    clearTimeout(leaving.get(node)?.timer);[m
+     leaving.delete(node);[m
+     done?.();[m
+     if (node.hidden) node.classList.remove("leaving");[m
+[36m@@ -68,7 +79,7 @@[m [mexport function dismiss(node, done, ms = MOTION.out) {[m
+   const mode = motionMode();[m
+   if (mode === "none" || document.hidden) return finish();[m
+   node.classList.add("leaving");[m
+[31m-  leaving.set(node, setTimeout(finish, mode === "reduced" ? FADE : ms));[m
+[32m+[m[32m  leaving.set(node, { finish, timer: setTimeout(finish, mode === "reduced" ? FADE : MOTION.out) });[m
+ }[m
+ [m
+ /** Те саме для меню й вікон, які лишаються в DOM: після згортання вузол отримує `hidden`. */[m
+[36m@@ -81,9 +92,29 @@[m [mexport function conceal(node, done) {[m
+   return true;[m
+ }[m
+ [m
+[31m-/* ─── разові анімації: лише transform / opacity ─── */[m
+[32m+[m[32m/* ─── разові анімації: opacity, transform, translate, scale ─── */[m
+[32m+[m
+[32m+[m[32m/** Анімації, що грають зараз. */[m
+[32m+[m[32mconst running = new Set();[m
+[32m+[m[32m/** Вузол → { анімація → її властивості }: will-change живе рівно стільки, скільки триває рух. */[m
+[32m+[m[32mconst layers = new WeakMap();[m
+[32m+[m[32mconst COMPOSITED = ["opacity", "transform", "translate", "scale"];[m
+[32m+[m
+[32m+[m[32mfunction track(animation, node, keyframes, pseudo) {[m
+[32m+[m[32m  running.add(animation);[m
+[32m+[m[32m  const own = layers.get(node) ?? new Map();[m
+[32m+[m[32m  // Лише справді анімовані властивості: зайвий opacity забрав би тло у скляних панелей.[m
+[32m+[m[32m  if (!pseudo) layers.set(node, own.set(animation, COMPOSITED.filter((name) => name in keyframes[0])));[m
+[32m+[m[32m  const sync = () => (node.style.willChange = [...new Set([...own.values()].flat())].join(", "));[m
+[32m+[m[32m  const drop = () => {[m
+[32m+[m[32m    running.delete(animation);[m
+[32m+[m[32m    if (own.delete(animation)) sync();[m
+[32m+[m[32m  };[m
+[32m+[m[32m  if (!pseudo) sync();[m
+[32m+[m[32m  animation.finished.then(drop, drop);[m
+[32m+[m[32m}[m
+ [m
+[31m-/** `options` — поля Element.animate (easing, pseudoElement, id). Повертає анімацію, якщо вона є. */[m
+[32m+[m[32m/** `options` — поля Element.animate (easing, delay, pseudoElement, id). Повертає анімацію, якщо вона є. */[m
+ export function motion(node, keyframes, duration, options) {[m
+   const mode = motionMode();[m
+   if (!node || mode === "none" || document.hidden) return;[m
+[36m@@ -91,13 +122,89 @@[m [mexport function motion(node, keyframes, duration, options) {[m
+     if (keyframes[0].opacity === undefined) return;[m
+     keyframes = keyframes.map(({ opacity }) => ({ opacity }));[m
+     duration = FADE;[m
+[32m+[m[32m    options = { ...options, easing: EASE, delay: 0 };[m
+[32m+[m[32m  }[m
+[32m+[m[32m  const animation = node.animate(keyframes, { duration, easing: EASE, ...options });[m
+[32m+[m[32m  track(animation, node, keyframes, options?.pseudoElement);[m
+[32m+[m[32m  return animation;[m
+[32m+[m[32m}[m
+[32m+[m
+[32m+[m[32m/** Вікно згорнули: усе, що рухалося, одразу набуває кінцевого стану — без черги таймерів і кадрів. */[m
+[32m+[m[32mdocument.addEventListener("visibilitychange", () => {[m
+[32m+[m[32m  if (!document.hidden) return;[m
+[32m+[m[32m  busyUntil = 0;[m
+[32m+[m[32m  for (const animation of [...running]) animation.finish();[m
+[32m+[m[32m  for (const { finish } of [...leaving.values()]) finish();[m
+[32m+[m[32m});[m
+[32m+[m
+[32m+[m[32m/** Fade: лише прояв. */[m
+[32m+[m[32mexport function fadeIn(node, from = 0) {[m
+[32m+[m[32m  return motion(node, [{ opacity: from }, { opacity: 1 }], MOTION.fade);[m
+[32m+[m[32m}[m
+[32m+[m
+[32m+[m[32m/** Fade + Slide: новий вміст під'їжджає на своє місце зі зсуву (x, y) у px. */[m
+[32m+[m[32mexport function slideIn(node, x, y) {[m
+[32m+[m[32m  return motion(node, [{ opacity: 0, translate: `${x}px ${y}px` }, { opacity: 1, translate: "0px 0px" }], MOTION.swap, { easing: SLIDE });[m
+[32m+[m[32m}[m
+[32m+[m
+[32m+[m[32m/** Fade + Scale + Spring: дрібний знак (іконка стану) «сідає» на місце. */[m
+[32m+[m[32mexport function popIn(node) {[m
+[32m+[m[32m  return motion(node, [{ opacity: 0, scale: 0.9 }, { opacity: 1, scale: 1 }], MOTION.spring, { easing: SPRING });[m
+[32m+[m[32m}[m
+[32m+[m
+[32m+[m[32m/* ─── Stagger: каскадна хвиля ─── */[m
+[32m+[m
+[32m+[m[32m// Нова розмітка несе клас появи та --stagger-i, і хвилю веде CSS (wave-in); для вузлів, які вже є в DOM, — cascade().[m
+[32m+[m
+[32m+[m[32mconst STAGGER_MS = 45;[m
+[32m+[m[32mconst STAGGER_LAST = 6;[m
+[32m+[m[32m/** Скільки триває вся хвиля: остання картка стартує через 270 мс. */[m
+[32m+[m[32mexport const WAVE_MS = STAGGER_LAST * STAGGER_MS + MOTION.wave;[m
+[32m+[m[32m/** Номер картки у хвилі для --stagger-i: від сьомої всі з'являються разом. */[m
+[32m+[m[32mexport const waveIndex = (index) => Math.min(index, STAGGER_LAST);[m
+[32m+[m
+[32m+[m[32mexport function cascade(nodes) {[m
+[32m+[m[32m  [...nodes].forEach((node, index) =>[m
+[32m+[m[32m    motion(node, [{ opacity: 0, translate: "0px 12px" }, { opacity: 1, translate: "0px 0px" }], MOTION.wave, {[m
+[32m+[m[32m      easing: SLIDE,[m
+[32m+[m[32m      delay: waveIndex(index) * STAGGER_MS,[m
+[32m+[m[32m      fill: "backwards"[m
+[32m+[m[32m    })[m
+[32m+[m[32m  );[m
+[32m+[m[32m}[m
+[32m+[m
+[32m+[m[32m/* ─── переходи між станами розмітки ─── */[m
+[32m+[m
+[32m+[m[32m/** Синхронний кросфейд сусідніх панелей одного місця: стара тане поверх (у стилях — .leaving) і вже не займає[m
+[32m+[m[32m *  місця, нова виїжджає на 10px з боку `dir` (1 — вперед, -1 — назад). */[m
+[32m+[m[32mexport function swapPane(old, next, dir) {[m
+[32m+[m[32m  holdMotion(MOTION.swap);[m
+[32m+[m[32m  if (isShown(old)) {[m
+[32m+[m[32m    const { offsetLeft, offsetTop, offsetWidth } = old;[m
+[32m+[m[32m    for (const [name, value] of [["--out-x", offsetLeft], ["--out-y", offsetTop], ["--out-w", offsetWidth]]) old.style.setProperty(name, value + "px");[m
+[32m+[m[32m    conceal(old);[m
+   }[m
+[31m-  return node.animate(keyframes, { duration, easing: EASE, ...options });[m
+[32m+[m[32m  reveal(next);[m
+[32m+[m[32m  slideIn(next, dir * 10, 0);[m
+ }[m
+[31m-/** Новий вміст на старому місці: прояв із легким підйомом. */[m
+[31m-export function liftIn(node) {[m
+[31m-  motion(node, [{ opacity: 0, transform: "translate3d(0, 6px, 0)" }, { opacity: 1, transform: "none" }], MOTION.swap);[m
+[32m+[m
+[32m+[m[32m/** Підкладка активного пункту (::before) пружно переїжджає зі старого на новий. Викликати в кадрі після зміни класів. */[m
+[32m+[m[32mexport function glide(old, now) {[m
+[32m+[m[32m  if (!old || !now || old === now || motionMode() !== "full") return;[m
+[32m+[m[32m  const [from, to] = [old, now].map(({ offsetLeft: x, offsetTop: y, offsetWidth: w, offsetHeight: h }) => ({ x, y, w, h }));[m
+[32m+[m[32m  if (!from.w || !to.w) return;[m
+[32m+[m[32m  const origin = { opacity: 1, transformOrigin: "0 0" };[m
+[32m+[m[32m  motion([m
+[32m+[m[32m    now,[m
+[32m+[m[32m    [[m
+[32m+[m[32m      { ...origin, transform: `translate3d(${from.x - to.x}px, ${from.y - to.y}px, 0) scale(${from.w / to.w}, ${from.h / to.h})` },[m
+[32m+[m[32m      { ...origin, transform: "none" }[m
+[32m+[m[32m    ],[m
+[32m+[m[32m    MOTION.spring,[m
+[32m+[m[32m    { easing: GLIDE, pseudoElement: "::before" }[m
+[32m+[m[32m  );[m
+ }[m
+[32m+[m
+ export const siblings = (node) => [...node.parentElement.children].filter((other) => other !== node);[m
+ /** FLIP: вузли, які зсунула зміна розмітки, не стрибають, а доїжджають на нові місця. */[m
+ export function flip(nodes, change) {[m
+[36m@@ -109,6 +216,6 @@[m [mexport function flip(nodes, change) {[m
+     const after = node.getBoundingClientRect();[m
+     const [dx, dy] = [before.left - after.left, before.top - after.top];[m
+     if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;[m
+[31m-    motion(node, [{ transform: `translate3d(${dx}px, ${dy}px, 0)` }, { transform: "none" }], MOTION.layout, { id: "flip" });[m
+[32m+[m[32m    motion(node, [{ transform: `translate3d(${dx}px, ${dy}px, 0)` }, { transform: "none" }], MOTION.layout, { easing: SLIDE, id: "flip" });[m
+   }[m
+ }[m
+[1mdiff --git a/ui/js/onboarding.js b/ui/js/onboarding.js[m
+[1mindex a3bcdc3..1647573 100644[m
+[1m--- a/ui/js/onboarding.js[m
+[1m+++ b/ui/js/onboarding.js[m
+[36m@@ -8,7 +8,7 @@[m [mimport { closeMenu } from "./menu.js";[m
+ import { holdIsland, setIsland } from "./island.js";[m
+ import { renderNickNote } from "./quick.js";[m
+ import { applyProfiles, nickState } from "./profiles.js";[m
+[31m-import { motion } from "./motion.js";[m
+[32m+[m[32mimport { slideIn } from "./motion.js";[m
+ import { setLoading } from "./project.js";[m
+ import { switchTab } from "./render.js";[m
+ import { paintSounds } from "./settings.js";[m
+[36m@@ -175,16 +175,7 @@[m [mexport function setObStep(step, animate = true) {[m
+     li.classList.toggle("done", index + 1 < step);[m
+   });[m
+   const shown = step === 1 ? el.obStep1 : step === 2 ? el.obForm : el.obMigrate;[m
+[31m-  if (animate) {[m
+[31m-    motion([m
+[31m-      shown,[m
+[31m-      [[m
+[31m-        { opacity: 0, transform: `translate3d(${back ? -18 : 18}px, 0, 0)` },[m
+[31m-        { opacity: 1, transform: "none" }[m
+[31m-      ],[m
+[31m-      360[m
+[31m-    );[m
+[31m-  }[m
+[32m+[m[32m  if (animate) slideIn(shown, back ? -18 : 18, 0);[m
+   if (step === 2) {[m
+     el.obError.hidden = true;[m
+     if (!S.projectList) loadProjectList();[m
+[1mdiff --git a/ui/js/play.js b/ui/js/play.js[m
+[1mindex 81ea004..2034678 100644[m
+[1m--- a/ui/js/play.js[m
+[1m+++ b/ui/js/play.js[m
+[36m@@ -4,7 +4,7 @@[m [mimport { t } from "./i18n.js";[m
+ import { ICONS } from "./icons.js";[m
+ import { renderList } from "./instances.js";[m
+ import { setIsland } from "./island.js";[m
+[31m-import { flip, liftIn, motion, siblings } from "./motion.js";[m
+[32m+[m[32mimport { flip, popIn, siblings, slideIn } from "./motion.js";[m
+ import { renderNickNote } from "./quick.js";[m
+ import { updateCalm } from "./render.js";[m
+ import { renderDisk } from "./settings.js";[m
+[36m@@ -208,21 +208,11 @@[m [mfunction renderPlayButton() {[m
+     const first = el.playIco.dataset.mode === undefined;[m
+     el.playIco.dataset.mode = mode;[m
+     el.playIco.innerHTML = icon;[m
+[31m-    // Іконка стану з'являється з легким «пружинним» масштабом (лише transform/opacity).[m
+[31m-    if (!first) {[m
+[31m-      motion([m
+[31m-        el.playIco,[m
+[31m-        [[m
+[31m-          { opacity: 0, transform: "scale(0.6) rotate(-20deg)" },[m
+[31m-          { opacity: 1, transform: "none" }[m
+[31m-        ],[m
+[31m-        360[m
+[31m-      );[m
+[31m-    }[m
+[32m+[m[32m    if (!first) popIn(el.playIco);[m
+   }[m
+   const shape = label.replace(/[\d.,]+/g, "#");[m
+   if (el.playLabel.dataset.shape !== shape) {[m
+[31m-    if (el.playLabel.dataset.shape !== undefined) liftIn(el.playLabel.parentElement);[m
+[32m+[m[32m    if (el.playLabel.dataset.shape !== undefined) slideIn(el.playLabel.parentElement, 0, 6);[m
+     el.playLabel.dataset.shape = shape;[m
+   }[m
+   el.playLabel.textContent = label;[m
+[1mdiff --git a/ui/js/profiles.js b/ui/js/profiles.js[m
+[1mindex b6f2692..4a763a5 100644[m
+[1m--- a/ui/js/profiles.js[m
+[1m+++ b/ui/js/profiles.js[m
+[36m@@ -5,11 +5,11 @@[m [mimport { renderAuthorBadge } from "./hero.js";[m
+ import { lang, t } from "./i18n.js";[m
+ import { ICONS } from "./icons.js";[m
+ import { setIsland } from "./island.js";[m
+[31m-import { dismiss, isMoving, settled } from "./motion.js";[m
+[32m+[m[32mimport { MOTION, SLIDE, dismiss, isMoving, motion, settled, waveIndex } from "./motion.js";[m
+ import { renderNickNote } from "./quick.js";[m
+ import { showSkin } from "./skin3d.js";[m
+ import { drawHead, forgetSkin, loadSkin, renderHeads } from "./skins.js";[m
+[31m-import { NICK_RE, PROFILE_LIMIT, S, activeProfile, current, reduceMotion } from "./state.js";[m
+[32m+[m[32mimport { NICK_RE, PROFILE_LIMIT, S, activeProfile, current } from "./state.js";[m
+ import { confirmDialog, errHuman } from "./ui.js";[m
+ import { errText, esc } from "./util.js";[m
+ [m
+[36m@@ -42,11 +42,11 @@[m [mlet slotCount = null;[m
+  *  новий, а вміст переїжджає з центра в центр — висота самої картки не анімується. */[m
+ function resizeSlots(before) {[m
+   const after = el.slotsCard.getBoundingClientRect();[m
+[31m-  if (!after.height || Math.abs(after.height - before.height) < 1 || reduceMotion.matches || document.hidden) return;[m
+[31m-  const timing = { duration: 320, easing: "cubic-bezier(0.22, 1, 0.36, 1)" };[m
+[32m+[m[32m  if (!after.height || Math.abs(after.height - before.height) < 1) return;[m
+   const shift = before.top - after.top;[m
+[31m-  el.slotsCard.animate([{ transform: `translate3d(0, ${shift}px, 0) scaleY(${before.height / after.height})` }, { transform: "none" }], { ...timing, pseudoElement: "::before" });[m
+[31m-  el.slotsBody.animate([{ transform: `translate3d(0, ${shift + (before.height - after.height) / 2}px, 0)` }, { transform: "none" }], timing);[m
+[32m+[m[32m  const play = (node, transform, pseudoElement) => motion(node, [{ transform }, { transform: "none" }], MOTION.layout, { easing: SLIDE, pseudoElement });[m
+[32m+[m[32m  play(el.slotsCard, `translate3d(0, ${shift}px, 0) scaleY(${before.height / after.height})`, "::before");[m
+[32m+[m[32m  play(el.slotsBody, `translate3d(0, ${shift + (before.height - after.height) / 2}px, 0)`);[m
+ }[m
+ [m
+ export async function renderProfiles() {[m
+[36m@@ -80,7 +80,7 @@[m [mexport async function renderProfiles() {[m
+   el.profileList.innerHTML = S.profiles[m
+     .map((p, index) => {[m
+       const on = p.id === S.activeProfile;[m
+[31m-      return `<div class="profile-row${on ? " on" : ""}" data-profile="${esc(p.id)}" tabindex="0" role="button" aria-pressed="${on}" style="animation-delay:${Math.min(index, 8) * 30}ms">[m
+[32m+[m[32m      return `<div class="profile-row${on ? " on" : ""}" data-profile="${esc(p.id)}" tabindex="0" role="button" aria-pressed="${on}" style="--stagger-i:${waveIndex(index)}">[m
+         <canvas class="head" data-head="${esc(p.id)}" width="40" height="40"></canvas>[m
+         <span><b>${esc(p.nickname)}</b><small>${on ? t("profiles.active") + " · " : ""}${p.has_skin ? t("profiles.ownSkin") : t("profiles.defaultSkin")}</small></span>[m
+         <span class="row-actions">[m
+[36m@@ -156,7 +156,7 @@[m [mexport async function onProfileAction(row, action) {[m
+       const view = await invoke("remove_profile", { profileId: id });[m
+       forgetSkin(id);[m
+       // Картка спершу плавно зникає, потім список перебудовується.[m
+[31m-      await new Promise((resolve) => (row ? dismiss(row, resolve, 240) : resolve()));[m
+[32m+[m[32m      await new Promise((resolve) => (row ? dismiss(row, resolve) : resolve()));[m
+       applyProfiles(view);[m
+     }[m
+   } catch (error) {[m
+[1mdiff --git a/ui/js/progress.js b/ui/js/progress.js[m
+[1mindex 5ef3831..42e5e32 100644[m
+[1m--- a/ui/js/progress.js[m
+[1m+++ b/ui/js/progress.js[m
+[36m@@ -1,7 +1,7 @@[m
+ import { el } from "./dom.js";[m
+ import { DICT, lang, t } from "./i18n.js";[m
+ import { ERROR_MS, isIslandOpen, setIsland, setIslandLive } from "./island.js";[m
+[31m-import { dismiss, flip, liftIn, reveal, siblings } from "./motion.js";[m
+[32m+[m[32mimport { dismiss, flip, reveal, siblings, slideIn } from "./motion.js";[m
+ import { schedulePlay } from "./play.js";[m
+ import { MB, S } from "./state.js";[m
+ [m
+[36m@@ -49,7 +49,7 @@[m [mexport function megabytes(bytes) {[m
+ function setProgressStatus(text) {[m
+   if (el.progressStatus.textContent === text) return;[m
+   el.progressStatus.textContent = text;[m
+[31m-  liftIn(el.progressStatus);[m
+[32m+[m[32m  slideIn(el.progressStatus, 0, 6);[m
+ }[m
+ function showProgress() {[m
+   const panel = el.progress;[m
+[36m@@ -329,13 +329,10 @@[m [mexport function hideProgress() {[m
+   setIslandLive(null);[m
+   if (panel.hidden) return resetProgressPanel();[m
+   // Спершу панель плавно опускається й зникає, потім решта Hero м'яко сідає на місце.[m
+[31m-  dismiss([m
+[31m-    panel,[m
+[31m-    () =>[m
+[31m-      flip(siblings(panel), () => {[m
+[31m-        panel.hidden = true;[m
+[31m-        resetProgressPanel();[m
+[31m-      }),[m
+[31m-    260[m
+[32m+[m[32m  dismiss(panel, () =>[m
+[32m+[m[32m    flip(siblings(panel), () => {[m
+[32m+[m[32m      panel.hidden = true;[m
+[32m+[m[32m      resetProgressPanel();[m
+[32m+[m[32m    })[m
+   );[m
+ }[m
+[1mdiff --git a/ui/js/render.js b/ui/js/render.js[m
+[1mindex 81966a8..067d282 100644[m
+[1m--- a/ui/js/render.js[m
+[1m+++ b/ui/js/render.js[m
+[36m@@ -9,7 +9,7 @@[m [mimport { renderList, renderTop, scheduleServerPing, stopServerPing } from "./ins[m
+ import { closeIsland, idleIsland, placeIsland, refreshIsland, silently } from "./island.js";[m
+ import { syncNavTips } from "./layout.js";[m
+ import { closeMenu } from "./menu.js";[m
+[31m-import { MOTION, holdMotion, motion, settled } from "./motion.js";[m
+[32m+[m[32mimport { MOTION, cascade, dismiss, fadeIn, glide, holdMotion, reveal, settled } from "./motion.js";[m
+ import { OB, paintMigration, paintRecoveryChoice, renderProjectList } from "./onboarding.js";[m
+ import { renderRamNote } from "./play.js";[m
+ import { renderProfiles } from "./profiles.js";[m
+[36m@@ -21,7 +21,7 @@[m [mimport { setSkinViewActive } from "./skin3d.js";[m
+ import { renderHeads } from "./skins.js";[m
+ import { loadSocial, markRequestsSeen, renderFriends, resetFriendsSig, syncFriendTicker } from "./social.js";[m
+ import { S, dormant } from "./state.js";[m
+[31m-import { onboardingThemes, renderThemeGrid } from "./theme.js";[m
+[32m+[m[32mimport { isRedesigned, onboardingThemes, renderThemeGrid } from "./theme.js";[m
+ import { dismissToast } from "./toast.js";[m
+ import { hideTip } from "./tooltip.js";[m
+ import { closeModal, isCatalogPage } from "./ui.js";[m
+[36m@@ -44,24 +44,35 @@[m [mexport function moveNavIndicator(spot, smooth) {[m
+   // Перехід повертається після кадру з новою позицією — без примусового перерахунку.[m
+   if (!smooth) requestAnimationFrame(() => requestAnimationFrame(() => (el.navInd.style.transition = "")));[m
+ }[m
+[31m-/** Прихована вкладка має display: none, тож після показу анімації її вмісту почалися б спочатку:[m
+[31m- *  рядки вдруге «в'їжджали» б слідом за вкладкою. Рухається лише сама вкладка, решта — вже на місці. */[m
+[31m-function settleContent(view) {[m
+[32m+[m[32m/** Списки, які щоразу відкриваються хвилею (своя в кожному контейнері: видно той розділ, де зупинилася прокрутка). */[m
+[32m+[m[32mconst WAVES = { settings: ".cards", friends: "#friendList", profiles: "#profileList" };[m
+[32m+[m[32m/** Прихована вкладка має display: none, тож після показу CSS-анімації всього її вмісту почалися б спочатку.[m
+[32m+[m[32m *  Рухаються лише сама вкладка й хвиля карток, решта — вже на місці. */[m
+[32m+[m[32mfunction openContent(view) {[m
+[32m+[m[32m  const lists = WAVES[view.dataset.view];[m
+[32m+[m[32m  if (lists) for (const list of view.querySelectorAll(lists)) cascade(list.children);[m
+   requestAnimationFrame(() => {[m
+     for (const animation of view.getAnimations({ subtree: true })) {[m
+[31m-      const { effect } = animation;[m
+[31m-      if (effect.target !== view && animation.animationName !== "view-in" && Number.isFinite(effect.getComputedTiming().endTime)) animation.finish();[m
+[32m+[m[32m      const { animationName, effect } = animation;[m
+[32m+[m[32m      // Список, який щойно побудовано, веде свою хвилю сам (клас появи й --stagger-i).[m
+[32m+[m[32m      const keep = animationName === "view-in" || (lists && animationName === "wave-in");[m
+[32m+[m[32m      if (animationName && !keep && Number.isFinite(effect.getComputedTiming().endTime)) animation.finish();[m
+     }[m
+   });[m
+ }[m
+[32m+[m[32m/** Куди їхати новій вкладці: 1 — її пункт у меню далі (нижче або праворуч), -1 — раніше. */[m
+[32m+[m[32mconst directionTo = (from, to) => (from && to && (to.offsetLeft - from.offsetLeft || to.offsetTop - from.offsetTop) < 0 ? -1 : 1);[m
+ /** Підсвічує пункт меню; «Каталог» — сторінка, а не вкладка, тож S.tab він не змінює. */[m
+ export function markTab(name) {[m
+[32m+[m[32m  const before = el.nav.querySelector(".nav-item.on");[m
+   for (const button of el.nav.querySelectorAll(".nav-item")) {[m
+     const on = button.dataset.tab === name;[m
+     button.classList.toggle("on", on);[m
+     if (on) button.setAttribute("aria-current", "page");[m
+     else button.removeAttribute("aria-current");[m
+   }[m
+[32m+[m[32m  // «Переоформлений»: підкладка — шар самого пункту, тож переїжджає з попереднього (у «Класиці» є .nav-ind).[m
+[32m+[m[32m  if (isRedesigned()) requestAnimationFrame(() => glide(before, el.nav.querySelector(".nav-item.on")));[m
+   // Поза «Збірками» острів видно лише тоді, коли йому є що сказати.[m
+   placeIsland();[m
+ }[m
+[36m@@ -69,6 +80,7 @@[m [mexport function switchTab(name, smooth = true) {[m
+   // Геометрію пункту меню читаємо, поки DOM ще не чіпали: інакше посеред кадру — перерахунок.[m
+   const target = el.nav.querySelector(`.nav-item[data-tab="${name}"]`);[m
+   const spot = target ? { offsetTop: target.offsetTop, offsetHeight: target.offsetHeight } : null;[m
+[32m+[m[32m  const direction = directionTo(el.nav.querySelector(".nav-item.on"), target);[m
+   const moved = S.tab !== name;[m
+   holdMotion(MOTION.view);[m
+   closeMenu();[m
+[36m@@ -86,9 +98,16 @@[m [mexport function switchTab(name, smooth = true) {[m
+   syncSlideshow();[m
+   for (const view of document.querySelectorAll(".view")) {[m
+     const on = view.dataset.view === name;[m
+[32m+[m[32m    const was = view.classList.contains("on");[m
+[32m+[m[32m    if (on) reveal(view);[m
+     view.classList.toggle("on", on);[m
+     view.inert = !on;[m
+[31m-    if (on && moved) settleContent(view);[m
+[32m+[m[32m    if (on && moved) {[m
+[32m+[m[32m      view.parentElement.style.setProperty("--dir", direction);[m
+[32m+[m[32m      openContent(view);[m
+[32m+[m[32m    }[m
+[32m+[m[32m    // Попередня вкладка тане, доки нова проявляється.[m
+[32m+[m[32m    if (was && !on && smooth) dismiss(view, () => view.classList.remove("leaving"));[m
+   }[m
+   markTab(name);[m
+   moveNavIndicator(spot, smooth);[m
+[36m@@ -127,14 +146,11 @@[m [mexport function setLang(next) {[m
+     else if (OB.step === 1 && OB.recovery) paintRecoveryChoice();[m
+   }[m
+   silently(renderAll);[m
+[31m-  fadeIn(el.app.hidden ? el.onboarding : el.app);[m
+[31m-  if (!el.modal.hidden) fadeIn(el.modalText);[m
+[32m+[m[32m  // М'яка поява після заміни текстів: кліки не блокуються.[m
+[32m+[m[32m  fadeIn(el.app.hidden ? el.onboarding : el.app, 0.3);[m
+[32m+[m[32m  if (!el.modal.hidden) fadeIn(el.modalText, 0.3);[m
+   invoke("save_settings", { patch: { ui_lang: next } }).catch(() => {});[m
+ }[m
+[31m-/** М'яка поява після заміни текстів: лише opacity (GPU), кліки не блокуються. */[m
+[31m-function fadeIn(node) {[m
+[31m-  motion(node, [{ opacity: 0.3 }, { opacity: 1 }], 130);[m
+[31m-}[m
+ [m
+ function renderAll() {[m
+   if (el.app.hidden) return;[m
+[1mdiff --git a/ui/js/social.js b/ui/js/social.js[m
+[1mindex fb751a9..ff8d43a 100644[m
+[1m--- a/ui/js/social.js[m
+[1m+++ b/ui/js/social.js[m
+[36m@@ -8,7 +8,7 @@[m [mimport { lang, t } from "./i18n.js";[m
+ import { ICONS } from "./icons.js";[m
+ import { availablePacks, loadProject, renderList, renderTop, selectInstance } from "./instances.js";[m
+ import { setIsland } from "./island.js";[m
+[31m-import { settled } from "./motion.js";[m
+[32m+[m[32mimport { settled, waveIndex } from "./motion.js";[m
+ import { renderPlay } from "./play.js";[m
+ import { setLoading } from "./project.js";[m
+ import { switchTab } from "./render.js";[m
+[36m@@ -230,7 +230,7 @@[m [mfunction friendRow(f, index, animate) {[m
+   const packsBtn = packs.length[m
+     ? `<button class="icon-sm fr-packs" type="button" data-fact="packs" title="${esc(t("friends.packs", { n: packs.length }))}" aria-label="${esc(t("friends.packs", { n: packs.length }))}">${ICONS.layers}<b>${packs.length}</b></button>`[m
+     : "";[m
+[31m-  return `<div class="friend-row st-${status}${animate ? " enter" : ""}" data-friend="${esc(f.user_id)}" style="animation-delay:${Math.min(index, 8) * 30}ms">[m
+[32m+[m[32m  return `<div class="friend-row st-${status}${animate ? " enter" : ""}" data-friend="${esc(f.user_id)}" style="--stagger-i:${waveIndex(index)}">[m
+     <span class="fr-avatar"><canvas class="head" data-fhead="${esc(f.username)}" data-fnick="${esc(friendNick(f))}" width="40" height="40" aria-hidden="true"></canvas><i class="fr-dot" aria-hidden="true"></i></span>[m
+     <span class="fr-body">[m
+       <span class="fr-name"><b>@${esc(f.username)}</b><span class="fr-pill">${esc(t("st." + status))}</span></span>[m
+[1mdiff --git a/ui/js/toast.js b/ui/js/toast.js[m
+[1mindex 619e9ef..90708a8 100644[m
+[1m--- a/ui/js/toast.js[m
+[1m+++ b/ui/js/toast.js[m
+[36m@@ -2,7 +2,7 @@[m [mimport { playNotify } from "./audio.js";[m
+ import { $, el } from "./dom.js";[m
+ import { t } from "./i18n.js";[m
+ import { ICONS } from "./icons.js";[m
+[31m-import { dismiss } from "./motion.js";[m
+[32m+[m[32mimport { dismiss, flip, siblings } from "./motion.js";[m
+ import { esc } from "./util.js";[m
+ [m
+ /* ═══════════════════════════ СПОВІЩЕННЯ ═══════════════════════════ */[m
+[36m@@ -35,7 +35,8 @@[m [mexport function toast({ id = "", icon = "", tone = "", title = "", text = "", ht[m
+     row.append(button);[m
+   }[m
+   node.querySelector(".toast-x").addEventListener("click", () => dismissToast(node));[m
+[31m-  el.toasts.append(node);[m
+[32m+[m[32m  // Сусідні сповіщення не стрибають, а поступаються місцем.[m
+[32m+[m[32m  flip([...el.toasts.children], () => el.toasts.append(node));[m
+   if (!silent) playNotify();[m
+   if (timeout) node.dataset.timer = String(setTimeout(() => dismissToast(node), timeout));[m
+   return node;[m
+[36m@@ -48,5 +49,7 @@[m [mexport function dismissToast(node, instant = false) {[m
+     node.remove();[m
+     return;[m
+   }[m
+[31m-  dismiss(node, () => node.remove());[m
+[32m+[m[32m  dismiss(node, () => {[m
+[32m+[m[32m    if (node.isConnected) flip(siblings(node), () => node.remove());[m
+[32m+[m[32m  });[m
+ }[m
+[1mdiff --git a/ui/js/tooltip.js b/ui/js/tooltip.js[m
+[1mindex 3268a6b..4cf5337 100644[m
+[1m--- a/ui/js/tooltip.js[m
+[1m+++ b/ui/js/tooltip.js[m
+[36m@@ -9,7 +9,7 @@[m [mlet tipTimer = 0;[m
+ export function hideTip() {[m
+   clearTimeout(tipTimer);[m
+   tipTarget = null;[m
+[31m-  if (!el.tip.hidden) dismiss(el.tip, () => (el.tip.hidden = true), 100);[m
+[32m+[m[32m  if (!el.tip.hidden) dismiss(el.tip, () => (el.tip.hidden = true));[m
+ }[m
+ function showTip(target) {[m
+   const text = target.dataset.tip;[m
+[36m@@ -26,7 +26,9 @@[m [mfunction showTip(target) {[m
+     el.tip.classList.add("below");[m
+   }[m
+   const left = Math.min(Math.max(6, rect.left + rect.width / 2 - width / 2), window.innerWidth - width - 6);[m
+[31m-  el.tip.style.transform = `translate3d(${Math.round(left)}px, ${Math.round(top)}px, 0)`;[m
+[32m+[m[32m  // Місце — не через transform: scale появи множив би і його, і підказка прилітала б здалеку.[m
+[32m+[m[32m  el.tip.style.left = Math.round(left) + "px";[m
+[32m+[m[32m  el.tip.style.top = Math.round(top) + "px";[m
+   el.tip.classList.remove("show");[m
+   void el.tip.offsetWidth;[m
+   el.tip.classList.add("show");[m
+[1mdiff --git a/ui/style.css b/ui/style.css[m
+[1mindex 34e1426..618ce7f 100644[m
+[1m--- a/ui/style.css[m
+[1m+++ b/ui/style.css[m
+[36m@@ -98,20 +98,26 @@[m
+   --r-sm: 0.5rem;[m
+   --r: 0.75rem;[m
+   --r-lg: 1rem;[m
+[31m-  /* Криві Apple: --ease — вхід і відгук, --ease-spring — пружна фіксація вікон, сторінок і острова. */[m
+[31m-  --ease-apple: cubic-bezier(0.22, 1, 0.36, 1);[m
+[31m-  --ease-spring: cubic-bezier(0.32, 0.72, 0, 1);[m
+[31m-  --ease: var(--ease-apple);[m
+[32m+[m[32m  /* ─── рух: п'ять патернів (js/motion.js бере криві звідси) ───[m
+[32m+[m[32m     Fade — --ease; Slide — --ease-slide, 10–20px; Scale — від 0.95, вихід до 0.97;[m
+[32m+[m[32m     Spring — --ease-spring (відскок ~5 %), а для довгих пробігів --ease-glide (~1 %);[m
+[32m+[m[32m     Stagger — номер картки --stagger-i, крок --stagger-step, від сьомої картки всі разом. */[m
+[32m+[m[32m  --ease: cubic-bezier(0.22, 1, 0.36, 1);[m
+[32m+[m[32m  --ease-slide: cubic-bezier(0.16, 1, 0.3, 1);[m
+[32m+[m[32m  --ease-spring: cubic-bezier(0.34, 1.36, 0.64, 1);[m
+[32m+[m[32m  --ease-glide: cubic-bezier(0.34, 1.1, 0.64, 1);[m
+   --fast: 140ms;[m
+[31m-  --mid: 260ms;[m
+[31m-  --slow: 420ms;[m
+[32m+[m[32m  --mid: 200ms;[m
+[32m+[m[32m  --slow: 360ms;[m
+   /* Ті самі тривалості, що й MOTION у js/motion.js. */[m
+[31m-  --t-view: 210ms;[m
+[31m-  --t-scrim: 160ms;[m
+[31m-  --t-win: 220ms;[m
+[31m-  --t-pop: 150ms;[m
+[31m-  --t-out: 150ms;[m
+[31m-  --t-island: 280ms;[m
+[32m+[m[32m  --t-view: 220ms;[m
+[32m+[m[32m  --t-scrim: 180ms;[m
+[32m+[m[32m  --t-win: 180ms;[m
+[32m+[m[32m  --t-out: 130ms;[m
+[32m+[m[32m  --t-wave: 240ms;[m
+[32m+[m[32m  --t-spring: 420ms;[m
+[32m+[m[32m  --t-press: 90ms;[m
+[32m+[m[32m  --stagger-step: 45ms;[m
+   --side: 5.75rem;[m
+   --panel: clamp(18.5rem, 22vw, 26rem);[m
+   --ui-scale: 1;[m
+[36m@@ -122,6 +128,14 @@[m
+   --display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;[m
+ }[m
+ [m
+[32m+[m[32m/* Справжня згасна пружина замість наближення кривою Безьє: коефіцієнти згасання 0.7 і 0.82. */[m
+[32m+[m[32m@supports (transition-timing-function: linear(0, 1)) {[m
+[32m+[m[32m  :root {[m
+[32m+[m[32m    --ease-spring: linear(0, 0.038, 0.131, 0.255, 0.389, 0.521, 0.643, 0.748, 0.836, 0.906, 0.959, 0.996, 1.022, 1.037, 1.044, 1.046, 1.044, 1.039, 1.034, 1.027, 1.021, 1.016, 1.011, 1.007, 1);[m
+[32m+[m[32m    --ease-glide: linear(0, 0.056, 0.182, 0.334, 0.484, 0.619, 0.73, 0.819, 0.885, 0.933, 0.966, 0.988, 1, 1.007, 1.01, 1.011, 1.01, 1.009, 1.007, 1.005, 1);[m
+[32m+[m[32m  }[m
+[32m+[m[32m}[m
+[32m+[m
+ /* ─── світла тема: графіт по алебастру ─── */[m
+ [m
+ :root[data-scheme="light"] {[m
+[36m@@ -587,6 +601,8 @@[m [minput.invalid {[m
+ }[m
+ [m
+ .seg button {[m
+[32m+[m[32m  position: relative;[m
+[32m+[m[32m  isolation: isolate;[m
+   padding: 0.4rem 0.9rem;[m
+   border-radius: calc(var(--r) - 3px);[m
+   color: var(--muted);[m
+[36m@@ -600,6 +616,27 @@[m [minput.invalid {[m
+ [m
+ .seg button.on {[m
+   color: var(--text);[m
+[32m+[m[32m}[m
+[32m+[m
+[32m+[m[32m/* Підкладка вибраного — окремий шар: з'являється пружиною, а після кліку переїжджає зі старого пункту (glide у js/motion.js). */[m
+[32m+[m[32m:is(.seg, .kind-tabs, .dock-tabs) button::before {[m
+[32m+[m[32m  content: "";[m
+[32m+[m[32m  position: absolute;[m
+[32m+[m[32m  inset: 0;[m
+[32m+[m[32m  z-index: -1;[m
+[32m+[m[32m  border-radius: inherit;[m
+[32m+[m[32m  opacity: 0;[m
+[32m+[m[32m  transform: scale(0.95);[m
+[32m+[m[32m  pointer-events: none;[m
+[32m+[m[32m}[m
+[32m+[m
+[32m+[m[32m:is(.seg, .kind-tabs, .dock-tabs) button.on::before {[m
+[32m+[m[32m  opacity: 1;[m
+[32m+[m[32m  transform: none;[m
+[32m+[m[32m  transition: opacity var(--fast) var(--ease), transform var(--t-spring) var(--ease-spring);[m
+[32m+[m[32m}[m
+[32m+[m
+[32m+[m[32m.seg button::before {[m
+   background: var(--surface-3);[m
+   box-shadow: inset 0 0 0 1px var(--line-2);[m
+ }[m
+[36m@@ -711,17 +748,28 @@[m [minput.invalid {[m
+   gap: 0.8rem;[m
+ }[m
+ [m
+[32m+[m[32m/* Рух — через translate і scale: вони не сперечаються з transform самих елементів, а «Скорочені» анімації[m
+[32m+[m[32m   вимикають їх одним правилом, лишаючи сам прояв. */[m
+ @keyframes rise {[m
+   from {[m
+     opacity: 0;[m
+[31m-    transform: translate3d(0, var(--rise, 10px), 0);[m
+[32m+[m[32m    translate: 0 10px 0;[m
+   }[m
+[31m-  to {[m
+[31m-    opacity: 1;[m
+[31m-    transform: none;[m
+[32m+[m[32m}[m
+[32m+[m
+[32m+[m[32m/* Картка у хвилі: затримка рахується від її номера --stagger-i. */[m
+[32m+[m[32m@keyframes wave-in {[m
+[32m+[m[32m  from {[m
+[32m+[m[32m    opacity: 0;[m
+[32m+[m[32m    translate: 0 12px 0;[m
+   }[m
+ }[m
+ [m
+[32m+[m[32m:is(.mod-row, .friend-row, .shot).enter, .intro > :is(.inst-card, .profile-row), .progress > * {[m
+[32m+[m[32m  animation: wave-in var(--t-wave) var(--ease-slide) backwards;[m
+[32m+[m[32m  animation-delay: calc(min(var(--stagger-i, 0), 6) * var(--stagger-step));[m
+[32m+[m[32m}[m
+[32m+[m
+ @keyframes fade {[m
+   from {[m
+     opacity: 0;[m
+[36m@@ -826,7 +874,7 @@[m [minput.invalid {[m
+   border-radius: var(--r);[m
+   background: var(--surface-2);[m
+   border: 1px solid var(--line-2);[m
+[31m-  transition: transform var(--t-island) var(--ease-spring);[m
+[32m+[m[32m  transition: transform var(--t-spring) var(--ease-glide);[m
+   pointer-events: none;[m
+ }[m
+ [m
+[36m@@ -1001,7 +1049,6 @@[m [minput.invalid {[m
+ [m
+ .top-sync.is-spinning .top-sync-icon {[m
+   animation: sync-spin 0.9s linear infinite;[m
+[31m-  will-change: transform;[m
+ }[m
+ [m
+ @keyframes sync-spin {[m
+[36m@@ -1051,6 +1098,8 @@[m [minput.invalid {[m
+ .views {[m
+   position: relative;[m
+   min-height: 0;[m
+[32m+[m[32m  /* вкладки заїжджають збоку — смуга прокрутки від цього не з'являється */[m
+[32m+[m[32m  overflow-x: clip;[m
+ }[m
+ [m
+ .view {[m
+[36m@@ -1061,27 +1110,43 @@[m [minput.invalid {[m
+   background: var(--view-bg);[m
+ }[m
+ [m
+[31m-/* Неактивна вкладка зникає в тому ж кадрі: попередній екран не просвічує крізь новий. */[m
+[31m-.view:not(.on) {[m
+[32m+[m[32m/* Попередня вкладка (.leaving) тане, доки нова проявляється; далі її немає зовсім. */[m
+[32m+[m[32m.view:not(.on, .leaving) {[m
+   display: none;[m
+ }[m
+ [m
+[31m-/* Анімація стартує сама, щойно вкладка знову отримує display; backwards нічого не лишає після себе. */[m
+[32m+[m[32m.view.leaving {[m
+[32m+[m[32m  pointer-events: none;[m
+[32m+[m[32m  animation: fade-out var(--t-out) var(--ease) both;[m
+[32m+[m[32m}[m
+[32m+[m
+[32m+[m[32m/* Анімація стартує сама, щойно вкладка знову отримує display; backwards нічого не лишає після себе.[m
+[32m+[m[32m   --dir (js/render.js): нова вкладка заїжджає з боку свого пункту меню — тут меню вертикальне. */[m
+ .view.on {[m
+[31m-  animation: view-in var(--t-view) var(--ease-spring) backwards;[m
+[32m+[m[32m  --view-y: calc(var(--dir, 1) * 10px);[m
+[32m+[m[32m  animation: view-in var(--t-view) var(--ease-slide) backwards;[m
+ }[m
+ [m
+ @keyframes view-in {[m
+   from {[m
+     opacity: 0;[m
+[31m-    transform: translate3d(0, var(--view-y, 5px), 0) scale(var(--view-zoom, 0.992));[m
+[31m-  }[m
+[31m-  to {[m
+[31m-    opacity: 1;[m
+[31m-    transform: translateY(0);[m
+[32m+[m[32m    translate: var(--view-x, 0) var(--view-y, 0) 0;[m
+   }[m
+ }[m
+ [m
+[32m+[m[32m/* Сусідні панелі одного місця (swapPane у js/motion.js): стара тане там, де стояла, і вже не займає місця. */[m
+[32m+[m[32m:is(.acc-pane, .mg-pane, .mods-pane).leaving {[m
+[32m+[m[32m  position: absolute;[m
+[32m+[m[32m  top: var(--out-y);[m
+[32m+[m[32m  bottom: 0;[m
+[32m+[m[32m  left: var(--out-x);[m
+[32m+[m[32m  width: var(--out-w);[m
+[32m+[m[32m  margin: 0;[m
+[32m+[m[32m  overflow: clip;[m
+[32m+[m[32m  pointer-events: none;[m
+[32m+[m[32m  animation: fade-out var(--t-out) var(--ease) both;[m
+[32m+[m[32m}[m
+[32m+[m
+ .view-head {[m
+   margin: 0.4rem 0 1.25rem;[m
+ }[m
+[36m@@ -1213,7 +1278,6 @@[m [minput.invalid {[m
+   background-size: cover;[m
+   background-position: center;[m
+   opacity: 0;[m
+[31m-  will-change: opacity, transform;[m
+ }[m
+ [m
+ .hero-bg.ready {[m
+[36m@@ -1537,7 +1601,8 @@[m [minput.invalid {[m
+ }[m
+ [m
+ .play-sq:active {[m
+[31m-  transform: scale(0.93);[m
+[32m+[m[32m  transform: scale(0.95);[m
+[32m+[m[32m  transition-duration: var(--t-press);[m
+ }[m
+ [m
+ /* Кнопка тане, на її місці — питання і ✓ / ✕ */[m
+[36m@@ -1561,7 +1626,7 @@[m [minput.invalid {[m
+   opacity: 0;[m
+   transform: translate3d(0.9rem, 0, 0);[m
+   pointer-events: none;[m
+[31m-  transition: opacity var(--mid) var(--ease), transform var(--slow) var(--ease);[m
+[32m+[m[32m  transition: opacity var(--mid) var(--ease), transform var(--mid) var(--ease-slide);[m
+ }[m
+ [m
+ .play-wrap.confirm .play-confirm {[m
+[36m@@ -1583,22 +1648,23 @@[m [minput.invalid {[m
+   height: calc(34px * var(--ui-scale));[m
+   border-radius: var(--r-sm);[m
+   opacity: 0;[m
+[31m-  transform: scale(0.7);[m
+[31m-  transition: opacity var(--mid) var(--ease), transform var(--slow) var(--ease);[m
+[32m+[m[32m  transform: scale(0.9);[m
+[32m+[m[32m  transition: opacity var(--mid) var(--ease), transform var(--t-spring) var(--ease-spring);[m
+ }[m
+ [m
+ .play-wrap.confirm .play-confirm .play-sq {[m
+   opacity: 1;[m
+   transform: none;[m
+[31m-  transition-delay: 60ms;[m
+[32m+[m[32m  transition-delay: var(--stagger-step);[m
+ }[m
+ [m
+ .play-wrap.confirm .play-confirm .play-no {[m
+[31m-  transition-delay: 110ms;[m
+[32m+[m[32m  transition-delay: calc(2 * var(--stagger-step));[m
+ }[m
+ [m
+ .play-wrap.confirm .play-confirm .play-sq:active {[m
+[31m-  transform: scale(0.93);[m
+[32m+[m[32m  transform: scale(0.95);[m
+[32m+[m[32m  transition-duration: var(--t-press);[m
+   transition-delay: 0ms;[m
+ }[m
+ [m
+[36m@@ -1677,47 +1743,41 @@[m [minput.invalid {[m
+   background: var(--overlay-strong);[m
+   border: 1px solid var(--line-2);[m
+   transform-origin: 50% 100%;[m
+[31m-  animation: progress-in var(--slow) var(--ease) both;[m
+[32m+[m[32m  animation: progress-in var(--t-wave) var(--ease-slide) backwards;[m
+ }[m
+ [m
+ /* поява: панель підіймається, рядки — один за одним */[m
+ @keyframes progress-in {[m
+   from {[m
+     opacity: 0;[m
+[31m-    transform: translate3d(0, 16px, 0) scale(0.985);[m
+[32m+[m[32m    translate: 0 16px 0;[m
+[32m+[m[32m    scale: 0.97;[m
+   }[m
+ }[m
+ [m
+[31m-.progress > * {[m
+[31m-  animation: rise var(--slow) var(--ease) both;[m
+[31m-}[m
+[31m-[m
+ .progress > :nth-child(2) {[m
+[31m-  animation-delay: 40ms;[m
+[32m+[m[32m  --stagger-i: 1;[m
+ }[m
+ [m
+ .progress > :nth-child(3) {[m
+[31m-  animation-delay: 80ms;[m
+[31m-}[m
+[31m-[m
+[31m-.progress > :nth-child(4) {[m
+[31m-  animation-delay: 120ms;[m
+[32m+[m[32m  --stagger-i: 2;[m
+ }[m
+ [m
+[31m-.progress > :nth-child(n + 5) {[m
+[31m-  animation-delay: 160ms;[m
+[32m+[m[32m.progress > :nth-child(n + 4) {[m
+[32m+[m[32m  --stagger-i: 3;[m
+ }[m
+ [m
+ /* зникнення: м'яко опускається й тане */[m
+ .progress.leaving {[m
+   pointer-events: none;[m
+[31m-  animation: progress-out 260ms var(--ease) both;[m
+[32m+[m[32m  animation: progress-out var(--t-out) var(--ease) both;[m
+ }[m
+ [m
+ @keyframes progress-out {[m
+   to {[m
+     opacity: 0;[m
+[31m-    transform: translate3d(0, 12px, 0) scale(0.985);[m
+[32m+[m[32m    translate: 0 12px 0;[m
+[32m+[m[32m    scale: 0.97;[m
+   }[m
+ }[m
+ [m
+[36m@@ -1744,7 +1804,7 @@[m [minput.invalid {[m
+   background: var(--accent);[m
+   transform: scaleX(0);[m
+   transform-origin: left center;[m
+[31m-  transition: transform var(--slow) var(--ease), opacity var(--mid) linear;[m
+[32m+[m[32m  transition: transform var(--t-spring) var(--ease-glide), opacity var(--mid) var(--ease);[m
+ }[m
+ [m
+ .progress-steps li.done::after {[m
+[36m@@ -1753,7 +1813,7 @@[m [minput.invalid {[m
+ [m
+ .progress-steps li.active::after {[m
+   transform: none;[m
+[31m-  animation: step-pulse 1.4s ease-in-out infinite;[m
+[32m+[m[32m  animation: step-pulse 1.6s ease-in-out var(--t-spring) infinite;[m
+ }[m
+ [m
+ .progress-steps li.failed::after {[m
+[36m@@ -1763,7 +1823,7 @@[m [minput.invalid {[m
+ [m
+ @keyframes step-pulse {[m
+   50% {[m
+[31m-    opacity: 0.35;[m
+[32m+[m[32m    opacity: 0.5;[m
+   }[m
+ }[m
+ [m
+[36m@@ -1801,7 +1861,8 @@[m [minput.invalid {[m
+   background: var(--accent);[m
+   transform: scaleX(0);[m
+   transform-origin: left center;[m
+[31m-  transition: transform 300ms var(--ease);[m
+[32m+[m[32m  /* пружина без відскоку: смуга наздоганяє відсоток, але назад не їде */[m
+[32m+[m[32m  transition: transform var(--t-spring) var(--ease-slide);[m
+ }[m
+ [m
+ .progress-fill::after {[m
+[36m@@ -2138,7 +2199,6 @@[m [minput.invalid {[m
+   display: flex;[m
+   flex-direction: column;[m
+   gap: 0.6rem;[m
+[31m-  animation: rise var(--mid) var(--ease) backwards;[m
+ }[m
+ [m
+ .mods-pane[hidden] {[m
+[36m@@ -2152,7 +2212,7 @@[m [minput.invalid {[m
+   max-height: 22rem;[m
+   overflow-y: auto;[m
+   padding-right: 0.2rem;[m
+[31m-  transition: opacity 150ms ease;[m
+[32m+[m[32m  transition: opacity var(--fast) var(--ease);[m
+ }[m
+ [m
+ .mod-list .skeleton {[m
+[36m@@ -2175,11 +2235,6 @@[m [minput.invalid {[m
+   background: var(--card-hover);[m
+ }[m
+ [m
+[31m-/* Поява рядків результатів — каскадом, лише при першому показі */[m
+[31m-.mod-row.enter {[m
+[31m-  animation: rise var(--mid) var(--ease) backwards;[m
+[31m-  animation-delay: calc(var(--i, 0) * 22ms);[m
+[31m-}[m
+ [m
+ .mod-row.off > :not(.switch):not(.more) {[m
+   opacity: 0.45;[m
+[36m@@ -2289,7 +2344,7 @@[m [minput.invalid {[m
+   height: calc(1.35rem - 6px);[m
+   border-radius: 50%;[m
+   background: var(--text);[m
+[31m-  transition: transform var(--mid) var(--ease);[m
+[32m+[m[32m  transition: transform var(--t-spring) var(--ease-spring);[m
+ }[m
+ [m
+ .switch input:checked + span::before {[m
+[36m@@ -2394,15 +2449,15 @@[m [minput.invalid {[m
+   border-radius: 0 3px 3px 0;[m
+   background: var(--accent);[m
+   transform: scaleY(0);[m
+[31m-  transition: transform var(--mid) var(--ease);[m
+[32m+[m[32m  transition: transform var(--t-spring) var(--ease-spring);[m
+ }[m
+ [m
+ .inst-card.on::before {[m
+   transform: none;[m
+ }[m
+ [m
+[31m-.progress-log li, .intro > .inst-card, .intro > .profile-row {[m
+[31m-  animation: rise var(--mid) var(--ease) both;[m
+[32m+[m[32m.progress-log li {[m
+[32m+[m[32m  animation: rise var(--mid) var(--ease) backwards;[m
+ }[m
+ [m
+ .inst-card:hover {[m
+[36m@@ -2817,13 +2872,14 @@[m [mform.add-row.glass {[m
+ [m
+ .mod-row.leaving, .profile-row.leaving {[m
+   pointer-events: none;[m
+[31m-  animation: row-out 240ms var(--ease) both;[m
+[32m+[m[32m  animation: row-out var(--t-out) var(--ease) both;[m
+ }[m
+ [m
+ @keyframes row-out {[m
+   to {[m
+     opacity: 0;[m
+[31m-    transform: translate3d(-10px, 0, 0) scale(0.98);[m
+[32m+[m[32m    translate: -12px 0 0;[m
+[32m+[m[32m    scale: 0.97;[m
+   }[m
+ }[m
+ [m
+[36m@@ -2998,9 +3054,7 @@[m [minput[type="range"]:focus-visible::-webkit-slider-thumb {[m
+ }[m
+ [m
+ :is(.modal-card, .mod-sheet-card, .shot-view-card, .req-card) {[m
+[31m-  --from-y: 8px;[m
+[31m-  --from-scale: 0.965;[m
+[31m-  animation: pop-in var(--t-win) var(--ease-spring) backwards;[m
+[32m+[m[32m  animation: pop-in var(--t-win) var(--ease) backwards;[m
+ }[m
+ [m
+ .leaving > :is(.modal-card, .mod-sheet-card, .shot-view-card, .req-card) {[m
+[36m@@ -3009,9 +3063,14 @@[m [minput[type="range"]:focus-visible::-webkit-slider-thumb {[m
+ [m
+ /* Розкриваються від точки опори: точніше місце (курсор, кнопка) ставлять menu.js і dropdown.js. */[m
+ :is(.menu, .dd-panel, .friend-search, .tip.show) {[m
+[31m-  --from-scale: 0.96;[m
+   transform-origin: 50% 0;[m
+[31m-  animation: pop-in var(--t-pop) var(--ease) backwards;[m
+[32m+[m[32m  animation: pop-in var(--t-win) var(--ease) backwards;[m
+[32m+[m[32m}[m
+[32m+[m
+[32m+[m[32m/* Поповери й вибір ніка — пружиною: видно за ті самі 180 мс, решта часу — м'яка посадка. */[m
+[32m+[m[32m:is(#accountPop, .dd-panel, .friend-search):not(.leaving) {[m
+[32m+[m[32m  animation-duration: var(--t-spring);[m
+[32m+[m[32m  animation-timing-function: var(--ease-spring);[m
+ }[m
+ [m
+ #accountPop {[m
+[36m@@ -3023,8 +3082,10 @@[m [minput[type="range"]:focus-visible::-webkit-slider-thumb {[m
+ }[m
+ [m
+ .toast {[m
+[31m-  --from-x: 24px;[m
+[31m-  animation: pop-in var(--t-win) var(--ease-spring) backwards;[m
+[32m+[m[32m  --from-x: 20px;[m
+[32m+[m[32m  --from-scale: 1;[m
+[32m+[m[32m  --to-scale: 1;[m
+[32m+[m[32m  animation: pop-in var(--t-view) var(--ease-slide) backwards;[m
+ }[m
+ [m
+ :is(.menu, .dd-panel, .tip, .toast).leaving {[m
+[36m@@ -3035,16 +3096,16 @@[m [minput[type="range"]:focus-visible::-webkit-slider-thumb {[m
+ @keyframes pop-in {[m
+   from {[m
+     opacity: 0;[m
+[31m-    translate: var(--from-x, 0) var(--from-y, 0) 0;[m
+[31m-    scale: var(--from-scale, 0.98);[m
+[32m+[m[32m    translate: var(--from-x, 0) 0 0;[m
+[32m+[m[32m    scale: var(--from-scale, 0.95);[m
+   }[m
+ }[m
+ [m
+ @keyframes pop-out {[m
+   to {[m
+     opacity: 0;[m
+[31m-    translate: var(--from-x, 0) var(--from-y, 0) 0;[m
+[31m-    scale: var(--from-scale, 0.98);[m
+[32m+[m[32m    translate: var(--from-x, 0) 0 0;[m
+[32m+[m[32m    scale: var(--to-scale, 0.97);[m
+   }[m
+ }[m
+ [m
+[36m@@ -3512,7 +3573,7 @@[m [minput[type="range"]:focus-visible::-webkit-slider-thumb {[m
+   display: grid;[m
+   place-items: center;[m
+   color: var(--muted);[m
+[31m-  transition: transform var(--mid) var(--ease);[m
+[32m+[m[32m  transition: transform var(--t-spring) var(--ease-spring);[m
+ }[m
+ [m
+ .dd-chev svg {[m
+[36m@@ -3636,7 +3697,7 @@[m [minput[type="range"]:focus-visible::-webkit-slider-thumb {[m
+   border-radius: inherit;[m
+   background: var(--surface-3);[m
+   opacity: 0;[m
+[31m-  transition: opacity var(--fast) linear;[m
+[32m+[m[32m  transition: opacity var(--fast) var(--ease);[m
+ }[m
+ [m
+ .dd-opt.active::before {[m
+[36m@@ -3926,6 +3987,8 @@[m [minput[type="range"]:focus-visible::-webkit-slider-thumb {[m
+   left: 0;[m
+   top: 0;[m
+   z-index: 70;[m
+[32m+[m[32m  /* ширина не залежить від місця: підказка біля правого краю не переноситься завчасно */[m
+[32m+[m[32m  width: max-content;[m
+   max-width: 20rem;[m
+   padding: 0.4rem 0.65rem;[m
+   border-radius: var(--r-sm);[m
+[36m@@ -3937,7 +4000,6 @@[m [minput[type="range"]:focus-visible::-webkit-slider-thumb {[m
+   border: 1px solid var(--line-2);[m
+   box-shadow: 0 10px 26px var(--shadow);[m
+   pointer-events: none;[m
+[31m-  will-change: transform, opacity;[m
+ }[m
+ [m
+ /* ─── сповіщення ─── */[m
+[36m@@ -4541,6 +4603,7 @@[m [minput[type="range"]:focus-visible::-webkit-slider-thumb {[m
+ [m
+ .kind-tabs button {[m
+   position: relative;[m
+[32m+[m[32m  isolation: isolate;[m
+   display: flex;[m
+   align-items: center;[m
+   justify-content: center;[m
+[36m@@ -4554,21 +4617,9 @@[m [minput[type="range"]:focus-visible::-webkit-slider-thumb {[m
+   color: var(--muted);[m
+ }[m
+ [m
+[31m-/* активна вкладка — окремий шар: проявляється через opacity/transform */[m
+ .kind-tabs button::before {[m
+[31m-  content: "";[m
+[31m-  position: absolute;[m
+[31m-  inset: 0;[m
+[31m-  border-radius: inherit;[m
+   background: var(--accent-soft);[m
+   border: 1px solid var(--accent-line);[m
+[31m-  opacity: 0;[m
+[31m-  transform: scale(0.96);[m
+[31m-  transition: opacity var(--mid) var(--ease), transform var(--mid) var(--ease);[m
+[31m-}[m
+[31m-[m
+[31m-.kind-tabs button > * {[m
+[31m-  position: relative;[m
+ }[m
+ [m
+ .kind-tabs button svg {[m
+[36m@@ -4634,8 +4685,8 @@[m [minput[type="range"]:focus-visible::-webkit-slider-thumb {[m
+   height: 0.95rem;[m
+   stroke-width: 2.8;[m
+   opacity: 0;[m
+[31m-  transform: scale(0.4);[m
+[31m-  transition: opacity var(--mid) var(--ease), transform var(--mid) var(--ease);[m
+[32m+[m[32m  transform: scale(0.8);[m
+[32m+[m[32m  transition: opacity var(--mid) var(--ease), transform var(--t-spring) var(--ease-spring);[m
+ }[m
+ [m
+ .theme-swatch:hover {[m
+[36m@@ -5071,7 +5122,7 @@[m [minput[type="range"]:focus-visible::-webkit-slider-thumb {[m
+ }[m
+ [m
+ .nav-dot.bump {[m
+[31m-  animation: badge-bump 420ms var(--ease);[m
+[32m+[m[32m  animation: badge-bump var(--t-spring) var(--ease);[m
+ }[m
+ [m
+ @keyframes badge-bump {[m
+[36m@@ -5399,7 +5450,7 @@[m [minput[type="range"]:focus-visible::-webkit-slider-thumb {[m
+   display: flex;[m
+   flex-direction: column;[m
+   gap: 0.45rem;[m
+[31m-  transition: opacity var(--mid) linear;[m
+[32m+[m[32m  transition: opacity var(--mid) var(--ease);[m
+ }[m
+ [m
+ /* Хмара недоступна — показано останній відомий стан */[m
+[36m@@ -5629,7 +5680,6 @@[m [mbody.calm .top-presence {[m
+ .vis-seg {[m
+   --pad: 0.25rem;[m
+   --gap: 0.3rem;[m
+[31m-  --seg-ease: var(--ease);[m
+   position: relative;[m
+   isolation: isolate;[m
+   display: grid;[m
+[36m@@ -5651,8 +5701,7 @@[m [mbody.calm .top-presence {[m
+   border-radius: var(--r-sm);[m
+   background: var(--accent);[m
+   transform: translate3d(calc(var(--i, 0) * (100% + var(--gap))), 0, 0);[m
+[31m-  transition: transform 180ms var(--seg-ease);[m
+[31m-  will-change: transform;[m
+[32m+[m[32m  transition: transform var(--t-spring) var(--ease-glide);[m
+   pointer-events: none;[m
+ }[m
+ [m
+[36m@@ -5672,7 +5721,6 @@[m [mbody.calm .top-presence {[m
+   line-height: 1.15;[m
+   text-align: center;[m
+   color: var(--muted);[m
+[31m-  transition: transform 180ms var(--seg-ease);[m
+ }[m
+ [m
+ .vis-seg button span {[m
+[36m@@ -5815,7 +5863,7 @@[m [mbody.calm .top-presence {[m
+   height: 100%;[m
+   object-fit: cover;[m
+   opacity: 0;[m
+[31m-  transform: scale(0.92);[m
+[32m+[m[32m  transform: scale(0.95);[m
+   transition: opacity 180ms var(--ease),[m
+     transform 180ms var(--ease);[m
+ }[m
+[36m@@ -5854,9 +5902,9 @@[m [mbody.calm .top-presence {[m
+   background: var(--surface-3);[m
+   border: 1px solid var(--line-2);[m
+   opacity: 0;[m
+[31m-  transform: scale(0.6);[m
+[32m+[m[32m  transform: scale(0.85);[m
+   pointer-events: none;[m
+[31m-  transition: opacity 180ms var(--ease), transform 180ms var(--ease);[m
+[32m+[m[32m  transition: opacity 180ms var(--ease), transform var(--t-spring) var(--ease-spring);[m
+ }[m
+ [m
+ .pi-clear svg {[m
+[36m@@ -5929,7 +5977,7 @@[m [mbody.calm .top-presence {[m
+ .mod-list.is-loading {[m
+   opacity: 0.45;[m
+   pointer-events: none;[m
+[31m-  transition: opacity 150ms ease;[m
+[32m+[m[32m  transition: opacity var(--fast) var(--ease);[m
+ }[m
+ [m
+ /* Тонка смужка прогресу у верхній межі списку (поверх, без зсуву карток). */[m
+[36m@@ -5942,7 +5990,7 @@[m [mbody.calm .top-presence {[m
+   border-radius: 2px;[m
+   opacity: 0;[m
+   pointer-events: none;[m
+[31m-  transition: opacity 150ms ease;[m
+[32m+[m[32m  transition: opacity var(--fast) var(--ease);[m
+ }[m
+ [m
+ .mod-progress::after {[m
+[36m@@ -6505,7 +6553,7 @@[m [minput[type="text"].ac-code.is-masked {[m
+   scrollbar-gutter: stable;[m
+ }[m
+ [m
+[31m-.friend-row.enter, .md-body > * {[m
+[32m+[m[32m.md-body > * {[m
+   animation: rise var(--mid) var(--ease) backwards;[m
+ }[m
+ [m
+[36m@@ -6773,7 +6821,8 @@[m [minput[type="text"].ac-code.is-masked {[m
+   display: none;[m
+ }[m
+ [m
+[31m-/* Плаваюча капсула: темна поверхня в обох темах; розмір, прозорість і позицію анімує js/island.js. */[m
+[32m+[m[32m/* Плаваюча капсула: темна поверхня в обох темах. Поверхня (::before) й тінь (::after) — окремі шари:[m
+[32m+[m[32m   js/island.js веде форму через clip-path і scale, а макет змінюється один раз, на старті. */[m
+ .island-layer {[m
+   .island-wrap {[m
+     --text: #f3f5f8;[m
+[36m@@ -6787,22 +6836,40 @@[m [minput[type="text"].ac-code.is-masked {[m
+     top: 14px;[m
+     left: 50%;[m
+     width: max-content;[m
+[31m-    overflow: clip;[m
+     border-radius: 22px;[m
+[31m-    border: 1px solid rgba(255, 255, 255, 0.12);[m
+[31m-    background: rgba(13, 15, 19, 0.94);[m
+[31m-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);[m
+[32m+[m[32m    border: 1px solid transparent;[m
+     color: var(--text);[m
+     color-scheme: dark;[m
+     pointer-events: auto;[m
+     transform: translate3d(-50%, 0, 0);[m
+     transform-origin: top center;[m
+[31m-    will-change: transform, opacity;[m
+[31m-    transition: box-shadow var(--t-island) var(--ease), border-color var(--t-island) var(--ease);[m
+[32m+[m
+[32m+[m[32m    &::before, &::after {[m
+[32m+[m[32m      content: "";[m
+[32m+[m[32m      position: absolute;[m
+[32m+[m[32m      inset: -1px calc(-1px - var(--grow-x, 0px)) calc(-1px - var(--grow-y, 0px));[m
+[32m+[m[32m      z-index: -1;[m
+[32m+[m[32m      border-radius: inherit;[m
+[32m+[m[32m      transform-origin: top center;[m
+[32m+[m[32m      pointer-events: none;[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    &::before {[m
+[32m+[m[32m      border: 1px solid rgba(255, 255, 255, 0.12);[m
+[32m+[m[32m      background: rgba(13, 15, 19, 0.94);[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    &::after {[m
+[32m+[m[32m      z-index: -2;[m
+[32m+[m[32m      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);[m
+[32m+[m[32m    }[m
+   }[m
+ [m
+   .island-wrap.open {[m
+     width: var(--open-w);[m
+[32m+[m[32m  }[m
+[32m+[m
+[32m+[m[32m  .island-wrap:is(.open, .closing)::after {[m
+     box-shadow: 0 22px 56px rgba(0, 0, 0, 0.46), 0 4px 14px rgba(0, 0, 0, 0.3);[m
+   }[m
+ [m
+[36m@@ -6812,7 +6879,7 @@[m [minput[type="text"].ac-code.is-masked {[m
+     transform: translate3d(-50%, -135%, 0) scale(0.88);[m
+   }[m
+ [m
+[31m-  .island-wrap:has(> .island.is-error) {[m
+[32m+[m[32m  .island-wrap:has(> .island.is-error)::before {[m
+     border-color: var(--danger);[m
+   }[m
+ [m
+[36m@@ -6865,7 +6932,7 @@[m [minput[type="text"].ac-code.is-masked {[m
+     width: 0.9rem;[m
+     height: 0.9rem;[m
+     color: var(--faint);[m
+[31m-    transition: transform var(--t-island) var(--ease-spring);[m
+[32m+[m[32m    transition: transform var(--t-spring) var(--ease-spring);[m
+   }[m
+ [m
+   :is(.island-pct, .island-step):empty {[m
+[36m@@ -6891,6 +6958,7 @@[m [minput[type="text"].ac-code.is-masked {[m
+     max-height: min(60vh, 26rem);[m
+     margin-inline: calc(50% - var(--open-w) / 2 + 1px);[m
+     padding: 0.35rem 1rem 1rem;[m
+[32m+[m[32m    border-radius: 0 0 21px 21px;[m
+     overflow-y: auto;[m
+   }[m
+ [m
+[36m@@ -7032,7 +7100,8 @@[m [minput[type="text"].ac-code.is-masked {[m
+   .island-panel {[m
+     position: absolute;[m
+     top: calc(100% + 0.45rem);[m
+[31m-    /* рівно під серединою капсули: позиція — через left, анімація — лише transform і opacity */[m
+[32m+[m[32m    /* рівно під серединою капсули: позиція — через left, анімація — лише transform і opacity;[m
+[32m+[m[32m       відкривається пружиною (.open), а закривається швидше й без відскоку */[m
+     left: calc(50% - 10.5rem);[m
+     width: 21rem;[m
+     padding: 0.7rem 0.75rem;[m
+[36m@@ -7045,17 +7114,16 @@[m [minput[type="text"].ac-code.is-masked {[m
+     box-shadow: 0 14px 32px var(--shadow);[m
+     opacity: 0;[m
+     visibility: hidden;[m
+[31m-    transform: translate3d(0, -6px, 0) scale(0.96);[m
+[32m+[m[32m    transform: translate3d(0, -6px, 0) scale(0.95);[m
+     transform-origin: top center;[m
+[31m-    /* власний шар: тінь і вміст растеризуються один раз і далі лише масштабуються */[m
+[31m-    will-change: transform, opacity;[m
+[31m-    transition: opacity 160ms var(--ease), transform var(--t-island) var(--ease-spring), visibility var(--t-island);[m
+[32m+[m[32m    transition: opacity var(--t-out) var(--ease), transform var(--t-out) var(--ease), visibility var(--t-out);[m
+   }[m
+ [m
+   .island-wrap.open .island-panel {[m
+     opacity: 1;[m
+     visibility: visible;[m
+     transform: none;[m
+[32m+[m[32m    transition: opacity var(--t-win) var(--ease), transform var(--t-spring) var(--ease-spring), visibility 0s;[m
+   }[m
+ [m
+   /* рядок статусу; поверхня — окремий шар: ширину капсули змінює її масштаб, а не текст */[m
+[36m@@ -7990,8 +8058,8 @@[m [minput[type="text"].ac-code.is-masked {[m
+   display: grid;[m
+   color: var(--accent-text);[m
+   opacity: 0;[m
+[31m-  transform: scale(0.6);[m
+[31m-  transition: transform var(--t-ui) var(--ease), opacity var(--t-ui) var(--ease);[m
+[32m+[m[32m  transform: scale(0.85);[m
+[32m+[m[32m  transition: transform var(--t-spring) var(--ease-spring), opacity var(--t-ui) var(--ease);[m
+ }[m
+ [m
+ .preset-summary {[m
+[36m@@ -8420,7 +8488,7 @@[m [minput[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr[m
+   border: 1px solid var(--accent-line);[m
+   background: var(--accent-soft);[m
+   opacity: 0;[m
+[31m-  transition: opacity var(--fast) linear;[m
+[32m+[m[32m  transition: opacity var(--fast) var(--ease);[m
+ }[m
+ [m
+ .nick-dd .dd-trigger:hover:not(:disabled)::before,[m
+[36m@@ -8525,8 +8593,8 @@[m [minput[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr[m
+   border: 1px solid var(--accent-line);[m
+   background: var(--accent-soft);[m
+   opacity: 0;[m
+[31m-  transform: scale(0.94);[m
+[31m-  transition: opacity var(--mid) var(--ease), transform var(--mid) var(--ease);[m
+[32m+[m[32m  transform: scale(0.95);[m
+[32m+[m[32m  transition: opacity var(--mid) var(--ease), transform var(--t-spring) var(--ease-spring);[m
+ }[m
+ [m
+ .fr-packs, .nick-dd .dd-trigger > *, .vf-chip > * {[m
+[36m@@ -8541,7 +8609,7 @@[m [minput[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr[m
+   color: var(--accent-text);[m
+ }[m
+ [m
+[31m-.kind-tabs button.on::before, .theme-swatch.on i svg, .pi.has-img .pi-preview img,[m
+[32m+[m[32m.theme-swatch.on i svg, .pi.has-img .pi-preview img,[m
+ .capsule.on .capsule-check, .vf-chip.on::before {[m
+   opacity: 1;[m
+   transform: none;[m
+[36m@@ -8555,6 +8623,10 @@[m [minput[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr[m
+   padding: 1.35rem 1.5rem;[m
+ }[m
+ [m
+[32m+[m[32m.mg, .mods {[m
+[32m+[m[32m  position: relative;[m
+[32m+[m[32m}[m
+[32m+[m
+ .mg {[m
+   display: flex;[m
+   flex-direction: column;[m
+[36m@@ -8571,7 +8643,6 @@[m [minput[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr[m
+   display: flex;[m
+   flex-direction: column;[m
+   gap: 0.6rem;[m
+[31m-  animation: rise var(--mid) var(--ease) both;[m
+ }[m
+ [m
+ .mg-pane[hidden] {[m
+[36m@@ -8611,10 +8682,6 @@[m [minput[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr[m
+   font-size: 0.88rem;[m
+ }[m
+ [m
+[31m-.mg-list .mod-row {[m
+[31m-  animation: rise var(--mid) var(--ease) backwards;[m
+[31m-  animation-delay: calc(var(--i, 0) * 22ms);[m
+[31m-}[m
+ [m
+ .mg-ico {[m
+   flex: none;[m
+[36m@@ -9082,7 +9149,7 @@[m [minput[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr[m
+   height: calc(20px * var(--ui-scale));[m
+   overflow: visible;[m
+   stroke-width: 1.8;[m
+[31m-  transition: transform 200ms var(--ease-apple), opacity 200ms var(--ease-apple);[m
+[32m+[m[32m  transition: transform 200ms var(--ease-slide), opacity 200ms var(--ease);[m
+ }[m
+ [m
+ .actions > .icon-btn > span {[m
+[36m@@ -9093,7 +9160,7 @@[m [minput[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr[m
+   text-align: center;[m
+   opacity: 0;[m
+   transform: translate3d(0, 110%, 0);[m
+[31m-  transition: transform 200ms var(--ease-apple), opacity 200ms var(--ease-apple);[m
+[32m+[m[32m  transition: transform 200ms var(--ease-slide), opacity 200ms var(--ease);[m
+ }[m
+ [m
+ .actions > .icon-btn:is(:hover, :focus-visible) > svg {[m
+[36m@@ -9246,7 +9313,7 @@[m [minput[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr[m
+     box-shadow: inset 0 1px 0 var(--glass-hi);[m
+   }[m
+ [m
+[31m-  .island-layer .island-wrap {[m
+[32m+[m[32m  .island-layer .island-wrap::before {[m
+     background: rgba(13, 15, 19, 0.78);[m
+   }[m
+ [m
+[36m@@ -9255,7 +9322,7 @@[m [minput[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr[m
+     box-shadow: inset 0 1px 0 var(--glass-hi), 0 16px 40px var(--shadow);[m
+   }[m
+ [m
+[31m-  :is(.menu, .dd-panel, .friend-search), .island-layer .island-wrap, .topbar .island-panel, .topbar .island::before, .modal::before {[m
+[32m+[m[32m  :is(.menu, .dd-panel, .friend-search), .island-layer .island-wrap::before, .topbar .island-panel, .topbar .island::before, .modal::before {[m
+     backdrop-filter: var(--glass-filter);[m
+   }[m
+ [m
+[36m@@ -9407,23 +9474,21 @@[m [minput[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr[m
+ }[m
+ [m
+ /* ─── анімації ───[m
+[31m-   «Скорочені» (або «менше руху» у Windows): лише прояв за 90 мс, без зсувів і нескінченних прикрас.[m
+[32m+[m[32m   «Скорочені» (або «менше руху» у Windows): лише прояв за 140 мс, без зсувів, відскоку, хвиль і нескінченних прикрас.[m
+    «Без анімацій»: усе миттєво; лишаються тільки індикатори роботи — інакше завантаження виглядало б завислим. */[m
+ [m
+ :root[data-motion="reduced"] {[m
+[31m-  --fast: 90ms;[m
+[31m-  --mid: 90ms;[m
+[31m-  --slow: 90ms;[m
+[31m-  --t-ui: 90ms;[m
+[31m-  --t-view: 90ms;[m
+[31m-  --t-scrim: 90ms;[m
+[31m-  --t-win: 90ms;[m
+[31m-  --t-pop: 90ms;[m
+[31m-  --t-out: 90ms;[m
+[31m-  --t-island: 90ms;[m
+[31m-  --rise: 0px;[m
+[31m-  --view-y: 0px;[m
+[31m-  --view-zoom: 1;[m
+[32m+[m[32m  --fast: 140ms;[m
+[32m+[m[32m  --mid: 140ms;[m
+[32m+[m[32m  --slow: 140ms;[m
+[32m+[m[32m  --t-ui: 140ms;[m
+[32m+[m[32m  --t-view: 140ms;[m
+[32m+[m[32m  --t-scrim: 140ms;[m
+[32m+[m[32m  --t-win: 140ms;[m
+[32m+[m[32m  --t-out: 140ms;[m
+[32m+[m[32m  --t-wave: 140ms;[m
+[32m+[m[32m  --t-spring: 140ms;[m
+[32m+[m[32m  --stagger-step: 0ms;[m
+ }[m
+ [m
+ :root[data-motion="reduced"] *,[m
+[36m@@ -9432,11 +9497,7 @@[m [minput[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr[m
+   translate: none !important;[m
+   scale: none !important;[m
+   transition-property: opacity !important;[m
+[31m-  transition-duration: 90ms !important;[m
+[31m-}[m
+[31m-[m
+[31m-:root[data-motion="reduced"] .progress {[m
+[31m-  animation-name: fade;[m
+[32m+[m[32m  transition-duration: 140ms !important;[m
+ }[m
+ [m
+ /* Без зсуву іконці й підпису тісно: замість руху підпис проявляється на місці іконки. */[m
+[36m@@ -9457,9 +9518,6 @@[m [minput[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr[m
+   }[m
+ }[m
+ [m
+[31m-:root[data-motion="reduced"] :is(.mod-row, .profile-row, .progress).leaving {[m
+[31m-  animation: fade-out var(--t-out) both;[m
+[31m-}[m
+ [m
+ :root[data-motion="reduced"] :is(.tp-bar i, #skinBody, .skeleton::after, .play.busy::after, .progress-fill::after, .island.is-busy .island-dot) {[m
+   animation: none;[m
+[36m@@ -9801,8 +9859,9 @@[m [minput[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr[m
+ :is(.seg button, .pl-item, .brand, .nav-item, .top-project, .top-profile, .top-sync,[m
+   .inst-add, .inst-cta, .inst-card, .profile-row, .icon-sm, .dd-trigger, .kind-tabs button,[m
+   .theme-swatch, .sponsor-link, .vf-chip, .shot, .shot-nav, .mg-folder, .look-preset, .btn,[m
+[31m-  .play, .icon-btn) {[m
+[31m-  transition: transform var(--fast) var(--ease), translate 180ms var(--ease), scale 180ms var(--ease), opacity var(--fast) var(--ease);[m
+[32m+[m[32m  .play, .icon-btn, .mode-tile, .capsule, .vis-seg button, .island) {[m
+[32m+[m[32m  transition: transform var(--fast) var(--ease), translate var(--mid) var(--ease-slide), scale var(--t-spring) var(--ease-spring),[m
+[32m+[m[32m    opacity var(--fast) var(--ease), background-color var(--fast) var(--ease), border-color var(--fast) var(--ease), color var(--fast) var(--ease);[m
+ }[m
+ [m
+ :is(.btn, .seg button, .pl-item, button.brand, .nav-item, .top-project, .top-profile, .play,[m
+[36m@@ -9810,11 +9869,11 @@[m [minput[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr[m
+   .vis-seg button, .sponsor-link, .mode-tile, .capsule, .vf-chip, .shot, .mg-folder,[m
+   .look-preset, .top-sync, .icon-btn, .inst-add, .icon-sm, .shot-nav, .island):active:not(:disabled) {[m
+   scale: 0.975;[m
+[31m-  transition-duration: 110ms;[m
+[32m+[m[32m  transition-duration: var(--t-press);[m
+ }[m
+ [m
+[31m-:is(.inst-card, .inst-cta, .theme-swatch, .look-preset, .play, .btn, .actions > .icon-btn):hover:not(:disabled, :active) {[m
+[31m-  translate: 0 -1.5px;[m
+[32m+[m[32m:is(.inst-card, .inst-cta, .theme-swatch, .look-preset, .mode-tile, .mg-folder, .shot, .play, .btn, .actions > .icon-btn):hover:not(:disabled, :active) {[m
+[32m+[m[32m  translate: 0 -2px 0;[m
+ }[m
+ [m
+ /* Довгі списки: зміна одного рядка не перераховує макет решти. */[m
+[36m@@ -9824,7 +9883,7 @@[m [minput[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr[m
+ [m
+ ::view-transition-old(root),[m
+ ::view-transition-new(root) {[m
+[31m-  animation-duration: 260ms;[m
+[32m+[m[32m  animation-duration: var(--t-view);[m
+   animation-timing-function: var(--ease);[m
+ }[m
+ [m
+[36m@@ -10032,12 +10091,29 @@[m [minput[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr[m
+     }[m
+   }[m
+ [m
+[31m-  .app:has([data-view="project"].on) .top-project, .nav-item.on {[m
+[32m+[m[32m  .app:has([data-view="project"].on) .top-project {[m
+     color: var(--text);[m
+     background: var(--accent-soft);[m
+     border-color: var(--accent-line);[m
+   }[m
+ [m
+[32m+[m[32m  /* Підкладка активної вкладки — шар самого пункту: після кліку переїжджає з попереднього (glide у js/motion.js). */[m
+[32m+[m[32m  .nav-item::before {[m
+[32m+[m[32m    content: "";[m
+[32m+[m[32m    position: absolute;[m
+[32m+[m[32m    inset: -1px;[m
+[32m+[m[32m    z-index: -1;[m
+[32m+[m[32m    border-radius: inherit;[m
+[32m+[m[32m    border: 1px solid var(--accent-line);[m
+[32m+[m[32m    background: var(--accent-soft);[m
+[32m+[m[32m    opacity: 0;[m
+[32m+[m[32m    pointer-events: none;[m
+[32m+[m[32m  }[m
+[32m+[m
+[32m+[m[32m  .nav-item.on::before {[m
+[32m+[m[32m    opacity: 1;[m
+[32m+[m[32m  }[m
+[32m+[m
+   .nav {[m
+     grid-column: 2;[m
+     flex-direction: row;[m
+[36m@@ -10204,8 +10280,14 @@[m [minput[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr[m
+     }[m
+   }[m
+ [m
+[32m+[m[32m  /* Меню вгорі горизонтальне — вкладки заїжджають збоку. */[m
+[32m+[m[32m  .view.on {[m
+[32m+[m[32m    --view-x: calc(var(--dir, 1) * 10px);[m
+[32m+[m[32m    --view-y: 0;[m
+[32m+[m[32m  }[m
+[32m+[m
+   .view-home.on :is(.hero-body, .inst-panel) {[m
+[31m-    animation: view-in var(--t-view) var(--ease-spring) backwards;[m
+[32m+[m[32m    animation: view-in var(--t-view) var(--ease-slide) backwards;[m
+   }[m
+ [m
+   .view-home:not(.on), .app:has(> .modal[data-page]:not([hidden], .leaving)) .view-home {[m
+[36m@@ -10215,6 +10297,8 @@[m [minput[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr[m
+ [m
+     .hero-body, .hero-mark, .inst-panel {[m
+       visibility: hidden;[m
+[32m+[m[32m      opacity: 0;[m
+[32m+[m[32m      transition: opacity var(--t-out) var(--ease), visibility var(--t-out);[m
+     }[m
+   }[m
+ [m
+[36m@@ -10430,7 +10514,13 @@[m [minput[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr[m
+ [m
+     min-width: 0;[m
+ [m
+[32m+[m[32m    button::before {[m
+[32m+[m[32m      background: var(--line-2);[m
+[32m+[m[32m    }[m
+[32m+[m
+     button {[m
+[32m+[m[32m      position: relative;[m
+[32m+[m[32m      isolation: isolate;[m
+       height: calc(24 * var(--u));[m
+       padding: 0 calc(10 * var(--u));[m
+       border-radius: 999px;[m
+[36m@@ -10452,7 +10542,6 @@[m [minput[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr[m
+ [m
+       &.on {[m
+         color: var(--text);[m
+[31m-        background: var(--line-2);[m
+       }[m
+     }[m
+   }[m
+[36m@@ -10678,8 +10767,9 @@[m [minput[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr[m
+     }[m
+ [m
+     .modal-card {[m
+[31m-      --from-y: 5px;[m
+[31m-      --from-scale: 0.992;[m
+[32m+[m[32m      --from-x: 10px;[m
+[32m+[m[32m      --from-scale: 1;[m
+[32m+[m[32m      --to-scale: 1;[m
+       position: absolute;[m
+       height: auto;[m
+       max-height: none;[m
+[1mdiff --git a/website/index.html b/website/index.html[m
+[1mindex 7a74d37..e6f8e02 100644[m
+[1m--- a/website/index.html[m
+[1m+++ b/website/index.html[m
+[36m@@ -611,7 +611,7 @@[m [mh2 { font-size: clamp(1.8rem, 3.1vw, 2.6rem); line-height: 1.14; letter-spacing:[m
+       </div>[m
+ [m
+       <ul class="facts">[m
+[31m-        <li><a class="mono" id="relLink" href="https://github.com/hodiw1/terrapolis/releases/latest">v0.6.0</a></li>[m
+[32m+[m[32m        <li><a class="mono" id="relLink" href="https://github.com/hodiw1/terrapolis/releases/latest">v0.6.1</a></li>[m
+         <li data-i18n="rel.sha">Хеші SHA-256 вказані в релізі</li>[m
+         <li data-i18n="rel.smart">SmartScreen може показати попередження: білд без платного підпису</li>[m
+       </ul>[m
+[36m@@ -842,8 +842,8 @@[m [mh2 { font-size: clamp(1.8rem, 3.1vw, 2.6rem); line-height: 1.14; letter-spacing:[m
+       <p class="sect-lead" data-i18n="tr.lead">Вірити на слово не обов'язково. Ось як створюється лаунчер, що він робить із вашими даними і де це перевірити.</p>[m
+     </header>[m
+     <ol class="proof">[m
+[31m-      <li><span class="num mono" aria-hidden="true">01</span><h3 data-i18n="tr.1.name">Збірка прямо на очах у всіх, 1-в-1 з коду</h3><p data-i18n="tr.1.text">Файли .exe створює не автор на своєму ПК, а сервер GitHub: автоматично й напряму з відкритого коду. Починаючи з v0.6.0, GitHub додає до файлів криптографічний підпис. Разом із контрольною сумою SHA-256 він підтверджує, що файл ніхто не підмінив.</p></li>[m
+[31m-      <li><span class="num mono" aria-hidden="true">02</span><h3 data-i18n="tr.2.name">Перевірка антивірусами у VirusTotal</h3><p data-i18n="tr.2.text">Починаючи з v0.6.0, файли кожного релізу проходять через VirusTotal, де їх перевіряють десятки антивірусів. Посилання на звіт є в описі релізу, тож результат видно ще до запуску інсталятора.</p></li>[m
+[32m+[m[32m      <li><span class="num mono" aria-hidden="true">01</span><h3 data-i18n="tr.1.name">Збірка прямо на очах у всіх, 1-в-1 з коду</h3><p data-i18n="tr.1.text">Файли .exe створює не автор на своєму ПК, а сервер GitHub: автоматично й напряму з відкритого коду. Починаючи з v0.6.1, GitHub додає до файлів криптографічний підпис. Разом із контрольною сумою SHA-256 він підтверджує, що файл ніхто не підмінив.</p></li>[m
+[32m+[m[32m      <li><span class="num mono" aria-hidden="true">02</span><h3 data-i18n="tr.2.name">Перевірка антивірусами у VirusTotal</h3><p data-i18n="tr.2.text">Починаючи з v0.6.1, файли кожного релізу проходять через VirusTotal, де їх перевіряють десятки антивірусів. Посилання на звіт є в описі релізу, тож результат видно ще до запуску інсталятора.</p></li>[m
+       <li><span class="num mono" aria-hidden="true">03</span><h3 data-i18n="tr.3.name">Як перевірити безпеку за 1 хвилину</h3><p data-i18n="tr.3.text">Програмістом бути не треба. Відкрийте історію збірок у GitHub Actions, порівняйте SHA-256 файлу з тим, що вказаний у релізі, і погляньте на звіт VirusTotal. Хочете більшого? Попросіть знайомого розробника зібрати програму з вихідного коду командою cargo tauri build.</p></li>[m
+       <li><span class="num mono" aria-hidden="true">04</span><h3 data-i18n="tr.4.name">Приватність без пошт і паролів</h3><p data-i18n="tr.4.text">Лаунчер не просить пошту, пароль чи зовнішній акаунт, не показує реклами й не має прихованої телеметрії. Налаштування, збірки та світи зберігаються на вашому комп'ютері. Для списку друзів у хмару йдуть лише @username, ігровий нік, статус, поточна збірка та збірки, якими ви ділитеся. Статус можна приховати режимом невидимки, а акаунт видалити. Решта мережі потрібна для гри, модів, скінів та оновлень.</p></li>[m
+       <li><span class="num mono" aria-hidden="true">05</span><h3 data-i18n="tr.5.name">Жива спільнота замість фейкових оцінок</h3><p data-i18n="tr.5.text">Повідомлення про помилки, обговорення та оновлення відкриті на GitHub. Кожен бачить справжні відгуки гравців і те, що змінилося в кожній версії.</p></li>[m
+[36m@@ -1061,9 +1061,9 @@[m [mh2 { font-size: clamp(1.8rem, 3.1vw, 2.6rem); line-height: 1.14; letter-spacing:[m
+     "tr.title": "Transparency",[m
+     "tr.lead": "You don't have to take our word for it. Here is how the launcher is made, what it does with your data and where to check.",[m
+     "tr.1.name": "Built in the open, 1:1 from the code",[m
+[31m-    "tr.1.text": "The .exe files are not made by the author on a home PC. A GitHub server builds them automatically, straight from the open code. Starting with v0.6.0, GitHub adds a cryptographic signature to the files. Together with the SHA-256 checksum it confirms that nobody has swapped the file.",[m
+[32m+[m[32m    "tr.1.text": "The .exe files are not made by the author on a home PC. A GitHub server builds them automatically, straight from the open code. Starting with v0.6.1, GitHub adds a cryptographic signature to the files. Together with the SHA-256 checksum it confirms that nobody has swapped the file.",[m
+     "tr.2.name": "Antivirus check on VirusTotal",[m
+[31m-    "tr.2.text": "Starting with v0.6.0, the files of every release go through VirusTotal, where dozens of antivirus engines check them. The report link is in the release description, so you can see the result before you run the installer.",[m
+[32m+[m[32m    "tr.2.text": "Starting with v0.6.1, the files of every release go through VirusTotal, where dozens of antivirus engines check them. The report link is in the release description, so you can see the result before you run the installer.",[m
+     "tr.3.name": "How to check it in 1 minute",[m
+     "tr.3.text": "You don't need to be a programmer. Open the build history in GitHub Actions, compare the file's SHA-256 with the one in the release, and look at the VirusTotal report. Want more? Ask a developer you know to build the app from source with cargo tauri build.",[m
+     "tr.4.name": "Privacy without emails or passwords",[m

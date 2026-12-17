@@ -8,7 +8,7 @@ import { lang, t } from "./i18n.js";
 import { ICONS } from "./icons.js";
 import { availablePacks, loadProject, renderList, renderTop, selectInstance } from "./instances.js";
 import { setIsland } from "./island.js";
-import { settled } from "./motion.js";
+import { settled, waveIndex } from "./motion.js";
 import { renderPlay } from "./play.js";
 import { setLoading } from "./project.js";
 import { switchTab } from "./render.js";
@@ -230,7 +230,7 @@ function friendRow(f, index, animate) {
   const packsBtn = packs.length
     ? `<button class="icon-sm fr-packs" type="button" data-fact="packs" title="${esc(t("friends.packs", { n: packs.length }))}" aria-label="${esc(t("friends.packs", { n: packs.length }))}">${ICONS.layers}<b>${packs.length}</b></button>`
     : "";
-  return `<div class="friend-row st-${status}${animate ? " enter" : ""}" data-friend="${esc(f.user_id)}" style="animation-delay:${Math.min(index, 8) * 30}ms">
+  return `<div class="friend-row st-${status}${animate ? " enter" : ""}" data-friend="${esc(f.user_id)}" style="--stagger-i:${waveIndex(index)}">
     <span class="fr-avatar"><canvas class="head" data-fhead="${esc(f.username)}" data-fnick="${esc(friendNick(f))}" width="40" height="40" aria-hidden="true"></canvas><i class="fr-dot" aria-hidden="true"></i></span>
     <span class="fr-body">
       <span class="fr-name"><b>@${esc(f.username)}</b><span class="fr-pill">${esc(t("st." + status))}</span></span>

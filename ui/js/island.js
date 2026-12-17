@@ -1,6 +1,6 @@
 import { el } from "./dom.js";
 import { DICT, lang, t } from "./i18n.js";
-import { MOTION, SPRING, holdMotion, motion } from "./motion.js";
+import { MOTION, SLIDE, SPRING, cascade, fadeIn, holdMotion, motion } from "./motion.js";
 import { S, current, motionMode } from "./state.js";
 import { loaderName } from "./util.js";
 
@@ -148,7 +148,7 @@ function paint() {
   shownShape = form;
   if (fresh && visible) reshape(change);
   else change();
-  if (textShape !== shownText && visible) motion(el.status, [{ opacity: 0 }, { opacity: 1 }], MOTION.swap);
+  if (textShape !== shownText && visible) fadeIn(el.status);
   shownText = textShape;
 }
 
@@ -172,7 +172,7 @@ function stretch(change) {
   const before = el.island.offsetWidth;
   change();
   const after = el.island.offsetWidth;
-  const play = (node, from, options) => motion(node, [from, { opacity: 1, transform: "none" }], MOTION.island, { easing: SPRING, ...options });
+  const play = (node, from, options) => motion(node, [from, { opacity: 1, transform: "none" }], MOTION.spring, { easing: SPRING, ...options });
   play(el.status, { opacity: 0, transform: "scale(0.96)" });
   if (before === after || !before) return;
   play(el.island, { opacity: 1, transform: `scaleX(${before / after})` }, { pseudoElement: "::before" });
@@ -321,32 +321,94 @@ export function refreshIsland() {
 
 const HIDDEN = { opacity: 0, transform: "translate3d(-50%, -135%, 0) scale(0.88)" };
 const SHOWN = { opacity: 1, transform: "translate3d(-50%, 0, 0) scale(1)" };
+const DIVE = "cubic-bezier(0.4, 0, 1, 1)";
 
 let open = false;
 let visible = false;
 let booted = false;
+/** Чинна зміна форми: { lead, parts — анімації; from, to — розміри }. */
 let shape = null;
 let slide = null;
 let veil = null;
 
-const boxOf = (node) => ({ width: node.offsetWidth + "px", height: node.offsetHeight + "px" });
+// Зміна форми не чіпає макет: капсула одразу має новий розмір, а те, що видно, веде clip-path.
+// Поверхня (::before) і тінь (::after) на цей час більші за обидві форми — із запасом на відскок
+// пружини (--grow-x, --grow-y у style.css).
 
-/** Змінює вміст і плавно перетікає з попереднього розміру в новий. */
-function reshape(change) {
-  const node = el.islandWrap;
-  const from = boxOf(node);
-  shape?.cancel();
+/** Відскок SPRING — до 5 % шляху. */
+const OVERSHOOT = 0.06;
+const RADIUS = "22px";
+
+/** Розмір, який видно зараз: посеред руху — проміжний. */
+function seenBox() {
+  const { offsetWidth: w, offsetHeight: h } = el.islandWrap;
+  if (!shape) return { w, h };
+  const { lead, from, to } = shape;
+  const progress = lead.effect.getComputedTiming().progress ?? 1;
+  return { w: from.w + (to.w - from.w) * progress, h: from.h + (to.h - from.h) * progress };
+}
+
+/** Видимі частини капсули → де вони зараз відносно її середини: від неї форма росте в обидва боки. */
+function seenSpots() {
+  const wrap = el.islandWrap.getBoundingClientRect();
+  const middle = wrap.left + wrap.width / 2;
+  const spots = new Map();
+  for (const node of el.island.children) {
+    const { left, width } = node.getBoundingClientRect();
+    if (width) spots.set(node, left - middle);
+  }
+  return spots;
+}
+
+function stopShape() {
+  for (const animation of shape?.parts ?? []) animation.cancel();
   shape = null;
+  for (const name of ["--grow-x", "--grow-y"]) el.islandWrap.style.removeProperty(name);
+}
+
+/** Змінює вміст і пружно перетікає з форми, яку видно зараз, у нову. */
+function reshape(change) {
+  const { islandWrap: wrap, island: head, islandPanel: panel } = el;
+  const from = seenBox();
+  const before = seenSpots();
+  stopShape();
   change();
-  const to = boxOf(node);
-  const moves = from.width !== to.width || from.height !== to.height;
-  const next = moves ? motion(node, [from, to], MOTION.morph, { easing: SPRING }) : null;
-  if (!next) return endShape();
+  const to = seenBox();
+  const still = Math.abs(from.w - to.w) < 1 && Math.abs(from.h - to.h) < 1;
+  if (still || motionMode() !== "full" || document.hidden) return endShape();
+
+  // Спершу всі виміри, далі — зміни: один перерахунок макета на весь рух.
+  const after = seenSpots();
+  const full = {
+    w: Math.max(from.w, to.w) + Math.abs(to.w - from.w) * OVERSHOOT,
+    h: Math.max(from.h, to.h) + Math.abs(to.h - from.h) * OVERSHOOT
+  };
+  const headWidth = head.offsetWidth;
+  const panelWidth = panel.offsetWidth;
+  const panelBottom = wrap.clientTop + panel.offsetTop + panel.offsetHeight;
+
+  const parts = [];
+  // Згортання — без відскоку: менша за капсулу поверхня відкрила б її напис.
+  const easing = to.h < from.h ? SLIDE : SPRING;
+  const play = (node, look, pseudoElement) => parts.push(motion(node, [look(from), look(to)], MOTION.morph, { easing, pseudoElement }));
+  const side = (width, box) => (width - box.w) / 2 + "px";
+  play(wrap, (box) => ({ clipPath: `inset(0px ${side(full.w, box)} ${full.h - box.h}px round ${RADIUS})` }), "::before");
+  play(wrap, (box) => ({ transform: `scale(${box.w / full.w}, ${box.h / full.h})` }), "::after");
+  // Напис ріжеться лише з боків: по висоті він уміщується завжди.
+  play(head, (box) => ({ clipPath: `inset(0px ${side(headWidth, box)})` }));
+  if (panelWidth) play(panel, (box) => ({ clipPath: `inset(0px ${side(panelWidth, box)} ${panelBottom - box.h}px round 0px 0px ${RADIUS} ${RADIUS})` }));
+  for (const [node, x] of after) {
+    const dx = before.has(node) ? before.get(node) - x : 0;
+    if (Math.abs(dx) >= 0.5) play(node, (box) => ({ translate: (box === from ? dx : 0) + "px 0px" }));
+  }
+  wrap.style.setProperty("--grow-x", (full.w - to.w) / 2 + "px");
+  wrap.style.setProperty("--grow-y", full.h - to.h + "px");
+  const next = { lead: parts[0], parts, from, to };
   shape = next;
-  next.onfinish = () => shape === next && endShape();
+  next.lead.onfinish = () => shape === next && endShape();
 }
 function endShape() {
-  shape = null;
+  stopShape();
   if (open) return;
   el.islandWrap.classList.remove("closing");
   veil?.cancel();
@@ -382,8 +444,10 @@ function place(again = false) {
   }
   visible = want;
   node.classList.remove("out");
-  const frames = dive ? [from, { ...HIDDEN, offset: 0.32 }, SHOWN] : [from, want ? SHOWN : HIDDEN];
-  const next = motion(node, frames, want ? MOTION.emerge : MOTION.tuck, { delay: booted ? 0 : BOOT_MS, fill: "backwards" });
+  // Пірнає прискорюючись, випливає пружиною; просто ховається — рівно й швидше.
+  const frames = dive ? [{ ...from, easing: DIVE }, { ...HIDDEN, offset: 0.28, easing: SPRING }, SHOWN] : [from, want ? SHOWN : HIDDEN];
+  const easing = dive ? "linear" : want ? SPRING : SLIDE;
+  const next = motion(node, frames, want ? MOTION.emerge : MOTION.tuck, { easing, delay: booted ? 0 : BOOT_MS, fill: "backwards" });
   booted = true;
   if (!next) return endSlide();
   slide = next;
@@ -401,7 +465,6 @@ export function placeIsland() {
 /** У прихованому вікні кадрів немає: рух завершуємо одразу. */
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden || !floating) return;
-  shape?.cancel();
   slide?.cancel();
   endShape();
   endSlide();
@@ -429,8 +492,9 @@ export function dockIsland(float) {
     return;
   }
   const { islandWrap: wrap } = el;
+  stopShape();
   for (const animation of wrap.getAnimations({ subtree: true })) animation.cancel();
-  shape = slide = veil = null;
+  slide = veil = null;
   wrap.classList.remove("open", "closing", "out");
   wrap.removeAttribute("style");
   floating = float;
@@ -460,7 +524,7 @@ export function dockIsland(float) {
 
 /** Журнал під капсулою в панелі: рух — CSS-переходи. */
 function setDockedOpen(next) {
-  holdMotion(MOTION.island);
+  holdMotion(MOTION.modal);
   if (next) paintHistory();
   markOpen(next);
   el.islandRun.hidden = true;
@@ -485,8 +549,11 @@ function setOpen(next) {
   });
   // Ця форма вже показана: наступний відсоток не почне рух спочатку.
   shownShape = formOf(headOf());
-  if (next) veil = motion(panel, [{ opacity: seen }, { opacity: 1 }], MOTION.morph);
-  else if (shape) veil = motion(panel, [{ opacity: seen }, { opacity: 0 }], MOTION.out, { fill: "forwards" });
+  if (next) {
+    veil = fadeIn(panel, seen);
+    // Рядки — хвилею; картку, що ще не встигла згорнутися, вдруге не розсипаємо.
+    if (!seen) cascade(cardRows());
+  } else if (shape) veil = motion(panel, [{ opacity: seen }, { opacity: 0 }], MOTION.out, { fill: "forwards" });
   // «Скорочені»: розмір міняється одразу, картка лише проявляється.
   if (motionMode() === "reduced") motion(wrap, [{ opacity: 0 }, { opacity: 1 }], MOTION.out);
   if (!next && overdue) {
@@ -495,6 +562,14 @@ function setOpen(next) {
   }
   place();
   return true;
+}
+
+/** Видимі рядки картки згори вниз. */
+function cardRows() {
+  const { islandRun: run, islandSum: sum, islandLog: log } = el;
+  const rows = run.hidden ? [] : [...run.children];
+  if (!sum.hidden) rows.push(...[...sum.children].filter((node) => node !== log), ...log.children);
+  return rows;
 }
 
 /** Повертає true, якщо картка була відкрита (для обробки Escape). */

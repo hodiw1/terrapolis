@@ -6,7 +6,7 @@ import { mergeInstance, renderServer } from "./instances.js";
 import { setIsland } from "./island.js";
 import { syncCatalogTab } from "./layout.js";
 import { renderPlay, renderRamNote } from "./play.js";
-import { MOTION, holdMotion, liftIn } from "./motion.js";
+import { MOTION, holdMotion, slideIn } from "./motion.js";
 import { drawHead, loadSkin } from "./skins.js";
 import { S, activeProfile, current } from "./state.js";
 import { isRedesigned } from "./theme.js";
@@ -30,7 +30,7 @@ async function swapHero(id) {
   nextId = "";
   shownId = id;
   renderHero();
-  for (const node of [el.badgeMc.parentElement, el.instName, el.instMeta]) liftIn(node);
+  for (const node of [el.badgeMc.parentElement, el.instName, el.instMeta, $("playWrap").parentElement]) slideIn(node, 0, 12);
 }
 export function renderHero() {
   const inst = current();

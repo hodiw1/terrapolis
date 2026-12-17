@@ -5,7 +5,7 @@ import { lang, t } from "./i18n.js";
 import { ICONS } from "./icons.js";
 import { selectInstance } from "./instances.js";
 import { setIsland } from "./island.js";
-import { MOTION, dismiss, holdMotion, settled } from "./motion.js";
+import { MOTION, WAVE_MS, dismiss, holdMotion, settled, swapPane, waveIndex } from "./motion.js";
 import { setLoading } from "./project.js";
 import { S, dormant } from "./state.js";
 import { closeModal, copyText, errHuman, openModal } from "./ui.js";
@@ -178,13 +178,17 @@ export async function openManageDialog(id = S.activeId, tab = "servers") {
   /* ───────── вкладки ───────── */
 
   const showTab = (name) => {
+    const forward = TABS.indexOf(name) > TABS.indexOf(G.tab);
     G.tab = name;
     for (const button of $("mgTabs").querySelectorAll("[data-mg]")) {
       const on = button.dataset.mg === name;
       button.classList.toggle("on", on);
       button.setAttribute("aria-selected", String(on));
     }
-    for (const pane of root.querySelectorAll(".mg-pane")) pane.hidden = pane.dataset.pane !== name;
+    const old = root.querySelector(".mg-pane:not([hidden], .leaving)");
+    const next = root.querySelector(`.mg-pane[data-pane="${name}"]`);
+    if (old && old !== next) swapPane(old, next, forward ? 1 : -1);
+    else next.hidden = false;
     if (name === "servers") loadServers();
     else if (name === "worlds") loadWorlds();
     else if (name === "shots") loadShots();
@@ -208,9 +212,11 @@ export async function openManageDialog(id = S.activeId, tab = "servers") {
     const icon = server.icon || G.ping.get(server.ip)?.favicon || "";
     return icon.startsWith("data:image/png;base64,") ? `<img class="mg-ico" src="${esc(icon)}" alt="" draggable="false">` : `<span class="mg-ico mg-ico-empty" aria-hidden="true">${ICONS.server}</span>`;
   };
-  const renderServers = () => {
+  /** `enter` — список щойно відкрито: рядки з'являються хвилею. Відповіді серверів перемальовують їх на місці. */
+  const renderServers = (enter = false) => {
     const box = $("mgSrvList");
     if (!box || !live()) return;
+    if (enter) holdMotion(WAVE_MS);
     const lock = running();
     $("mgSrvHint").textContent = lock ? t("mg.srvRunning") : G.servers.length ? t("mg.srvCount", { n: G.servers.length }) : "";
     $("mgSrvAdd").disabled = lock;
@@ -221,7 +227,7 @@ export async function openManageDialog(id = S.activeId, tab = "servers") {
     box.innerHTML = G.servers
       .map((server, index) => {
         const motd = G.ping.get(server.ip)?.motd || "";
-        return `<div class="mod-row mg-row srv-row${G.editing === index ? " editing" : ""}" data-i="${index}" style="--i:${Math.min(index, 10)}">
+        return `<div class="mod-row mg-row srv-row${enter ? " enter" : ""}${G.editing === index ? " editing" : ""}" data-i="${index}" style="--stagger-i:${waveIndex(index)}">
           ${serverIcon(server)}
           <span class="mod-info"><b>${esc(server.name || server.ip)}</b><small class="mono">${esc(server.ip)}</small>${motd ? `<span class="mod-desc srv-motd">${esc(motd)}</span>` : ""}</span>
           ${pingCell(server.ip)}
@@ -234,7 +240,7 @@ export async function openManageDialog(id = S.activeId, tab = "servers") {
       })
       .join("");
   };
-  const pingAll = (force = false) => {
+  const pingAll = (force = false, enter = false) => {
     for (const server of G.servers) {
       const ip = server.ip;
       if (!force && G.ping.has(ip)) continue;
@@ -246,12 +252,13 @@ export async function openManageDialog(id = S.activeId, tab = "servers") {
         } catch {
           /* недоступний — так і покажемо */
         }
+        await settled();
         if (!live()) return;
         G.ping.set(ip, status);
         if (G.tab === "servers") renderServers();
       });
     }
-    renderServers();
+    renderServers(enter);
   };
   const loadServers = async () => {
     try {
@@ -262,7 +269,7 @@ export async function openManageDialog(id = S.activeId, tab = "servers") {
     }
     await settled();
     if (!live()) return;
-    pingAll();
+    pingAll(false, true);
   };
   const resetForm = () => {
     G.editing = -1;
@@ -339,7 +346,7 @@ export async function openManageDialog(id = S.activeId, tab = "servers") {
       button.disabled = true;
       try {
         const list = indexed().filter((_, i) => i !== index);
-        await new Promise((resolve) => dismiss(row, resolve, 200));
+        await new Promise((resolve) => dismiss(row, resolve));
         await saveServers(list);
         if (G.editing === index) resetForm();
         setIsland("ok", t("mg.srvRemoved", { name: server.name || server.ip }));
@@ -353,7 +360,7 @@ export async function openManageDialog(id = S.activeId, tab = "servers") {
   /* ───────── світи ───────── */
 
   const modeText = (mode) => (mode ? t("mg.mode." + mode) : "");
-  const renderWorlds = () => {
+  const renderWorlds = (enter = false) => {
     const box = $("mgWorldList");
     if (!box || !live()) return;
     const total = G.worlds.reduce((sum, w) => sum + (w.size_bytes || 0), 0);
@@ -366,7 +373,7 @@ export async function openManageDialog(id = S.activeId, tab = "servers") {
       .map((world, index) => {
         const icon = world.icon ? `<img class="mg-ico" src="${esc(world.icon)}" alt="" draggable="false">` : `<span class="mg-ico mg-ico-empty" aria-hidden="true">${ICONS.globeWorld}</span>`;
         const chips = [modeText(world.game_mode), world.version, world.cheats ? t("mg.cheats") : ""].filter(Boolean).map((c) => `<span class="chip">${esc(c)}</span>`).join("");
-        return `<div class="mod-row mg-row world-row${world.broken ? " missing" : ""}" data-folder="${esc(world.folder)}" style="--i:${Math.min(index, 10)}">
+        return `<div class="mod-row mg-row world-row${enter ? " enter" : ""}${world.broken ? " missing" : ""}" data-folder="${esc(world.folder)}" style="--stagger-i:${waveIndex(index)}">
           ${icon}
           <span class="mod-info"><b>${esc(world.name)}</b><small>${esc(world.broken ? t("mg.worldBroken") : t("mg.worldMeta", { date: dateText(world.last_played), size: formatSize(world.size_bytes) }))}</small><span class="chips">${chips}</span></span>
           <span class="row-actions">
@@ -387,7 +394,7 @@ export async function openManageDialog(id = S.activeId, tab = "servers") {
       setIsland("error", errHuman(error));
     }
     await settled();
-    renderWorlds();
+    renderWorlds(true);
   };
   $("mgWorldList").addEventListener("click", async (event) => {
     const button = event.target.closest("[data-world]");
@@ -446,7 +453,7 @@ export async function openManageDialog(id = S.activeId, tab = "servers") {
     box.innerHTML = G.shots
       .map(
         (shot, index) =>
-          `<button class="shot" type="button" data-name="${esc(shot.name)}" data-i="${index}" title="${esc(shot.name)}"><span class="shot-img"></span><small>${esc(dateText(shot.modified))}</small></button>`
+          `<button class="shot enter" type="button" data-name="${esc(shot.name)}" data-i="${index}" style="--stagger-i:${waveIndex(index)}" title="${esc(shot.name)}"><span class="shot-img"></span><small>${esc(dateText(shot.modified))}</small></button>`
       )
       .join("");
     // Мініатюри — лише для видимих плиток (і трохи наперед).
@@ -527,7 +534,7 @@ export async function openManageDialog(id = S.activeId, tab = "servers") {
         } else if (event.key === "ArrowLeft") openViewer((Number(node.dataset.i) - 1 + G.shots.length) % G.shots.length);
         else if (event.key === "ArrowRight") openViewer((Number(node.dataset.i) + 1) % G.shots.length);
       });
-      holdMotion(MOTION.island);
+      holdMotion(MOTION.modal);
       for (const child of sheetHost.children) child.inert = true;
       sheetHost.append(node);
       G.viewer = node;

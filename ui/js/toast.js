@@ -2,7 +2,7 @@ import { playNotify } from "./audio.js";
 import { $, el } from "./dom.js";
 import { t } from "./i18n.js";
 import { ICONS } from "./icons.js";
-import { dismiss } from "./motion.js";
+import { dismiss, flip, siblings } from "./motion.js";
 import { esc } from "./util.js";
 
 /* ═══════════════════════════ СПОВІЩЕННЯ ═══════════════════════════ */
@@ -35,7 +35,8 @@ export function toast({ id = "", icon = "", tone = "", title = "", text = "", ht
     row.append(button);
   }
   node.querySelector(".toast-x").addEventListener("click", () => dismissToast(node));
-  el.toasts.append(node);
+  // Сусідні сповіщення не стрибають, а поступаються місцем.
+  flip([...el.toasts.children], () => el.toasts.append(node));
   if (!silent) playNotify();
   if (timeout) node.dataset.timer = String(setTimeout(() => dismissToast(node), timeout));
   return node;
@@ -48,5 +49,7 @@ export function dismissToast(node, instant = false) {
     node.remove();
     return;
   }
-  dismiss(node, () => node.remove());
+  dismiss(node, () => {
+    if (node.isConnected) flip(siblings(node), () => node.remove());
+  });
 }

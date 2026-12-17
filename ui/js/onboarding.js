@@ -8,7 +8,7 @@ import { closeMenu } from "./menu.js";
 import { holdIsland, setIsland } from "./island.js";
 import { renderNickNote } from "./quick.js";
 import { applyProfiles, nickState } from "./profiles.js";
-import { motion } from "./motion.js";
+import { slideIn } from "./motion.js";
 import { setLoading } from "./project.js";
 import { switchTab } from "./render.js";
 import { paintSounds } from "./settings.js";
@@ -175,16 +175,7 @@ export function setObStep(step, animate = true) {
     li.classList.toggle("done", index + 1 < step);
   });
   const shown = step === 1 ? el.obStep1 : step === 2 ? el.obForm : el.obMigrate;
-  if (animate) {
-    motion(
-      shown,
-      [
-        { opacity: 0, transform: `translate3d(${back ? -18 : 18}px, 0, 0)` },
-        { opacity: 1, transform: "none" }
-      ],
-      360
-    );
-  }
+  if (animate) slideIn(shown, back ? -18 : 18, 0);
   if (step === 2) {
     el.obError.hidden = true;
     if (!S.projectList) loadProjectList();

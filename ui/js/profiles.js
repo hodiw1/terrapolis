@@ -5,11 +5,11 @@ import { renderAuthorBadge } from "./hero.js";
 import { lang, t } from "./i18n.js";
 import { ICONS } from "./icons.js";
 import { setIsland } from "./island.js";
-import { dismiss, isMoving, settled } from "./motion.js";
+import { MOTION, SLIDE, dismiss, isMoving, motion, settled, waveIndex } from "./motion.js";
 import { renderNickNote } from "./quick.js";
 import { showSkin } from "./skin3d.js";
 import { drawHead, forgetSkin, loadSkin, renderHeads } from "./skins.js";
-import { NICK_RE, PROFILE_LIMIT, S, activeProfile, current, reduceMotion } from "./state.js";
+import { NICK_RE, PROFILE_LIMIT, S, activeProfile, current } from "./state.js";
 import { confirmDialog, errHuman } from "./ui.js";
 import { errText, esc } from "./util.js";
 
@@ -42,11 +42,11 @@ let slotCount = null;
  *  новий, а вміст переїжджає з центра в центр — висота самої картки не анімується. */
 function resizeSlots(before) {
   const after = el.slotsCard.getBoundingClientRect();
-  if (!after.height || Math.abs(after.height - before.height) < 1 || reduceMotion.matches || document.hidden) return;
-  const timing = { duration: 320, easing: "cubic-bezier(0.22, 1, 0.36, 1)" };
+  if (!after.height || Math.abs(after.height - before.height) < 1) return;
   const shift = before.top - after.top;
-  el.slotsCard.animate([{ transform: `translate3d(0, ${shift}px, 0) scaleY(${before.height / after.height})` }, { transform: "none" }], { ...timing, pseudoElement: "::before" });
-  el.slotsBody.animate([{ transform: `translate3d(0, ${shift + (before.height - after.height) / 2}px, 0)` }, { transform: "none" }], timing);
+  const play = (node, transform, pseudoElement) => motion(node, [{ transform }, { transform: "none" }], MOTION.layout, { easing: SLIDE, pseudoElement });
+  play(el.slotsCard, `translate3d(0, ${shift}px, 0) scaleY(${before.height / after.height})`, "::before");
+  play(el.slotsBody, `translate3d(0, ${shift + (before.height - after.height) / 2}px, 0)`);
 }
 
 export async function renderProfiles() {
@@ -80,7 +80,7 @@ export async function renderProfiles() {
   el.profileList.innerHTML = S.profiles
     .map((p, index) => {
       const on = p.id === S.activeProfile;
-      return `<div class="profile-row${on ? " on" : ""}" data-profile="${esc(p.id)}" tabindex="0" role="button" aria-pressed="${on}" style="animation-delay:${Math.min(index, 8) * 30}ms">
+      return `<div class="profile-row${on ? " on" : ""}" data-profile="${esc(p.id)}" tabindex="0" role="button" aria-pressed="${on}" style="--stagger-i:${waveIndex(index)}">
         <canvas class="head" data-head="${esc(p.id)}" width="40" height="40"></canvas>
         <span><b>${esc(p.nickname)}</b><small>${on ? t("profiles.active") + " · " : ""}${p.has_skin ? t("profiles.ownSkin") : t("profiles.defaultSkin")}</small></span>
         <span class="row-actions">
@@ -156,7 +156,7 @@ export async function onProfileAction(row, action) {
       const view = await invoke("remove_profile", { profileId: id });
       forgetSkin(id);
       // Картка спершу плавно зникає, потім список перебудовується.
-      await new Promise((resolve) => (row ? dismiss(row, resolve, 240) : resolve()));
+      await new Promise((resolve) => (row ? dismiss(row, resolve) : resolve()));
       applyProfiles(view);
     }
   } catch (error) {

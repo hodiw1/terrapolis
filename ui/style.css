@@ -98,20 +98,26 @@
   --r-sm: 0.5rem;
   --r: 0.75rem;
   --r-lg: 1rem;
-  /* Криві Apple: --ease — вхід і відгук, --ease-spring — пружна фіксація вікон, сторінок і острова. */
-  --ease-apple: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
-  --ease: var(--ease-apple);
+  /* ─── рух: п'ять патернів (js/motion.js бере криві звідси) ───
+     Fade — --ease; Slide — --ease-slide, 10–20px; Scale — від 0.95, вихід до 0.97;
+     Spring — --ease-spring (відскок ~5 %), а для довгих пробігів --ease-glide (~1 %);
+     Stagger — номер картки --stagger-i, крок --stagger-step, від сьомої картки всі разом. */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-slide: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
+  --ease-glide: cubic-bezier(0.34, 1.1, 0.64, 1);
   --fast: 140ms;
-  --mid: 260ms;
-  --slow: 420ms;
+  --mid: 200ms;
+  --slow: 360ms;
   /* Ті самі тривалості, що й MOTION у js/motion.js. */
-  --t-view: 210ms;
-  --t-scrim: 160ms;
-  --t-win: 220ms;
-  --t-pop: 150ms;
-  --t-out: 150ms;
-  --t-island: 280ms;
+  --t-view: 220ms;
+  --t-scrim: 180ms;
+  --t-win: 180ms;
+  --t-out: 130ms;
+  --t-wave: 240ms;
+  --t-spring: 420ms;
+  --t-press: 90ms;
+  --stagger-step: 45ms;
   --side: 5.75rem;
   --panel: clamp(18.5rem, 22vw, 26rem);
   --ui-scale: 1;
@@ -120,6 +126,14 @@
   --t-ui: 160ms;
   --mono: "Cascadia Mono", Consolas, monospace;
   --display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+}
+
+/* Справжня згасна пружина замість наближення кривою Безьє: коефіцієнти згасання 0.7 і 0.82. */
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --ease-spring: linear(0, 0.038, 0.131, 0.255, 0.389, 0.521, 0.643, 0.748, 0.836, 0.906, 0.959, 0.996, 1.022, 1.037, 1.044, 1.046, 1.044, 1.039, 1.034, 1.027, 1.021, 1.016, 1.011, 1.007, 1);
+    --ease-glide: linear(0, 0.056, 0.182, 0.334, 0.484, 0.619, 0.73, 0.819, 0.885, 0.933, 0.966, 0.988, 1, 1.007, 1.01, 1.011, 1.01, 1.009, 1.007, 1.005, 1);
+  }
 }
 
 /* ─── світла тема: графіт по алебастру ─── */
@@ -587,6 +601,8 @@ input.invalid {
 }
 
 .seg button {
+  position: relative;
+  isolation: isolate;
   padding: 0.4rem 0.9rem;
   border-radius: calc(var(--r) - 3px);
   color: var(--muted);
@@ -600,6 +616,27 @@ input.invalid {
 
 .seg button.on {
   color: var(--text);
+}
+
+/* Підкладка вибраного — окремий шар: з'являється пружиною, а після кліку переїжджає зі старого пункту (glide у js/motion.js). */
+:is(.seg, .kind-tabs, .dock-tabs) button::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  opacity: 0;
+  transform: scale(0.95);
+  pointer-events: none;
+}
+
+:is(.seg, .kind-tabs, .dock-tabs) button.on::before {
+  opacity: 1;
+  transform: none;
+  transition: opacity var(--fast) var(--ease), transform var(--t-spring) var(--ease-spring);
+}
+
+.seg button::before {
   background: var(--surface-3);
   box-shadow: inset 0 0 0 1px var(--line-2);
 }
@@ -711,15 +748,26 @@ input.invalid {
   gap: 0.8rem;
 }
 
+/* Рух — через translate і scale: вони не сперечаються з transform самих елементів, а «Скорочені» анімації
+   вимикають їх одним правилом, лишаючи сам прояв. */
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translate3d(0, var(--rise, 10px), 0);
+    translate: 0 10px 0;
   }
-  to {
-    opacity: 1;
-    transform: none;
+}
+
+/* Картка у хвилі: затримка рахується від її номера --stagger-i. */
+@keyframes wave-in {
+  from {
+    opacity: 0;
+    translate: 0 12px 0;
   }
+}
+
+:is(.mod-row, .friend-row, .shot).enter, .intro > :is(.inst-card, .profile-row), .progress > * {
+  animation: wave-in var(--t-wave) var(--ease-slide) backwards;
+  animation-delay: calc(min(var(--stagger-i, 0), 6) * var(--stagger-step));
 }
 
 @keyframes fade {
@@ -826,7 +874,7 @@ input.invalid {
   border-radius: var(--r);
   background: var(--surface-2);
   border: 1px solid var(--line-2);
-  transition: transform var(--t-island) var(--ease-spring);
+  transition: transform var(--t-spring) var(--ease-glide);
   pointer-events: none;
 }
 
@@ -1001,7 +1049,6 @@ input.invalid {
 
 .top-sync.is-spinning .top-sync-icon {
   animation: sync-spin 0.9s linear infinite;
-  will-change: transform;
 }
 
 @keyframes sync-spin {
@@ -1051,6 +1098,8 @@ input.invalid {
 .views {
   position: relative;
   min-height: 0;
+  /* вкладки заїжджають збоку — смуга прокрутки від цього не з'являється */
+  overflow-x: clip;
 }
 
 .view {
@@ -1061,25 +1110,41 @@ input.invalid {
   background: var(--view-bg);
 }
 
-/* Неактивна вкладка зникає в тому ж кадрі: попередній екран не просвічує крізь новий. */
-.view:not(.on) {
+/* Попередня вкладка (.leaving) тане, доки нова проявляється; далі її немає зовсім. */
+.view:not(.on, .leaving) {
   display: none;
 }
 
-/* Анімація стартує сама, щойно вкладка знову отримує display; backwards нічого не лишає після себе. */
+.view.leaving {
+  pointer-events: none;
+  animation: fade-out var(--t-out) var(--ease) both;
+}
+
+/* Анімація стартує сама, щойно вкладка знову отримує display; backwards нічого не лишає після себе.
+   --dir (js/render.js): нова вкладка заїжджає з боку свого пункту меню — тут меню вертикальне. */
 .view.on {
-  animation: view-in var(--t-view) var(--ease-spring) backwards;
+  --view-y: calc(var(--dir, 1) * 10px);
+  animation: view-in var(--t-view) var(--ease-slide) backwards;
 }
 
 @keyframes view-in {
   from {
     opacity: 0;
-    transform: translate3d(0, var(--view-y, 5px), 0) scale(var(--view-zoom, 0.992));
+    translate: var(--view-x, 0) var(--view-y, 0) 0;
   }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+}
+
+/* Сусідні панелі одного місця (swapPane у js/motion.js): стара тане там, де стояла, і вже не займає місця. */
+:is(.acc-pane, .mg-pane, .mods-pane).leaving {
+  position: absolute;
+  top: var(--out-y);
+  bottom: 0;
+  left: var(--out-x);
+  width: var(--out-w);
+  margin: 0;
+  overflow: clip;
+  pointer-events: none;
+  animation: fade-out var(--t-out) var(--ease) both;
 }
 
 .view-head {
@@ -1213,7 +1278,6 @@ input.invalid {
   background-size: cover;
   background-position: center;
   opacity: 0;
-  will-change: opacity, transform;
 }
 
 .hero-bg.ready {
@@ -1537,7 +1601,8 @@ input.invalid {
 }
 
 .play-sq:active {
-  transform: scale(0.93);
+  transform: scale(0.95);
+  transition-duration: var(--t-press);
 }
 
 /* Кнопка тане, на її місці — питання і ✓ / ✕ */
@@ -1561,7 +1626,7 @@ input.invalid {
   opacity: 0;
   transform: translate3d(0.9rem, 0, 0);
   pointer-events: none;
-  transition: opacity var(--mid) var(--ease), transform var(--slow) var(--ease);
+  transition: opacity var(--mid) var(--ease), transform var(--mid) var(--ease-slide);
 }
 
 .play-wrap.confirm .play-confirm {
@@ -1583,22 +1648,23 @@ input.invalid {
   height: calc(34px * var(--ui-scale));
   border-radius: var(--r-sm);
   opacity: 0;
-  transform: scale(0.7);
-  transition: opacity var(--mid) var(--ease), transform var(--slow) var(--ease);
+  transform: scale(0.9);
+  transition: opacity var(--mid) var(--ease), transform var(--t-spring) var(--ease-spring);
 }
 
 .play-wrap.confirm .play-confirm .play-sq {
   opacity: 1;
   transform: none;
-  transition-delay: 60ms;
+  transition-delay: var(--stagger-step);
 }
 
 .play-wrap.confirm .play-confirm .play-no {
-  transition-delay: 110ms;
+  transition-delay: calc(2 * var(--stagger-step));
 }
 
 .play-wrap.confirm .play-confirm .play-sq:active {
-  transform: scale(0.93);
+  transform: scale(0.95);
+  transition-duration: var(--t-press);
   transition-delay: 0ms;
 }
 
@@ -1677,47 +1743,41 @@ input.invalid {
   background: var(--overlay-strong);
   border: 1px solid var(--line-2);
   transform-origin: 50% 100%;
-  animation: progress-in var(--slow) var(--ease) both;
+  animation: progress-in var(--t-wave) var(--ease-slide) backwards;
 }
 
 /* поява: панель підіймається, рядки — один за одним */
 @keyframes progress-in {
   from {
     opacity: 0;
-    transform: translate3d(0, 16px, 0) scale(0.985);
+    translate: 0 16px 0;
+    scale: 0.97;
   }
 }
 
-.progress > * {
-  animation: rise var(--slow) var(--ease) both;
-}
-
 .progress > :nth-child(2) {
-  animation-delay: 40ms;
+  --stagger-i: 1;
 }
 
 .progress > :nth-child(3) {
-  animation-delay: 80ms;
+  --stagger-i: 2;
 }
 
-.progress > :nth-child(4) {
-  animation-delay: 120ms;
-}
-
-.progress > :nth-child(n + 5) {
-  animation-delay: 160ms;
+.progress > :nth-child(n + 4) {
+  --stagger-i: 3;
 }
 
 /* зникнення: м'яко опускається й тане */
 .progress.leaving {
   pointer-events: none;
-  animation: progress-out 260ms var(--ease) both;
+  animation: progress-out var(--t-out) var(--ease) both;
 }
 
 @keyframes progress-out {
   to {
     opacity: 0;
-    transform: translate3d(0, 12px, 0) scale(0.985);
+    translate: 0 12px 0;
+    scale: 0.97;
   }
 }
 
@@ -1744,7 +1804,7 @@ input.invalid {
   background: var(--accent);
   transform: scaleX(0);
   transform-origin: left center;
-  transition: transform var(--slow) var(--ease), opacity var(--mid) linear;
+  transition: transform var(--t-spring) var(--ease-glide), opacity var(--mid) var(--ease);
 }
 
 .progress-steps li.done::after {
@@ -1753,7 +1813,7 @@ input.invalid {
 
 .progress-steps li.active::after {
   transform: none;
-  animation: step-pulse 1.4s ease-in-out infinite;
+  animation: step-pulse 1.6s ease-in-out var(--t-spring) infinite;
 }
 
 .progress-steps li.failed::after {
@@ -1763,7 +1823,7 @@ input.invalid {
 
 @keyframes step-pulse {
   50% {
-    opacity: 0.35;
+    opacity: 0.5;
   }
 }
 
@@ -1801,7 +1861,8 @@ input.invalid {
   background: var(--accent);
   transform: scaleX(0);
   transform-origin: left center;
-  transition: transform 300ms var(--ease);
+  /* пружина без відскоку: смуга наздоганяє відсоток, але назад не їде */
+  transition: transform var(--t-spring) var(--ease-slide);
 }
 
 .progress-fill::after {
@@ -2138,7 +2199,6 @@ input.invalid {
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
-  animation: rise var(--mid) var(--ease) backwards;
 }
 
 .mods-pane[hidden] {
@@ -2152,7 +2212,7 @@ input.invalid {
   max-height: 22rem;
   overflow-y: auto;
   padding-right: 0.2rem;
-  transition: opacity 150ms ease;
+  transition: opacity var(--fast) var(--ease);
 }
 
 .mod-list .skeleton {
@@ -2175,11 +2235,6 @@ input.invalid {
   background: var(--card-hover);
 }
 
-/* Поява рядків результатів — каскадом, лише при першому показі */
-.mod-row.enter {
-  animation: rise var(--mid) var(--ease) backwards;
-  animation-delay: calc(var(--i, 0) * 22ms);
-}
 
 .mod-row.off > :not(.switch):not(.more) {
   opacity: 0.45;
@@ -2289,7 +2344,7 @@ input.invalid {
   height: calc(1.35rem - 6px);
   border-radius: 50%;
   background: var(--text);
-  transition: transform var(--mid) var(--ease);
+  transition: transform var(--t-spring) var(--ease-spring);
 }
 
 .switch input:checked + span::before {
@@ -2394,15 +2449,15 @@ input.invalid {
   border-radius: 0 3px 3px 0;
   background: var(--accent);
   transform: scaleY(0);
-  transition: transform var(--mid) var(--ease);
+  transition: transform var(--t-spring) var(--ease-spring);
 }
 
 .inst-card.on::before {
   transform: none;
 }
 
-.progress-log li, .intro > .inst-card, .intro > .profile-row {
-  animation: rise var(--mid) var(--ease) both;
+.progress-log li {
+  animation: rise var(--mid) var(--ease) backwards;
 }
 
 .inst-card:hover {
@@ -2817,13 +2872,14 @@ form.add-row.glass {
 
 .mod-row.leaving, .profile-row.leaving {
   pointer-events: none;
-  animation: row-out 240ms var(--ease) both;
+  animation: row-out var(--t-out) var(--ease) both;
 }
 
 @keyframes row-out {
   to {
     opacity: 0;
-    transform: translate3d(-10px, 0, 0) scale(0.98);
+    translate: -12px 0 0;
+    scale: 0.97;
   }
 }
 
@@ -2998,9 +3054,7 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 }
 
 :is(.modal-card, .mod-sheet-card, .shot-view-card, .req-card) {
-  --from-y: 8px;
-  --from-scale: 0.965;
-  animation: pop-in var(--t-win) var(--ease-spring) backwards;
+  animation: pop-in var(--t-win) var(--ease) backwards;
 }
 
 .leaving > :is(.modal-card, .mod-sheet-card, .shot-view-card, .req-card) {
@@ -3009,9 +3063,14 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 
 /* Розкриваються від точки опори: точніше місце (курсор, кнопка) ставлять menu.js і dropdown.js. */
 :is(.menu, .dd-panel, .friend-search, .tip.show) {
-  --from-scale: 0.96;
   transform-origin: 50% 0;
-  animation: pop-in var(--t-pop) var(--ease) backwards;
+  animation: pop-in var(--t-win) var(--ease) backwards;
+}
+
+/* Поповери й вибір ніка — пружиною: видно за ті самі 180 мс, решта часу — м'яка посадка. */
+:is(#accountPop, .dd-panel, .friend-search):not(.leaving) {
+  animation-duration: var(--t-spring);
+  animation-timing-function: var(--ease-spring);
 }
 
 #accountPop {
@@ -3023,8 +3082,10 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 }
 
 .toast {
-  --from-x: 24px;
-  animation: pop-in var(--t-win) var(--ease-spring) backwards;
+  --from-x: 20px;
+  --from-scale: 1;
+  --to-scale: 1;
+  animation: pop-in var(--t-view) var(--ease-slide) backwards;
 }
 
 :is(.menu, .dd-panel, .tip, .toast).leaving {
@@ -3035,16 +3096,16 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 @keyframes pop-in {
   from {
     opacity: 0;
-    translate: var(--from-x, 0) var(--from-y, 0) 0;
-    scale: var(--from-scale, 0.98);
+    translate: var(--from-x, 0) 0 0;
+    scale: var(--from-scale, 0.95);
   }
 }
 
 @keyframes pop-out {
   to {
     opacity: 0;
-    translate: var(--from-x, 0) var(--from-y, 0) 0;
-    scale: var(--from-scale, 0.98);
+    translate: var(--from-x, 0) 0 0;
+    scale: var(--to-scale, 0.97);
   }
 }
 
@@ -3512,7 +3573,7 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
   display: grid;
   place-items: center;
   color: var(--muted);
-  transition: transform var(--mid) var(--ease);
+  transition: transform var(--t-spring) var(--ease-spring);
 }
 
 .dd-chev svg {
@@ -3636,7 +3697,7 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
   border-radius: inherit;
   background: var(--surface-3);
   opacity: 0;
-  transition: opacity var(--fast) linear;
+  transition: opacity var(--fast) var(--ease);
 }
 
 .dd-opt.active::before {
@@ -3926,6 +3987,8 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
   left: 0;
   top: 0;
   z-index: 70;
+  /* ширина не залежить від місця: підказка біля правого краю не переноситься завчасно */
+  width: max-content;
   max-width: 20rem;
   padding: 0.4rem 0.65rem;
   border-radius: var(--r-sm);
@@ -3937,7 +4000,6 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
   border: 1px solid var(--line-2);
   box-shadow: 0 10px 26px var(--shadow);
   pointer-events: none;
-  will-change: transform, opacity;
 }
 
 /* ─── сповіщення ─── */
@@ -4541,6 +4603,7 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 
 .kind-tabs button {
   position: relative;
+  isolation: isolate;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -4554,21 +4617,9 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
   color: var(--muted);
 }
 
-/* активна вкладка — окремий шар: проявляється через opacity/transform */
 .kind-tabs button::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
   background: var(--accent-soft);
   border: 1px solid var(--accent-line);
-  opacity: 0;
-  transform: scale(0.96);
-  transition: opacity var(--mid) var(--ease), transform var(--mid) var(--ease);
-}
-
-.kind-tabs button > * {
-  position: relative;
 }
 
 .kind-tabs button svg {
@@ -4634,8 +4685,8 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
   height: 0.95rem;
   stroke-width: 2.8;
   opacity: 0;
-  transform: scale(0.4);
-  transition: opacity var(--mid) var(--ease), transform var(--mid) var(--ease);
+  transform: scale(0.8);
+  transition: opacity var(--mid) var(--ease), transform var(--t-spring) var(--ease-spring);
 }
 
 .theme-swatch:hover {
@@ -5071,7 +5122,7 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 }
 
 .nav-dot.bump {
-  animation: badge-bump 420ms var(--ease);
+  animation: badge-bump var(--t-spring) var(--ease);
 }
 
 @keyframes badge-bump {
@@ -5399,7 +5450,7 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
   display: flex;
   flex-direction: column;
   gap: 0.45rem;
-  transition: opacity var(--mid) linear;
+  transition: opacity var(--mid) var(--ease);
 }
 
 /* Хмара недоступна — показано останній відомий стан */
@@ -5629,7 +5680,6 @@ body.calm .top-presence {
 .vis-seg {
   --pad: 0.25rem;
   --gap: 0.3rem;
-  --seg-ease: var(--ease);
   position: relative;
   isolation: isolate;
   display: grid;
@@ -5651,8 +5701,7 @@ body.calm .top-presence {
   border-radius: var(--r-sm);
   background: var(--accent);
   transform: translate3d(calc(var(--i, 0) * (100% + var(--gap))), 0, 0);
-  transition: transform 180ms var(--seg-ease);
-  will-change: transform;
+  transition: transform var(--t-spring) var(--ease-glide);
   pointer-events: none;
 }
 
@@ -5672,7 +5721,6 @@ body.calm .top-presence {
   line-height: 1.15;
   text-align: center;
   color: var(--muted);
-  transition: transform 180ms var(--seg-ease);
 }
 
 .vis-seg button span {
@@ -5815,7 +5863,7 @@ body.calm .top-presence {
   height: 100%;
   object-fit: cover;
   opacity: 0;
-  transform: scale(0.92);
+  transform: scale(0.95);
   transition: opacity 180ms var(--ease),
     transform 180ms var(--ease);
 }
@@ -5854,9 +5902,9 @@ body.calm .top-presence {
   background: var(--surface-3);
   border: 1px solid var(--line-2);
   opacity: 0;
-  transform: scale(0.6);
+  transform: scale(0.85);
   pointer-events: none;
-  transition: opacity 180ms var(--ease), transform 180ms var(--ease);
+  transition: opacity 180ms var(--ease), transform var(--t-spring) var(--ease-spring);
 }
 
 .pi-clear svg {
@@ -5929,7 +5977,7 @@ body.calm .top-presence {
 .mod-list.is-loading {
   opacity: 0.45;
   pointer-events: none;
-  transition: opacity 150ms ease;
+  transition: opacity var(--fast) var(--ease);
 }
 
 /* Тонка смужка прогресу у верхній межі списку (поверх, без зсуву карток). */
@@ -5942,7 +5990,7 @@ body.calm .top-presence {
   border-radius: 2px;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 150ms ease;
+  transition: opacity var(--fast) var(--ease);
 }
 
 .mod-progress::after {
@@ -6505,7 +6553,7 @@ input[type="text"].ac-code.is-masked {
   scrollbar-gutter: stable;
 }
 
-.friend-row.enter, .md-body > * {
+.md-body > * {
   animation: rise var(--mid) var(--ease) backwards;
 }
 
@@ -6773,7 +6821,8 @@ input[type="text"].ac-code.is-masked {
   display: none;
 }
 
-/* Плаваюча капсула: темна поверхня в обох темах; розмір, прозорість і позицію анімує js/island.js. */
+/* Плаваюча капсула: темна поверхня в обох темах. Поверхня (::before) й тінь (::after) — окремі шари:
+   js/island.js веде форму через clip-path і scale, а макет змінюється один раз, на старті. */
 .island-layer {
   .island-wrap {
     --text: #f3f5f8;
@@ -6787,22 +6836,40 @@ input[type="text"].ac-code.is-masked {
     top: 14px;
     left: 50%;
     width: max-content;
-    overflow: clip;
     border-radius: 22px;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    background: rgba(13, 15, 19, 0.94);
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+    border: 1px solid transparent;
     color: var(--text);
     color-scheme: dark;
     pointer-events: auto;
     transform: translate3d(-50%, 0, 0);
     transform-origin: top center;
-    will-change: transform, opacity;
-    transition: box-shadow var(--t-island) var(--ease), border-color var(--t-island) var(--ease);
+
+    &::before, &::after {
+      content: "";
+      position: absolute;
+      inset: -1px calc(-1px - var(--grow-x, 0px)) calc(-1px - var(--grow-y, 0px));
+      z-index: -1;
+      border-radius: inherit;
+      transform-origin: top center;
+      pointer-events: none;
+    }
+
+    &::before {
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(13, 15, 19, 0.94);
+    }
+
+    &::after {
+      z-index: -2;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+    }
   }
 
   .island-wrap.open {
     width: var(--open-w);
+  }
+
+  .island-wrap:is(.open, .closing)::after {
     box-shadow: 0 22px 56px rgba(0, 0, 0, 0.46), 0 4px 14px rgba(0, 0, 0, 0.3);
   }
 
@@ -6812,7 +6879,7 @@ input[type="text"].ac-code.is-masked {
     transform: translate3d(-50%, -135%, 0) scale(0.88);
   }
 
-  .island-wrap:has(> .island.is-error) {
+  .island-wrap:has(> .island.is-error)::before {
     border-color: var(--danger);
   }
 
@@ -6865,7 +6932,7 @@ input[type="text"].ac-code.is-masked {
     width: 0.9rem;
     height: 0.9rem;
     color: var(--faint);
-    transition: transform var(--t-island) var(--ease-spring);
+    transition: transform var(--t-spring) var(--ease-spring);
   }
 
   :is(.island-pct, .island-step):empty {
@@ -6891,6 +6958,7 @@ input[type="text"].ac-code.is-masked {
     max-height: min(60vh, 26rem);
     margin-inline: calc(50% - var(--open-w) / 2 + 1px);
     padding: 0.35rem 1rem 1rem;
+    border-radius: 0 0 21px 21px;
     overflow-y: auto;
   }
 
@@ -7032,7 +7100,8 @@ input[type="text"].ac-code.is-masked {
   .island-panel {
     position: absolute;
     top: calc(100% + 0.45rem);
-    /* рівно під серединою капсули: позиція — через left, анімація — лише transform і opacity */
+    /* рівно під серединою капсули: позиція — через left, анімація — лише transform і opacity;
+       відкривається пружиною (.open), а закривається швидше й без відскоку */
     left: calc(50% - 10.5rem);
     width: 21rem;
     padding: 0.7rem 0.75rem;
@@ -7045,17 +7114,16 @@ input[type="text"].ac-code.is-masked {
     box-shadow: 0 14px 32px var(--shadow);
     opacity: 0;
     visibility: hidden;
-    transform: translate3d(0, -6px, 0) scale(0.96);
+    transform: translate3d(0, -6px, 0) scale(0.95);
     transform-origin: top center;
-    /* власний шар: тінь і вміст растеризуються один раз і далі лише масштабуються */
-    will-change: transform, opacity;
-    transition: opacity 160ms var(--ease), transform var(--t-island) var(--ease-spring), visibility var(--t-island);
+    transition: opacity var(--t-out) var(--ease), transform var(--t-out) var(--ease), visibility var(--t-out);
   }
 
   .island-wrap.open .island-panel {
     opacity: 1;
     visibility: visible;
     transform: none;
+    transition: opacity var(--t-win) var(--ease), transform var(--t-spring) var(--ease-spring), visibility 0s;
   }
 
   /* рядок статусу; поверхня — окремий шар: ширину капсули змінює її масштаб, а не текст */
@@ -7990,8 +8058,8 @@ input[type="text"].ac-code.is-masked {
   display: grid;
   color: var(--accent-text);
   opacity: 0;
-  transform: scale(0.6);
-  transition: transform var(--t-ui) var(--ease), opacity var(--t-ui) var(--ease);
+  transform: scale(0.85);
+  transition: transform var(--t-spring) var(--ease-spring), opacity var(--t-ui) var(--ease);
 }
 
 .preset-summary {
@@ -8420,7 +8488,7 @@ input[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr
   border: 1px solid var(--accent-line);
   background: var(--accent-soft);
   opacity: 0;
-  transition: opacity var(--fast) linear;
+  transition: opacity var(--fast) var(--ease);
 }
 
 .nick-dd .dd-trigger:hover:not(:disabled)::before,
@@ -8525,8 +8593,8 @@ input[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr
   border: 1px solid var(--accent-line);
   background: var(--accent-soft);
   opacity: 0;
-  transform: scale(0.94);
-  transition: opacity var(--mid) var(--ease), transform var(--mid) var(--ease);
+  transform: scale(0.95);
+  transition: opacity var(--mid) var(--ease), transform var(--t-spring) var(--ease-spring);
 }
 
 .fr-packs, .nick-dd .dd-trigger > *, .vf-chip > * {
@@ -8541,7 +8609,7 @@ input[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr
   color: var(--accent-text);
 }
 
-.kind-tabs button.on::before, .theme-swatch.on i svg, .pi.has-img .pi-preview img,
+.theme-swatch.on i svg, .pi.has-img .pi-preview img,
 .capsule.on .capsule-check, .vf-chip.on::before {
   opacity: 1;
   transform: none;
@@ -8553,6 +8621,10 @@ input[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr
   position: relative;
   gap: 0.7rem;
   padding: 1.35rem 1.5rem;
+}
+
+.mg, .mods {
+  position: relative;
 }
 
 .mg {
@@ -8571,7 +8643,6 @@ input[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
-  animation: rise var(--mid) var(--ease) both;
 }
 
 .mg-pane[hidden] {
@@ -8611,10 +8682,6 @@ input[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr
   font-size: 0.88rem;
 }
 
-.mg-list .mod-row {
-  animation: rise var(--mid) var(--ease) backwards;
-  animation-delay: calc(var(--i, 0) * 22ms);
-}
 
 .mg-ico {
   flex: none;
@@ -9082,7 +9149,7 @@ input[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr
   height: calc(20px * var(--ui-scale));
   overflow: visible;
   stroke-width: 1.8;
-  transition: transform 200ms var(--ease-apple), opacity 200ms var(--ease-apple);
+  transition: transform 200ms var(--ease-slide), opacity 200ms var(--ease);
 }
 
 .actions > .icon-btn > span {
@@ -9093,7 +9160,7 @@ input[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr
   text-align: center;
   opacity: 0;
   transform: translate3d(0, 110%, 0);
-  transition: transform 200ms var(--ease-apple), opacity 200ms var(--ease-apple);
+  transition: transform 200ms var(--ease-slide), opacity 200ms var(--ease);
 }
 
 .actions > .icon-btn:is(:hover, :focus-visible) > svg {
@@ -9246,7 +9313,7 @@ input[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr
     box-shadow: inset 0 1px 0 var(--glass-hi);
   }
 
-  .island-layer .island-wrap {
+  .island-layer .island-wrap::before {
     background: rgba(13, 15, 19, 0.78);
   }
 
@@ -9255,7 +9322,7 @@ input[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr
     box-shadow: inset 0 1px 0 var(--glass-hi), 0 16px 40px var(--shadow);
   }
 
-  :is(.menu, .dd-panel, .friend-search), .island-layer .island-wrap, .topbar .island-panel, .topbar .island::before, .modal::before {
+  :is(.menu, .dd-panel, .friend-search), .island-layer .island-wrap::before, .topbar .island-panel, .topbar .island::before, .modal::before {
     backdrop-filter: var(--glass-filter);
   }
 
@@ -9407,23 +9474,21 @@ input[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr
 }
 
 /* ─── анімації ───
-   «Скорочені» (або «менше руху» у Windows): лише прояв за 90 мс, без зсувів і нескінченних прикрас.
+   «Скорочені» (або «менше руху» у Windows): лише прояв за 140 мс, без зсувів, відскоку, хвиль і нескінченних прикрас.
    «Без анімацій»: усе миттєво; лишаються тільки індикатори роботи — інакше завантаження виглядало б завислим. */
 
 :root[data-motion="reduced"] {
-  --fast: 90ms;
-  --mid: 90ms;
-  --slow: 90ms;
-  --t-ui: 90ms;
-  --t-view: 90ms;
-  --t-scrim: 90ms;
-  --t-win: 90ms;
-  --t-pop: 90ms;
-  --t-out: 90ms;
-  --t-island: 90ms;
-  --rise: 0px;
-  --view-y: 0px;
-  --view-zoom: 1;
+  --fast: 140ms;
+  --mid: 140ms;
+  --slow: 140ms;
+  --t-ui: 140ms;
+  --t-view: 140ms;
+  --t-scrim: 140ms;
+  --t-win: 140ms;
+  --t-out: 140ms;
+  --t-wave: 140ms;
+  --t-spring: 140ms;
+  --stagger-step: 0ms;
 }
 
 :root[data-motion="reduced"] *,
@@ -9432,11 +9497,7 @@ input[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr
   translate: none !important;
   scale: none !important;
   transition-property: opacity !important;
-  transition-duration: 90ms !important;
-}
-
-:root[data-motion="reduced"] .progress {
-  animation-name: fade;
+  transition-duration: 140ms !important;
 }
 
 /* Без зсуву іконці й підпису тісно: замість руху підпис проявляється на місці іконки. */
@@ -9457,9 +9518,6 @@ input[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr
   }
 }
 
-:root[data-motion="reduced"] :is(.mod-row, .profile-row, .progress).leaving {
-  animation: fade-out var(--t-out) both;
-}
 
 :root[data-motion="reduced"] :is(.tp-bar i, #skinBody, .skeleton::after, .play.busy::after, .progress-fill::after, .island.is-busy .island-dot) {
   animation: none;
@@ -9801,8 +9859,9 @@ input[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr
 :is(.seg button, .pl-item, .brand, .nav-item, .top-project, .top-profile, .top-sync,
   .inst-add, .inst-cta, .inst-card, .profile-row, .icon-sm, .dd-trigger, .kind-tabs button,
   .theme-swatch, .sponsor-link, .vf-chip, .shot, .shot-nav, .mg-folder, .look-preset, .btn,
-  .play, .icon-btn) {
-  transition: transform var(--fast) var(--ease), translate 180ms var(--ease), scale 180ms var(--ease), opacity var(--fast) var(--ease);
+  .play, .icon-btn, .mode-tile, .capsule, .vis-seg button, .island) {
+  transition: transform var(--fast) var(--ease), translate var(--mid) var(--ease-slide), scale var(--t-spring) var(--ease-spring),
+    opacity var(--fast) var(--ease), background-color var(--fast) var(--ease), border-color var(--fast) var(--ease), color var(--fast) var(--ease);
 }
 
 :is(.btn, .seg button, .pl-item, button.brand, .nav-item, .top-project, .top-profile, .play,
@@ -9810,11 +9869,11 @@ input[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr
   .vis-seg button, .sponsor-link, .mode-tile, .capsule, .vf-chip, .shot, .mg-folder,
   .look-preset, .top-sync, .icon-btn, .inst-add, .icon-sm, .shot-nav, .island):active:not(:disabled) {
   scale: 0.975;
-  transition-duration: 110ms;
+  transition-duration: var(--t-press);
 }
 
-:is(.inst-card, .inst-cta, .theme-swatch, .look-preset, .play, .btn, .actions > .icon-btn):hover:not(:disabled, :active) {
-  translate: 0 -1.5px;
+:is(.inst-card, .inst-cta, .theme-swatch, .look-preset, .mode-tile, .mg-folder, .shot, .play, .btn, .actions > .icon-btn):hover:not(:disabled, :active) {
+  translate: 0 -2px 0;
 }
 
 /* Довгі списки: зміна одного рядка не перераховує макет решти. */
@@ -9824,7 +9883,7 @@ input[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr
 
 ::view-transition-old(root),
 ::view-transition-new(root) {
-  animation-duration: 260ms;
+  animation-duration: var(--t-view);
   animation-timing-function: var(--ease);
 }
 
@@ -10032,10 +10091,27 @@ input[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr
     }
   }
 
-  .app:has([data-view="project"].on) .top-project, .nav-item.on {
+  .app:has([data-view="project"].on) .top-project {
     color: var(--text);
     background: var(--accent-soft);
     border-color: var(--accent-line);
+  }
+
+  /* Підкладка активної вкладки — шар самого пункту: після кліку переїжджає з попереднього (glide у js/motion.js). */
+  .nav-item::before {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    z-index: -1;
+    border-radius: inherit;
+    border: 1px solid var(--accent-line);
+    background: var(--accent-soft);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .nav-item.on::before {
+    opacity: 1;
   }
 
   .nav {
@@ -10204,8 +10280,14 @@ input[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr
     }
   }
 
+  /* Меню вгорі горизонтальне — вкладки заїжджають збоку. */
+  .view.on {
+    --view-x: calc(var(--dir, 1) * 10px);
+    --view-y: 0;
+  }
+
   .view-home.on :is(.hero-body, .inst-panel) {
-    animation: view-in var(--t-view) var(--ease-spring) backwards;
+    animation: view-in var(--t-view) var(--ease-slide) backwards;
   }
 
   .view-home:not(.on), .app:has(> .modal[data-page]:not([hidden], .leaving)) .view-home {
@@ -10215,6 +10297,8 @@ input[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr
 
     .hero-body, .hero-mark, .inst-panel {
       visibility: hidden;
+      opacity: 0;
+      transition: opacity var(--t-out) var(--ease), visibility var(--t-out);
     }
   }
 
@@ -10430,7 +10514,13 @@ input[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr
 
     min-width: 0;
 
+    button::before {
+      background: var(--line-2);
+    }
+
     button {
+      position: relative;
+      isolation: isolate;
       height: calc(24 * var(--u));
       padding: 0 calc(10 * var(--u));
       border-radius: 999px;
@@ -10452,7 +10542,6 @@ input[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr
 
       &.on {
         color: var(--text);
-        background: var(--line-2);
       }
     }
   }
@@ -10678,8 +10767,9 @@ input[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr
     }
 
     .modal-card {
-      --from-y: 5px;
-      --from-scale: 0.992;
+      --from-x: 10px;
+      --from-scale: 1;
+      --to-scale: 1;
       position: absolute;
       height: auto;
       max-height: none;

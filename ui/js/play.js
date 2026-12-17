@@ -4,7 +4,7 @@ import { t } from "./i18n.js";
 import { ICONS } from "./icons.js";
 import { renderList } from "./instances.js";
 import { setIsland } from "./island.js";
-import { flip, liftIn, motion, siblings } from "./motion.js";
+import { flip, popIn, siblings, slideIn } from "./motion.js";
 import { renderNickNote } from "./quick.js";
 import { updateCalm } from "./render.js";
 import { renderDisk } from "./settings.js";
@@ -208,21 +208,11 @@ function renderPlayButton() {
     const first = el.playIco.dataset.mode === undefined;
     el.playIco.dataset.mode = mode;
     el.playIco.innerHTML = icon;
-    // Іконка стану з'являється з легким «пружинним» масштабом (лише transform/opacity).
-    if (!first) {
-      motion(
-        el.playIco,
-        [
-          { opacity: 0, transform: "scale(0.6) rotate(-20deg)" },
-          { opacity: 1, transform: "none" }
-        ],
-        360
-      );
-    }
+    if (!first) popIn(el.playIco);
   }
   const shape = label.replace(/[\d.,]+/g, "#");
   if (el.playLabel.dataset.shape !== shape) {
-    if (el.playLabel.dataset.shape !== undefined) liftIn(el.playLabel.parentElement);
+    if (el.playLabel.dataset.shape !== undefined) slideIn(el.playLabel.parentElement, 0, 6);
     el.playLabel.dataset.shape = shape;
   }
   el.playLabel.textContent = label;

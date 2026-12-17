@@ -9,7 +9,7 @@ import { ICONS } from "./icons.js";
 import { mergeInstance, renderList, selectInstance } from "./instances.js";
 import { setIsland, setIslandLive } from "./island.js";
 import { renderMarkdown } from "./markdown.js";
-import { MOTION, dismiss, holdMotion, settled } from "./motion.js";
+import { MOTION, dismiss, holdMotion, isShown, settled, swapPane, waveIndex } from "./motion.js";
 import { renderPlay } from "./play.js";
 import { changelogDate, setLoading } from "./project.js";
 import { switchTab } from "./render.js";
@@ -198,8 +198,9 @@ export async function openContentDialog(id = S.activeId, startKind = "", { page 
         button.classList.toggle("on", on);
         button.setAttribute("aria-selected", String(on));
       }
-      $("mBrowse").hidden = M.tab !== "browse";
-      $("mInstalled").hidden = M.tab !== "installed";
+      const [browse, installed] = [$("mBrowse"), $("mInstalled")];
+      if (M.tab === "installed" && !isShown(installed)) swapPane(browse, installed, 1);
+      else if (M.tab === "browse" && !isShown(browse)) swapPane(installed, browse, -1);
     }
     $("mCount").textContent = M.installed.length ? String(M.installed.length) : "";
   };
@@ -307,7 +308,7 @@ export async function openContentDialog(id = S.activeId, startKind = "", { page 
     const busy = M.busy.has(key);
     const label = busy ? t("mods.installing") : done ? t("mods.isInstalled") : t("mods.install");
     const mc = M.kind === "modpack" && hit.game_versions?.length ? " · " + t("mp.mc", { v: hit.game_versions[0] }) : "";
-    return `<div class="mod-row is-clickable enter" data-pid="${esc(hit.id)}" tabindex="0" role="group" aria-label="${esc(hit.title + " — " + t("md.hint"))}" style="--i:${Math.min(index, 10)}">
+    return `<div class="mod-row is-clickable enter" data-pid="${esc(hit.id)}" tabindex="0" role="group" aria-label="${esc(hit.title + " — " + t("md.hint"))}" style="--stagger-i:${waveIndex(index)}">
         ${modIcon(hit.icon_url)}
         <span class="mod-info"><b>${esc(hit.title)}${hit.check_version ? `<span class="mod-check" title="${esc(t("mods.checkVersionTip"))}">${ICONS.alert}${esc(t("mods.checkVersion"))}</span>` : ""}</b><small>${esc(t("mods.by", { author: hit.author || "?" }))} · ↓ ${esc(formatCount(hit.downloads))}${esc(mc)}</small><span class="mod-desc">${esc(hit.description)}</span><span class="mod-err" hidden></span></span>
         <span class="mod-act">
@@ -403,7 +404,7 @@ export async function openContentDialog(id = S.activeId, startKind = "", { page 
         renderInstalled();
         refreshInstallButtons();
       };
-      if (row) dismiss(row, after, 240);
+      if (row) dismiss(row, after);
       else after();
       if (kind === "mod") loadStatus();
     } catch (error) {
@@ -494,7 +495,7 @@ export async function openContentDialog(id = S.activeId, startKind = "", { page 
         <div class="md-body">${modrinth ? `<div class="md-loading"><span class="spinner"></span><span>${esc(t("md.loading"))}</span></div>` : fallbackBody(hit, local, t("md.onlyModrinth"))}</div>
         <footer class="md-foot"><button class="btn btn-ghost btn-sm" type="button" data-md-open hidden>${ICONS.link}<span>${esc(t("md.open"))}</span></button><button class="btn btn-primary btn-sm" type="button" data-md-close>${esc(t("common.close"))}</button></footer>
       </div>`;
-    holdMotion(MOTION.island);
+    holdMotion(MOTION.modal);
     SHEET.node = node;
     SHEET.returnFocus = row || document.activeElement;
     const my = ++SHEET.seq;
@@ -556,7 +557,7 @@ export async function openContentDialog(id = S.activeId, startKind = "", { page 
           ? `<span class="mod-state${mod.managed && mod.enabled ? " ok" : ""}" aria-hidden="true"></span>`
           : `<label class="switch" title="${esc(t("content.enable"))}"><input type="checkbox" data-toggle="${esc(mod.filename)}" ${mod.enabled ? "checked" : ""}><span></span></label>
              <button class="more" type="button" data-remove="${esc(mod.filename)}" title="${esc(t("content.remove"))}" aria-label="${esc(t("content.remove"))}">${ICONS.trash}</button>`;
-        return `<div class="mod-row${tone}${animate ? " enter" : ""}${details}" style="--i:${Math.min(index, 10)}">
+        return `<div class="mod-row${tone}${animate ? " enter" : ""}${details}" style="--stagger-i:${waveIndex(index)}">
           ${modIcon(mod.icon_url)}
           <span class="mod-info"><b>${esc(mod.title)}</b><small>${esc(sub || mod.filename)}</small></span>
           ${controls}
