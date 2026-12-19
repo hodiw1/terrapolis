@@ -149,6 +149,11 @@ pub struct ProjectIndex {
     pub description: String,
     #[serde(default)]
     pub instances: Vec<InstanceEntry>,
+    /// Список щойно повністю отримано з основного джерела проєкту — не з кешу, не з
+    /// запасного джерела після збою мережі чи ліміту. Лише за таким списком можна видаляти
+    /// збірки, що зникли з проєкту. У кеш не пишеться: індекс із кешу ніколи не «повний».
+    #[serde(skip)]
+    pub complete: bool,
 }
 
 impl FetchError {
@@ -580,6 +585,9 @@ struct TreeNode {
 struct TreeResponse {
     #[serde(default)]
     tree: Vec<TreeNode>,
+    /// GitHub обрізав дерево (дуже великий репозиторій) — список папок неповний.
+    #[serde(default)]
+    truncated: bool,
 }
 
 async fn api_get(client: &Client, url: &str) -> std::result::Result<reqwest::Response, FetchError> {
@@ -730,6 +738,7 @@ fn legacy_index(binding: &ProjectBinding, url: &str, manifest: &Manifest) -> Pro
             loader: manifest.loader.kind.clone(),
             backgrounds: None,
         }],
+        complete: false,
     }
 }
 
@@ -831,12 +840,13 @@ fn instance_from_manifest(id: String, url: String, manifest: Option<Manifest>) -
     entry
 }
 
+/// Збірки з дерева репозиторію; друге значення — чи дерево повне (не обрізане GitHub).
 async fn discover_instances(
     client: &Client,
     owner: &str,
     repo: &str,
     branch: &str,
-) -> std::result::Result<Vec<InstanceEntry>, FetchError> {
+) -> std::result::Result<(Vec<InstanceEntry>, bool), FetchError> {
     let url = format!("https://api.github.com/repos/{owner}/{repo}/git/trees/{branch}?recursive=1");
     let response = api_get(client, &url).await?;
     let status = response.status();
@@ -844,12 +854,13 @@ async fn discover_instances(
         return Err(FetchError::NotFound);
     }
     if status == StatusCode::CONFLICT {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), true));
     }
     if !status.is_success() {
         return Err(api_status_error(status));
     }
     let tree: TreeResponse = response.json().await.map_err(classify)?;
+    let whole = !tree.truncated;
 
     let mut seen = HashSet::new();
     let mut found: Vec<(String, String, String)> = Vec::new();
@@ -891,7 +902,7 @@ async fn discover_instances(
         }
     }))
     .await;
-    Ok(entries)
+    Ok((entries, whole))
 }
 
 /// Останній резерв, коли в репозиторії немає ні `instances.json`, ні придатного `projects.json`:
@@ -910,18 +921,21 @@ async fn fetch_without_index(
         )
         .await;
         match instances {
-            Ok(instances) if !instances.is_empty() => {
+            Ok((instances, whole)) if !instances.is_empty() => {
                 let index = ProjectIndex {
                     name: declared.unwrap_or_else(|| binding.name.clone()),
                     description: String::new(),
                     instances,
+                    complete: false,
                 };
-                return normalize(index, url);
+                return normalize(index, url).map(|index| mark_complete(index, whole));
             }
             Ok(_) => {}
             Err(error) => api_error = Some(error),
         }
     }
+    // Старий manifest.json — повний список, лише якщо api.github.com відповів (папок збірок немає).
+    let discovered = api_error.is_none();
     let legacy = format!("{}{}", base_of(url), LEGACY_MANIFEST_FILE);
     match fetch_legacy(client, binding, &legacy).await {
         Err(FetchError::NotFound) => Err(match api_error {
@@ -930,8 +944,13 @@ async fn fetch_without_index(
             Some(FetchError::Other(message)) => FetchError::Other(message),
             _ => no_instances(),
         }),
-        other => other,
+        other => other.map(|index| mark_complete(index, discovered)),
     }
+}
+
+fn mark_complete(mut index: ProjectIndex, complete: bool) -> ProjectIndex {
+    index.complete = complete;
+    index
 }
 
 /// Запис збірки в `projects.json` (формат адміністративної панелі):
@@ -1017,6 +1036,7 @@ fn index_from_projects(value: &serde_json::Value, repo: &str) -> Option<ProjectI
             name: text(value, "name"),
             description: text(value, "description"),
             instances,
+            complete: false,
         });
     }
     let projects = value.get("projects")?.as_object()?;
@@ -1033,6 +1053,7 @@ fn index_from_projects(value: &serde_json::Value, repo: &str) -> Option<ProjectI
         name: if name.is_empty() { key.trim().to_string() } else { name },
         description: text(entry, "description"),
         instances,
+        complete: false,
     })
 }
 
@@ -1051,7 +1072,7 @@ pub async fn fetch_index(
 ) -> std::result::Result<ProjectIndex, FetchError> {
     let url = binding.index_url.as_str();
     if url.ends_with(LEGACY_MANIFEST_FILE) {
-        return fetch_legacy(client, binding, url).await;
+        return fetch_legacy(client, binding, url).await.map(|index| mark_complete(index, true));
     }
     let projects_url = projects_file_url(url);
     let projects = async {
@@ -1067,13 +1088,16 @@ pub async fn fetch_index(
         let index = index_from_projects(value, &repo)?;
         Some(normalize(index, projects_url.as_deref()?))
     };
+    // Повний список — лише з основного джерела: instances.json, а якщо його в репозиторії
+    // немає (404) — projects.json чи дерево репозиторію.
     match index {
-        Ok(index) => normalize(index, url),
+        Ok(index) => normalize(index, url).map(|index| mark_complete(index, true)),
         Err(FetchError::NotFound) => match from_projects() {
-            Some(Ok(index)) => Ok(index),
+            Some(Ok(index)) => Ok(mark_complete(index, true)),
             _ => fetch_without_index(client, binding, url).await,
         },
         // instances.json недоступний (мережа/ліміт), але projects.json прийшов — дзеркала живі.
+        // Такий список показуємо, але за ним нічого не видаляємо (complete = false).
         Err(other) => match from_projects() {
             Some(Ok(index)) => Ok(index),
             _ => Err(other),
@@ -1182,6 +1206,7 @@ pub async fn local_index(paths: &Paths, binding: &ProjectBinding) -> ProjectInde
         name: binding.name.clone(),
         description: String::new(),
         instances,
+        complete: false,
     }
 }
 
@@ -1199,6 +1224,164 @@ pub fn remote_manifest_cache(
 
 pub fn find<'a>(index: &'a ProjectIndex, id: &str) -> Option<&'a InstanceEntry> {
     index.instances.iter().find(|entry| entry.id == id)
+}
+
+// ─────────────────────── збірки, що зникли з проєкту ───────────────────────
+
+/// Підсумок очищення збірок, яких більше немає в проєкті (назви для сповіщення).
+#[derive(Serialize, Clone, Debug, Default, PartialEq, Eq)]
+pub struct PruneReport {
+    /// Видалені з диска збірки.
+    pub removed: Vec<String>,
+    /// Ті, видалення яких відкладено до наступної синхронізації (гра запущена, лаунчер зайнятий
+    /// або файли не вдалося видалити).
+    pub deferred: Vec<String>,
+    /// Ті, світи яких перенесено в `deleted_saves_backup/<id>/`.
+    pub backed_up: Vec<String>,
+}
+
+impl PruneReport {
+    /// Додає результат ще одного проходу очищення (без повторів назв).
+    pub fn absorb(&mut self, other: PruneReport) {
+        for (into, from) in [
+            (&mut self.removed, other.removed),
+            (&mut self.deferred, other.deferred),
+            (&mut self.backed_up, other.backed_up),
+        ] {
+            for name in from {
+                if !into.contains(&name) {
+                    into.push(name);
+                }
+            }
+        }
+    }
+}
+
+/// Прибирає зі списку збірки, чий manifest.json джерело повернуло як 404 (папку збірки видалено
+/// з репозиторію, а запис у списку / кеші лишився). Повертає прибрані id. Якщо 404 у ВСІХ збірок
+/// списку — нічого не чіпає: це схоже на збій джерела чи переїзд репозиторію, а не на видалення.
+pub fn drop_missing(index: &mut ProjectIndex, missing: &[String]) -> Vec<String> {
+    if missing.is_empty() {
+        return Vec::new();
+    }
+    let checked = index.instances.iter().filter(|entry| !entry.manifest.is_empty()).count();
+    let gone: Vec<String> = index
+        .instances
+        .iter()
+        .filter(|entry| missing.iter().any(|id| id.eq_ignore_ascii_case(&entry.id)))
+        .map(|entry| entry.id.clone())
+        .collect();
+    if gone.is_empty() || gone.len() >= checked {
+        return Vec::new();
+    }
+    index.instances.retain(|entry| !gone.contains(&entry.id));
+    gone
+}
+
+/// Куди переносяться світи збірок, які адміністратор прибрав із проєкту.
+pub fn saves_backup_root(paths: &Paths) -> std::path::PathBuf {
+    paths.data.join("deleted_saves_backup")
+}
+
+/// Збірки ЦЬОГО проєкту на диску (`state.json` → `project`), яких немає у свіжому повному
+/// списку. Власні збірки (`custom.json`), збірки інших проєктів і папки без прив'язки
+/// до проєкту не потрапляють сюди ніколи. Індекс не повний (кеш, офлайн, ліміт) — порожньо.
+pub async fn vanished_instances(
+    paths: &Paths,
+    binding: &ProjectBinding,
+    index: &ProjectIndex,
+) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    if !index.complete || index.instances.is_empty() || binding.code.trim().is_empty() {
+        return out;
+    }
+    let listed: HashSet<String> = index.instances.iter().map(|e| e.id.to_lowercase()).collect();
+    let Ok(mut entries) = tokio::fs::read_dir(&paths.instances).await else {
+        return out;
+    };
+    while let Ok(Some(entry)) = entries.next_entry().await {
+        if !entry.file_type().await.map(|kind| kind.is_dir()).unwrap_or(false) {
+            continue;
+        }
+        let id = entry.file_name().to_string_lossy().to_string();
+        if !is_safe_id(&id) || listed.contains(&id) {
+            continue;
+        }
+        // Власна збірка (навіть із пошкодженим custom.json) — не наша справа.
+        if paths.instance_meta(&id).join("custom.json").exists() {
+            continue;
+        }
+        let state = instance::load_state(paths, &id).await;
+        if state.project.trim().is_empty() || !state.project.eq_ignore_ascii_case(&binding.code) {
+            continue;
+        }
+        let name = if state.name.trim().is_empty() { id.clone() } else { state.name.clone() };
+        out.push((id, name));
+    }
+    out.sort();
+    out
+}
+
+fn has_worlds(saves: &std::path::Path) -> bool {
+    std::fs::read_dir(saves)
+        .map(|entries| entries.flatten().any(|entry| entry.path().is_dir()))
+        .unwrap_or(false)
+}
+
+/// Видаляє одну збірку, що зникла з проєкту: світи (`saves/`) — у резервну папку,
+/// решту — з диска (разом із `.launcher/state.json`), плюс кеш її віддаленого маніфесту.
+/// Повертає, чи були збережені світи. Якщо світи перенести не вдалося — нічого не видаляє.
+async fn discard_vanished(paths: &Paths, binding: &ProjectBinding, id: &str) -> Result<bool> {
+    let dir = paths.instance_dir(id);
+    let saves = dir.join("saves");
+    let mut backed_up = false;
+    if has_worlds(&saves) {
+        let root = saves_backup_root(paths);
+        tokio::fs::create_dir_all(&root).await?;
+        let mut target = root.join(id);
+        if target.exists() {
+            let stamp = SystemTime::now()
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            target = root.join(format!("{id}-{stamp}"));
+        }
+        tokio::fs::rename(&saves, &target).await?;
+        backed_up = true;
+    }
+    instance::delete(paths, id).await?;
+    let _ = tokio::fs::remove_file(remote_manifest_cache(paths, binding, id)).await;
+    Ok(backed_up)
+}
+
+/// Прибирає з диска збірки цього проєкту, яких немає у свіжому ПОВНОМУ списку (`index.complete`).
+/// `in_use(id)` — збірка зараз зайнята (запущена гра тощо): її видалення відкладається.
+pub async fn prune_vanished(
+    paths: &Paths,
+    binding: &ProjectBinding,
+    index: &ProjectIndex,
+    in_use: impl Fn(&str) -> bool,
+) -> PruneReport {
+    let mut report = PruneReport::default();
+    for (id, name) in vanished_instances(paths, binding, index).await {
+        if in_use(&id) {
+            report.deferred.push(name);
+            continue;
+        }
+        match discard_vanished(paths, binding, &id).await {
+            Ok(backed_up) => {
+                if backed_up {
+                    report.backed_up.push(name.clone());
+                }
+                report.removed.push(name);
+            }
+            Err(error) => {
+                eprintln!("[terrapolis] не вдалося видалити збірку {id}: {}", error.0);
+                report.deferred.push(name);
+            }
+        }
+    }
+    report
 }
 
 #[cfg(test)]
@@ -1376,5 +1559,140 @@ mod tests {
             instance_asset_base(&entry),
             "https://raw.githubusercontent.com/hodiw1/terrapolis-myteam/main/instances/fazcraft/"
         );
+    }
+
+    // ───────────── збірки, що зникли з проєкту ─────────────
+
+    fn temp_paths() -> (std::path::PathBuf, Paths) {
+        let root = std::env::temp_dir().join(format!(
+            "tp-prune-{}-{}",
+            std::process::id(),
+            crate::config::new_id()
+        ));
+        (root.clone(), Paths::build(root.clone(), root))
+    }
+
+    async fn installed(paths: &Paths, id: &str, project: &str) {
+        std::fs::create_dir_all(paths.instance_dir(id).join("mods")).unwrap();
+        std::fs::write(paths.instance_dir(id).join("mods").join("pack.jar"), b"jar").unwrap();
+        let state = instance::InstanceState {
+            name: format!("Pack {id}"),
+            project: project.into(),
+            installed: true,
+            ..instance::InstanceState::default()
+        };
+        instance::save_state(paths, id, &state).await.unwrap();
+    }
+
+    fn listing(ids: &[&str], complete: bool) -> ProjectIndex {
+        ProjectIndex {
+            name: "MyTeam".into(),
+            description: String::new(),
+            instances: ids
+                .iter()
+                .map(|id| InstanceEntry { id: id.to_string(), name: id.to_string(), ..InstanceEntry::default() })
+                .collect(),
+            complete,
+        }
+    }
+
+    /// Диск: `fazcraft` (прибрана з проєкту, зі світом), `keep` (досі в проєкті), `mine` (власна),
+    /// `other` (збірка іншого проєкту), `playing` (прибрана, але гра запущена).
+    async fn fixture() -> (std::path::PathBuf, Paths, ProjectBinding) {
+        let (root, paths) = temp_paths();
+        let binding = binding("MyTeam", "MyTeam");
+        installed(&paths, "fazcraft", "MyTeam").await;
+        let world = paths.instance_dir("fazcraft").join("saves").join("World 1");
+        std::fs::create_dir_all(&world).unwrap();
+        std::fs::write(world.join("level.dat"), b"progress").unwrap();
+        installed(&paths, "keep", "myteam").await;
+        installed(&paths, "playing", "MyTeam").await;
+        installed(&paths, "other", "OtherTeam").await;
+        installed(&paths, "mine", "").await;
+        crate::custom::save(&paths, "mine", &crate::custom::CustomSpec::default()).await.unwrap();
+        let cache = remote_manifest_cache(&paths, &binding, "fazcraft");
+        std::fs::create_dir_all(cache.parent().unwrap()).unwrap();
+        std::fs::write(&cache, b"{}").unwrap();
+        (root, paths, binding)
+    }
+
+    #[tokio::test]
+    async fn successful_sync_removes_vanished_project_instances_only() {
+        let (root, paths, binding) = fixture().await;
+        // Свіжий повний список із проєкту: лишилася тільки `keep`.
+        let index = listing(&["keep"], true);
+        let report = prune_vanished(&paths, &binding, &index, |id| id == "playing").await;
+
+        assert_eq!(report.removed, vec!["Pack fazcraft".to_string()]);
+        assert_eq!(report.backed_up, vec!["Pack fazcraft".to_string()]);
+        assert_eq!(report.deferred, vec!["Pack playing".to_string()]);
+        // Папка й state.json прибраної збірки зникли, кеш її маніфесту — теж.
+        assert!(!paths.instance_dir("fazcraft").exists());
+        assert!(!instance::state_file(&paths, "fazcraft").exists());
+        assert!(!remote_manifest_cache(&paths, &binding, "fazcraft").exists());
+        // Світ гравця перенесено в резервну папку.
+        let backup = saves_backup_root(&paths).join("fazcraft").join("World 1").join("level.dat");
+        assert_eq!(std::fs::read(backup).unwrap(), b"progress");
+        // Решта — недоторкана: збірка з проєкту, власна, чужого проєкту і запущена.
+        for id in ["keep", "mine", "other", "playing"] {
+            assert!(paths.instance_dir(id).join("mods").join("pack.jar").is_file(), "{id}");
+        }
+        assert!(crate::custom::load(&paths, "mine").await.is_some());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn missing_manifests_leave_the_list_but_never_all_of_it() {
+        let mut index = listing(&["keep", "fazcraft"], true);
+        for entry in &mut index.instances {
+            entry.manifest = format!("https://example.invalid/{}/manifest.json", entry.id);
+        }
+        assert_eq!(drop_missing(&mut index, &["fazcraft".into()]), vec!["fazcraft".to_string()]);
+        assert_eq!(index.instances.len(), 1);
+        // Лишилася одна збірка — і в неї теж 404: схоже на збій джерела, список не чіпаємо.
+        assert!(drop_missing(&mut index, &["keep".into()]).is_empty());
+        assert_eq!(index.instances[0].id, "keep");
+    }
+
+    #[tokio::test]
+    async fn manifest_404_in_complete_list_removes_installed_pack() {
+        let (root, paths, binding) = fixture().await;
+        // instances.json ще згадує fazcraft, але папку збірки з репозиторію вже видалено (404).
+        let mut index = listing(&["keep", "fazcraft", "playing"], true);
+        for entry in &mut index.instances {
+            entry.manifest = format!("https://example.invalid/{}/manifest.json", entry.id);
+        }
+        assert!(prune_vanished(&paths, &binding, &index, |_| false).await.removed.is_empty());
+        assert_eq!(drop_missing(&mut index, &["fazcraft".into()]), vec!["fazcraft".to_string()]);
+        let report = prune_vanished(&paths, &binding, &index, |id| id == "playing").await;
+        assert_eq!(report.removed, vec!["Pack fazcraft".to_string()]);
+        assert!(!paths.instance_dir("fazcraft").exists());
+        assert!(paths.instance_dir("keep").is_dir());
+        let mut total = PruneReport::default();
+        total.absorb(report.clone());
+        total.absorb(report);
+        assert_eq!(total.removed.len(), 1);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[tokio::test]
+    async fn offline_or_rate_limited_sync_removes_nothing() {
+        let (root, paths, binding) = fixture().await;
+        // Дзеркала недоступні / 429: load_index повертає збережений кеш — він ніколи не «повний».
+        save_cache(&paths, &binding, &listing(&["keep"], true)).await.unwrap();
+        let cached = load_cache(&paths, &binding).await.unwrap();
+        assert!(!cached.complete);
+        // Запасне джерело після збою instances.json — теж не повний список.
+        let fallback = listing(&["keep"], false);
+        for index in [cached, fallback] {
+            let report = prune_vanished(&paths, &binding, &index, |_| false).await;
+            assert_eq!(report, PruneReport::default());
+        }
+        for id in ["fazcraft", "keep", "mine", "other", "playing"] {
+            assert!(paths.instance_dir(id).join("mods").join("pack.jar").is_file(), "{id}");
+        }
+        assert!(instance::state_file(&paths, "fazcraft").is_file());
+        assert!(!saves_backup_root(&paths).exists());
+        let _ = std::fs::remove_dir_all(root);
     }
 }

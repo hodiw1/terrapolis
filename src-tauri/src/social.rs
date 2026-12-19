@@ -138,6 +138,22 @@ fn human_code(code: &str) -> String {
             "Друг щойно відхилив запит — спробуй знову за 10 хвилин",
             "Your friend just denied the request — try again in 10 minutes",
         ),
+        "not_admin" => tr(
+            "Це може лише адміністратор проєкту",
+            "Only a project administrator can do this",
+        ),
+        "last_admin" => tr(
+            "Це останній адміністратор проєкту — спершу признач ще одного",
+            "This is the project's last administrator — appoint another one first",
+        ),
+        "member_not_found" => tr(
+            "Гравця вже немає серед учасників проєкту",
+            "This player is no longer a member of the project",
+        ),
+        "invalid_mode" | "invalid_role" => tr(
+            "Хмара відхилила некоректні налаштування доступу",
+            "The cloud rejected invalid access settings",
+        ),
         "invalid_project_code" | "invalid_instance" | "invalid_pack" => tr(
             "Хмара відхилила некоректні дані збірки",
             "The cloud rejected invalid modpack data",
@@ -1306,7 +1322,7 @@ fn check_uuid(value: &str) -> Result<()> {
     }
 }
 
-async fn call(app: &AppHandle, state: &AppState, name: &str, body: Value) -> Result<Value> {
+pub(crate) async fn call(app: &AppHandle, state: &AppState, name: &str, body: Value) -> Result<Value> {
     let (config, _) = load_ctx(app).await?;
     let auth = require_auth(&config)?;
     match rpc_as(&state.client, &auth, name, body).await {

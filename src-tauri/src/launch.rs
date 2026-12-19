@@ -126,6 +126,12 @@ pub fn server_args(version: &VersionJson, host: &str, port: u16) -> Vec<String> 
     }
 }
 
+/// Перевірка перед встановленням / запуском збірки проєкту: збірку, сховану для гравця
+/// в адмін-панелі проєкту, запустити не можна (права — останні відомі, тож працює й офлайн).
+pub fn ensure_project_access(access: Option<&crate::access::ProjectAccess>, instance_id: &str) -> Result<()> {
+    crate::access::ensure_allowed(access, instance_id)
+}
+
 pub fn offline_uuid(nickname: &str) -> String {
     let mut bytes = md5::compute(format!("OfflinePlayer:{nickname}").as_bytes()).0;
     bytes[6] = (bytes[6] & 0x0f) | 0x30;

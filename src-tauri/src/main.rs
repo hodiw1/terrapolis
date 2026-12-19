@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod access;
 mod appearance;
 mod changelog;
 mod commands;
@@ -115,6 +116,10 @@ fn main() {
             network::network_status,
             social::social_snapshot,
             social::search_users,
+            access::admin_project_panel,
+            access::admin_set_project_defaults,
+            access::admin_set_member_packs,
+            access::admin_set_member_role,
             social::send_friend_request,
             social::respond_friend_request,
             social::remove_friend,

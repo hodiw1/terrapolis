@@ -98,11 +98,13 @@ function renderSyncButton() {
   el.topSync.setAttribute("aria-busy", String(S.syncing));
 }
 /** Застосовує свіжий ProjectView із синхронізації, не ламаючи збірку, яку зараз встановлюють чи запускають. */
-function applySyncedView(view) {
+function applySyncedView(view, sync) {
   if (S.busy && S.view) {
     const live = S.view.instances.find((i) => i.id === S.activeId);
     const index = view.instances.findIndex((i) => i.id === S.activeId);
     if (live && index >= 0) view.instances[index] = live;
+    // Збірку прибрали з проєкту, поки вона зайнята: бекенд відклав її видалення — картка лишається до наступної синхронізації.
+    else if (live && !live.custom && (sync?.deferred || []).includes(live.name)) view.instances.push(live);
   }
   const keep = view.instances.some((i) => i.id === S.activeId);
   S.view = view;
@@ -131,7 +133,7 @@ export async function onSync() {
     const result = await invoke("sync_all");
     const launcher = result.launcher;
     if (launcher) S.update = launcher;
-    if (result.project && bindingKey === (S.binding?.index_url || "") && seq === loadSeq) applySyncedView(result.project);
+    if (result.project && bindingKey === (S.binding?.index_url || "") && seq === loadSeq) applySyncedView(result.project, result.removed);
 
     const found = [];
     if (launcher?.available && launcher.release) {
@@ -155,19 +157,38 @@ export async function onSync() {
     else if (result.project?.offline) notes.push(t("sync.offline"));
     if (result.manifest_errors) notes.push(t("sync.manifestFailed", { n: result.manifest_errors }));
 
+    // Збірки, які адміністратор прибрав із проєкту (бекенд видаляє їх лише за свіжим повним списком).
+    // Це не попередження: картки вже зникли зі списку разом із applySyncedView.
+    const pruned = result.removed || {};
+    const removed = pruned.removed || [];
+    const info = [];
+    const removedText = removed.length
+      ? t("sync.removed", { list: plural(removed.length, "plural.removedPacks"), names: removed.join(", ") })
+      : "";
+    if (removed.length && found.length) info.push(removedText);
+    if (pruned.backed_up?.length) info.push(t("sync.savesBackedUp", { names: pruned.backed_up.join(", ") }));
+    if (pruned.deferred?.length) info.push(t("sync.removalDeferred", { names: pruned.deferred.join(", ") }));
+
     const contentFailed = Boolean(result.project_error || result.project?.offline);
-    const summary = found.length ? t("sync.found", { list: joinList(found) }) : contentFailed ? t("sync.failed") : t("sync.upToDate");
-    const tone = found.length ? "accent" : notes.length ? "warn" : "";
+    const summary = found.length
+      ? t("sync.found", { list: joinList(found) })
+      : removed.length
+        ? removedText
+        : contentFailed
+          ? t("sync.failed")
+          : t("sync.upToDate");
+    const lines = [...info, ...notes];
+    const tone = found.length || (removed.length && !notes.length) ? "accent" : notes.length ? "warn" : "";
     toast({
       id: "sync",
       icon: found.length ? "sparkle" : notes.length ? "alert" : "check",
       tone,
       title: t("sync.title"),
       text: summary,
-      html: notes.length ? `<p class="toast-text">${notes.map(esc).join("<br>")}</p>` : "",
-      timeout: found.length ? 9000 : 6000
+      html: lines.length ? `<p class="toast-text">${lines.map(esc).join("<br>")}</p>` : "",
+      timeout: found.length || removed.length ? 9000 : 6000
     });
-    if (!S.busy) setIsland(found.length ? "ok" : notes.length ? "warn" : "ok", summary);
+    if (!S.busy) setIsland(found.length || removed.length ? "ok" : notes.length ? "warn" : "ok", summary);
   } catch (error) {
     if (!S.busy) setIsland("error", errHuman(error));
     toast({ id: "sync", icon: "alert", tone: "warn", title: t("sync.title"), text: errHuman(error), timeout: 9000 });

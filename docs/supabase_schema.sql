@@ -1,5 +1,5 @@
 -- ═══════════════════════════════════════════════════════════════════════════
---  Terrapolis v0.5.1 — акаунти, друзі, Rich Presence і спільні збірки (Supabase)
+--  Terrapolis — акаунти, друзі, Rich Presence, спільні збірки й адмін-панель проєктів (Supabase)
 --
 --  Виконай увесь файл у Supabase → SQL Editor (можна запускати повторно: скрипт
 --  ідемпотентний; таблиці зі старою структурою переносяться в схему
@@ -67,7 +67,7 @@ begin
   if v_legacy then
     execute format('create schema %I', v_schema);
     execute format('revoke all on schema %I from public, anon, authenticated', v_schema);
-    foreach v_table in array array['user_characters', 'upload_tickets', 'pack_requests', 'shared_packs',
+    foreach v_table in array array['project_members', 'project_settings', 'user_characters', 'upload_tickets', 'pack_requests', 'shared_packs',
                                    'friendships', 'presence', 'users'] loop
       if to_regclass('public.' || v_table) is not null then
         execute format('alter table public.%I set schema %I', v_table, v_schema);
@@ -97,7 +97,9 @@ begin
                         'request_pack_access', 'respond_pack_request', 'get_pack_download',
                         'account_info', 'rename_account', 'delete_account_prepare', 'delete_account',
                         'tp_lock', 'tp_rate_check', 'tp_rate_hit', 'tp_client_key', 'tp_friend_count',
-                        'tp_character_slot')
+                        'tp_character_slot', 'tp_project_code', 'tp_pack_list', 'tp_project_admin',
+                        'sync_project_membership', 'admin_get_project_panel', 'admin_set_project_defaults',
+                        'admin_set_member_packs', 'admin_set_member_role')
   loop
     execute format('drop function public.%I(%s) cascade', r.proname, r.args);
   end loop;
@@ -1335,6 +1337,290 @@ grant execute on function
   public.rename_account(uuid, text, text),
   public.delete_account_prepare(uuid, text, text),
   public.delete_account(uuid, text, text)
+to anon, authenticated;
+
+-- ───────────────────────────── адмін-панель проєкту ─────────────────────────────
+-- Хто з учасників проєкту бачить які збірки. Код проєкту зберігається в нижньому регістрі
+-- ('hdteam'). Це керування списком збірок у лаунчері, а не захист файлів: самі збірки лежать
+-- у репозиторії проєкту на GitHub.
+--
+-- Перший гравець, який підключив проєкт (sync_project_membership), стає його адміном, якщо
+-- адміна ще немає. Призначити адміна вручну (Supabase → SQL Editor):
+--
+--   update public.project_members set role = 'admin'
+--    where project_code = 'hdteam'
+--      and user_id = (select id from public.users where username = 'твій_username');
+--
+-- (Гравець з'являється в project_members після першого запуску лаунчера з підключеним проєктом.)
+
+create table if not exists public.project_settings (
+  project_code           text primary key check (project_code ~ '^[a-z0-9_./-]{1,120}$'),
+  default_mode           text not null default 'whitelist' check (default_mode in ('whitelist', 'blacklist')),
+  default_allowed_packs  text[] not null default '{}',
+  updated_at             timestamptz default now()
+);
+
+create table if not exists public.project_members (
+  project_code     text not null check (project_code ~ '^[a-z0-9_./-]{1,120}$'),
+  user_id          uuid references public.users (id) on delete cascade not null,
+  role             text not null default 'member' check (role in ('admin', 'member')),
+  custom_override  boolean not null default false,
+  allowed_packs    text[] not null default '{}',
+  denied_packs     text[] not null default '{}',
+  joined_at        timestamptz default now(),
+  primary key (project_code, user_id)
+);
+create index if not exists project_members_user on public.project_members (user_id);
+
+alter table public.project_settings enable row level security;
+alter table public.project_members  enable row level security;
+revoke all on table public.project_settings, public.project_members from public, anon, authenticated;
+
+-- Код проєкту від клієнта → нижній регістр (ті самі символи, що й у presence.project_code).
+create or replace function public.tp_project_code(p_code text)
+returns text
+language plpgsql
+immutable
+set search_path = public
+as $$
+declare
+  v_code text := lower(trim(coalesce(p_code, '')));
+begin
+  if v_code !~ '^[a-z0-9_./-]{1,120}$' or position('..' in v_code) > 0 then
+    raise exception 'invalid_project_code';
+  end if;
+  return v_code;
+end;
+$$;
+
+-- Список id збірок: лише безпечні id (як is_safe_id у лаунчері), без повторів, не більше 200.
+create or replace function public.tp_pack_list(p_packs text[])
+returns text[]
+language sql
+immutable
+set search_path = public
+as $$
+  select coalesce(array_agg(s.id order by s.pos), '{}'::text[])
+  from (
+    select lower(trim(x)) as id, min(ord) as pos
+    from unnest(coalesce(p_packs, '{}'::text[])) with ordinality as t(x, ord)
+    where lower(trim(x)) ~ '^[a-z0-9][a-z0-9_-]{0,47}$'
+    group by lower(trim(x))
+    order by min(ord)
+    limit 200
+  ) s;
+$$;
+
+-- Автентифікація + перевірка, що викликач — адмін цього проєкту. Повертає код проєкту.
+create or replace function public.tp_project_admin(p_user uuid, p_token text, p_project_code text)
+returns text
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v_code text;
+begin
+  perform public.tp_auth(p_user, p_token);
+  v_code := public.tp_project_code(p_project_code);
+  if not exists (
+    select 1 from public.project_members
+    where project_code = v_code and user_id = p_user and role = 'admin'
+  ) then
+    raise exception 'not_admin';
+  end if;
+  return v_code;
+end;
+$$;
+
+-- Правила видимості збірок для гравця (і реєстрація в проєкті під час підключення / синхронізації).
+-- Поки адмін не зберіг правила за замовчуванням (рядка в project_settings немає), режим — 'blacklist':
+-- усі збірки відкриті, тож наявні спільноти не «зникають» одразу після оновлення схеми.
+create or replace function public.sync_project_membership(p_user uuid, p_token text, p_project_code text)
+returns json
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v_code     text;
+  v_member   public.project_members%rowtype;
+  v_settings public.project_settings%rowtype;
+  v_has_admin boolean;
+begin
+  perform public.tp_auth(p_user, p_token);
+  v_code := public.tp_project_code(p_project_code);
+  -- Двоє гравців одночасно в новому проєкті: адміном стає лише один.
+  perform public.tp_lock('project_members:' || v_code);
+  v_has_admin := exists (select 1 from public.project_members where project_code = v_code and role = 'admin');
+
+  select * into v_member from public.project_members where project_code = v_code and user_id = p_user;
+  if not found then
+    if (select count(*) from public.project_members where user_id = p_user) >= 50 then
+      raise exception 'too_many';
+    end if;
+    insert into public.project_members (project_code, user_id, role)
+    values (v_code, p_user, case when v_has_admin then 'member' else 'admin' end)
+    returning * into v_member;
+  elsif not v_has_admin then
+    -- Адмінів не лишилося (наприклад, акаунт адміна видалено) — першим адміном стає той, хто зайшов.
+    update public.project_members set role = 'admin'
+     where project_code = v_code and user_id = p_user
+    returning * into v_member;
+  end if;
+
+  select * into v_settings from public.project_settings where project_code = v_code;
+  return json_build_object(
+    'role', v_member.role,
+    'default_mode', coalesce(v_settings.default_mode, 'blacklist'),
+    'default_allowed_packs', coalesce(v_settings.default_allowed_packs, '{}'::text[]),
+    'custom_override', v_member.custom_override,
+    'allowed_packs', v_member.allowed_packs,
+    'denied_packs', v_member.denied_packs
+  );
+end;
+$$;
+
+create or replace function public.admin_get_project_panel(p_user uuid, p_token text, p_project_code text)
+returns json
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v_code     text := public.tp_project_admin(p_user, p_token, p_project_code);
+  v_settings public.project_settings%rowtype;
+begin
+  select * into v_settings from public.project_settings where project_code = v_code;
+  return json_build_object(
+    'project_code', v_code,
+    'default_mode', coalesce(v_settings.default_mode, 'blacklist'),
+    'default_allowed_packs', coalesce(v_settings.default_allowed_packs, '{}'::text[]),
+    'members', coalesce((
+      select json_agg(json_build_object(
+               'user_id', m.user_id,
+               'username', u.username,
+               -- Ігровий нік, під яким гравець грав останнім, — для голови скіна.
+               'avatar_skin', coalesce(nullif(p.character, ''), (
+                 select c.character from public.user_characters c
+                 where c.user_id = m.user_id order by c.last_used desc limit 1
+               ), ''),
+               'role', m.role,
+               'custom_override', m.custom_override,
+               'allowed_packs', m.allowed_packs,
+               'denied_packs', m.denied_packs,
+               'last_seen', u.last_seen
+             ) order by (m.role = 'admin') desc, lower(u.username))
+      from public.project_members m
+      join public.users u on u.id = m.user_id
+      left join public.presence p on p.user_id = m.user_id
+      where m.project_code = v_code
+    ), '[]'::json)
+  );
+end;
+$$;
+
+create or replace function public.admin_set_project_defaults(
+  p_user uuid, p_token text, p_project_code text, p_default_mode text, p_default_allowed_packs text[]
+)
+returns json
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v_code  text := public.tp_project_admin(p_user, p_token, p_project_code);
+  v_packs text[] := public.tp_pack_list(p_default_allowed_packs);
+begin
+  if p_default_mode is null or p_default_mode not in ('whitelist', 'blacklist') then
+    raise exception 'invalid_mode';
+  end if;
+  insert into public.project_settings (project_code, default_mode, default_allowed_packs, updated_at)
+  values (v_code, p_default_mode, v_packs, now())
+  on conflict (project_code) do update
+    set default_mode = excluded.default_mode,
+        default_allowed_packs = excluded.default_allowed_packs,
+        updated_at = now();
+  return json_build_object('default_mode', p_default_mode, 'default_allowed_packs', v_packs);
+end;
+$$;
+
+-- p_custom_override = false — «Як за замовчуванням»: індивідуальні списки скидаються.
+create or replace function public.admin_set_member_packs(
+  p_user uuid, p_token text, p_project_code text, p_target_user_id uuid,
+  p_custom_override boolean, p_allowed_packs text[], p_denied_packs text[]
+)
+returns json
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v_code   text := public.tp_project_admin(p_user, p_token, p_project_code);
+  v_member public.project_members%rowtype;
+  v_custom boolean := coalesce(p_custom_override, false);
+begin
+  update public.project_members
+     set custom_override = v_custom,
+         allowed_packs = case when v_custom then public.tp_pack_list(p_allowed_packs) else '{}'::text[] end,
+         denied_packs  = case when v_custom then public.tp_pack_list(p_denied_packs) else '{}'::text[] end
+   where project_code = v_code and user_id = p_target_user_id
+  returning * into v_member;
+  if not found then
+    raise exception 'member_not_found';
+  end if;
+  return json_build_object(
+    'user_id', v_member.user_id,
+    'custom_override', v_member.custom_override,
+    'allowed_packs', v_member.allowed_packs,
+    'denied_packs', v_member.denied_packs
+  );
+end;
+$$;
+
+-- Призначити ще одного адміна або зняти права. Останнього адміна проєкту розжалувати не можна.
+create or replace function public.admin_set_member_role(
+  p_user uuid, p_token text, p_project_code text, p_target_user_id uuid, p_role text
+)
+returns json
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v_code text := public.tp_project_admin(p_user, p_token, p_project_code);
+  v_old  text;
+begin
+  if p_role is null or p_role not in ('admin', 'member') then
+    raise exception 'invalid_role';
+  end if;
+  perform public.tp_lock('project_members:' || v_code);
+  select role into v_old from public.project_members where project_code = v_code and user_id = p_target_user_id;
+  if v_old is null then
+    raise exception 'member_not_found';
+  end if;
+  if v_old = 'admin' and p_role = 'member'
+     and (select count(*) from public.project_members where project_code = v_code and role = 'admin') <= 1 then
+    raise exception 'last_admin';
+  end if;
+  update public.project_members set role = p_role
+   where project_code = v_code and user_id = p_target_user_id;
+  return json_build_object('user_id', p_target_user_id, 'role', p_role);
+end;
+$$;
+
+revoke execute on function
+  public.tp_project_code(text),
+  public.tp_pack_list(text[]),
+  public.tp_project_admin(uuid, text, text)
+from public, anon, authenticated;
+
+grant execute on function
+  public.sync_project_membership(uuid, text, text),
+  public.admin_get_project_panel(uuid, text, text),
+  public.admin_set_project_defaults(uuid, text, text, text, text[]),
+  public.admin_set_member_packs(uuid, text, text, uuid, boolean, text[], text[]),
+  public.admin_set_member_role(uuid, text, text, uuid, text)
 to anon, authenticated;
 
 -- ───────────────────────────── Storage: бакет shared-packs ─────────────────────────────

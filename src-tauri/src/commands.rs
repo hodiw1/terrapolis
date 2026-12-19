@@ -10,6 +10,7 @@ use crate::config::{
     self, new_id, validate_api_key, validate_nickname, Config, Profile, ProjectBinding, CUSTOM_THEME, GAME_LANGS,
     LAYOUT_MODES, PRESETS, THEMES, UI_LANGS,
 };
+use crate::access;
 use crate::custom::{self, CustomSpec, LoaderVersion, McVersion};
 use crate::danger;
 use crate::diagnostics::{self, Diagnosis};
@@ -320,6 +321,9 @@ pub struct ProjectView {
     pub has_project: bool,
     pub active_instance: String,
     pub instances: Vec<InstanceView>,
+    /// Роль гравця в проєкті: `admin` | `member` | `""` (прав немає — список не фільтрується).
+    /// Від неї залежить кнопка «Адмін-панель» у сайдбарі.
+    pub role: String,
 }
 
 #[derive(Serialize)]
@@ -537,6 +541,7 @@ async fn local_view(app: &AppHandle, state: &AppState, config: &Config, paths: &
         has_project: false,
         active_instance: active,
         instances,
+        role: String::new(),
     })
 }
 
@@ -777,44 +782,74 @@ pub async fn load_project(app: AppHandle, state: State<'_, AppState>) -> Result<
         return local_view(&app, &state, &config, &paths, true).await;
     };
     let customs = custom::list(&paths).await;
-    let mut resolved = resolve_index(&state, &paths, &binding, &customs).await?;
+    // Права гравця (адмін-панель проєкту) — паралельно зі списком збірок.
+    let (resolved, access) = futures_util::future::join(
+        resolve_index(&state, &paths, &binding, &customs),
+        access::refresh(&state, &config, &paths, &binding),
+    )
+    .await;
+    let mut resolved = resolved?;
     if resolved.offline {
         // Список — із кешу, але дзеркала файлів можуть бути живі: маніфести збірок покажуть.
-        let (ok, _) = refresh_manifests(&state, &paths, &binding, &resolved.index).await;
-        if ok > 0 {
+        if refresh_manifests(&state, &paths, &binding, &resolved.index).await.reachable() {
             resolved.offline = false;
         }
     }
-    assemble_view(&app, &state, &config, &paths, &binding, resolved, &customs).await
+    assemble_view(&app, &state, &config, &paths, &binding, resolved, &customs, access).await
+}
+
+/// Підсумок перевірки manifest.json збірок списку.
+#[derive(Default)]
+struct ManifestCheck {
+    /// Скільки маніфестів отримано.
+    ok: usize,
+    /// Справжня недоступність (мережа, таймаут, 403/429/5xx) — лише це «дзеркала недоступні».
+    unreachable: usize,
+    /// id збірок, чий маніфест джерело повернуло як 404: папки збірки в репозиторії вже немає.
+    missing: Vec<String>,
+}
+
+impl ManifestCheck {
+    /// Хоч одне джерело відповіло (і «є», і «немає такого файлу») — дзеркала живі.
+    fn reachable(&self) -> bool {
+        self.ok > 0 || !self.missing.is_empty()
+    }
 }
 
 /// Свіжі manifest.json усіх збірок списку (паралельно, через дзеркала з обходом кешу CDN) →
-/// кеш віддалених маніфестів (звідси «є оновлення» / кнопка «ОНОВИТИ»). Повертає (вдалося, ні).
+/// кеш віддалених маніфестів (звідси «є оновлення» / кнопка «ОНОВИТИ»).
 async fn refresh_manifests(
     state: &AppState,
     paths: &Paths,
     binding: &ProjectBinding,
     index: &ProjectIndex,
-) -> (usize, usize) {
+) -> ManifestCheck {
     let results = futures_util::future::join_all(
         index
             .instances
             .iter()
             .filter(|entry| !entry.manifest.is_empty())
             .map(|entry| async move {
-                match manifest::fetch(&state.client, &entry.manifest).await {
-                    Ok(fresh) => {
-                        let cache = project::remote_manifest_cache(paths, binding, &entry.id);
-                        let _ = manifest::save_cache(&cache, &fresh).await;
-                        true
-                    }
-                    Err(_) => false,
+                let result = manifest::fetch_checked(&state.client, &entry.manifest).await;
+                if let Ok(fresh) = &result {
+                    let cache = project::remote_manifest_cache(paths, binding, &entry.id);
+                    let _ = manifest::save_cache(&cache, fresh).await;
                 }
+                (entry.id.clone(), result.map(|_| ()))
             }),
     )
     .await;
-    let ok = results.iter().filter(|ok| **ok).count();
-    (ok, results.len() - ok)
+    let mut check = ManifestCheck::default();
+    for (id, result) in results {
+        match result {
+            Ok(()) => check.ok += 1,
+            Err(manifest::FetchFailure::Missing) => check.missing.push(id),
+            Err(manifest::FetchFailure::Unreachable) => check.unreachable += 1,
+            // Битий маніфест — помилка адміністратора, а не дзеркал; збірка лишається в списку.
+            Err(manifest::FetchFailure::Invalid) => {}
+        }
+    }
+    check
 }
 
 /// Перший кадр лаунчера: список збірок лише з диска (кеш індексу проєкту, встановлені й власні
@@ -840,7 +875,8 @@ pub async fn load_project_cached(app: AppHandle, state: State<'_, AppState>) -> 
         local_only: false,
         persist: false,
     };
-    assemble_view(&app, &state, &config, &paths, &binding, resolved, &customs)
+    let access = access::cached(&paths, &config, &binding).await;
+    assemble_view(&app, &state, &config, &paths, &binding, resolved, &customs, access)
         .await
         .map(Some)
 }
@@ -855,13 +891,19 @@ async fn assemble_view(
     binding: &ProjectBinding,
     resolved: ResolvedIndex,
     customs: &[(String, CustomSpec)],
+    access: Option<access::ProjectAccess>,
 ) -> Result<ProjectView> {
     let ResolvedIndex {
-        index,
+        mut index,
         offline,
         local_only,
         persist,
     } = resolved;
+    // Сховані для гравця збірки проєкту не потрапляють ні в список проєкту, ні у вкладку «All».
+    // Власні збірки (customs) фільтр не чіпає.
+    if let Some(access) = &access {
+        access.filter(&mut index);
+    }
 
     let mut active = config.active_instance.clone();
     if project::find(&index, &active).is_none() && !customs.iter().any(|(id, _)| *id == active) {
@@ -911,6 +953,7 @@ async fn assemble_view(
         has_project: true,
         active_instance: active,
         instances,
+        role: access.map(|access| access.role).unwrap_or_default(),
     })
 }
 
@@ -930,12 +973,37 @@ pub struct SyncCheck {
     pub updates: Vec<String>,
     /// Скільки manifest.json не вдалося отримати з жодного дзеркала.
     pub manifest_errors: usize,
+    /// Збірки, які адміністратор прибрав із проєкту: видалені з диска / відкладені / зі
+    /// збереженими світами. Порожньо, якщо список збірок не вдалося отримати повністю.
+    pub removed: project::PruneReport,
 }
 
 struct ProjectSync {
     view: ProjectView,
     new_instances: Vec<String>,
     manifest_errors: usize,
+    removed: project::PruneReport,
+}
+
+/// Видаляє з диска збірки цього проєкту, яких немає у свіжому повному списку. Запущена гра
+/// (або зайнятий лаунчер: встановлення, ремонт, зміни модів) відкладає видалення до наступної
+/// синхронізації — файли під живим процесом не чіпаємо.
+async fn prune_vanished_now(
+    state: &AppState,
+    paths: &Paths,
+    binding: &ProjectBinding,
+    index: &ProjectIndex,
+) -> project::PruneReport {
+    let busy = state.busy.try_lock();
+    let mods = state.mods_lock.try_lock();
+    let idle = busy.is_ok() && mods.is_ok();
+    let mut running: std::collections::HashSet<String> = state
+        .processes
+        .lock()
+        .map(|processes| processes.keys().cloned().collect())
+        .unwrap_or_default();
+    running.extend(state.running_game());
+    project::prune_vanished(paths, binding, index, |id| !idle || running.contains(id)).await
 }
 
 /// Оновлює список збірок проєкту та віддалені manifest.json кожної збірки (через дзеркала,
@@ -952,18 +1020,42 @@ async fn sync_project(
         .await
         .map(|index| index.instances.into_iter().map(|entry| entry.id).collect());
     let customs = custom::list(paths).await;
-    let mut resolved = resolve_index(state, paths, binding, &customs).await?;
+    let (resolved, access) = futures_util::future::join(
+        resolve_index(state, paths, binding, &customs),
+        access::refresh(state, config, paths, binding),
+    )
+    .await;
+    let mut resolved = resolved?;
 
-    // Маніфести перевіряємо завжди, навіть якщо список збірок — із кешу: контур файлів збірок
-    // не залежить ні від індексу, ні від api.github.com. Хоч один маніфест прийшов — не офлайн.
+    // Збірки, які адміністратор прибрав із проєкту, видаляються лише за свіжим ПОВНИМ списком
+    // (`complete`): кеш, офлайн, 403/429 і запасні джерела нічого не видаляють.
+    // Спершу — очищення: маніфести збірок, яких уже немає в списку, навіть не запитуємо.
+    let mut removed = if resolved.index.complete && !resolved.local_only {
+        prune_vanished_now(state, paths, binding, &resolved.index).await
+    } else {
+        project::PruneReport::default()
+    };
+
+    // Маніфести актуальних збірок перевіряємо завжди, навіть якщо список — із кешу: контур файлів
+    // збірок не залежить ні від індексу, ні від api.github.com. Хоч одна відповідь — не офлайн.
     let mut manifest_errors = 0usize;
     if !resolved.local_only {
-        let (ok, failed) = refresh_manifests(state, paths, binding, &resolved.index).await;
-        if ok > 0 {
+        let check = refresh_manifests(state, paths, binding, &resolved.index).await;
+        if check.reachable() {
             resolved.offline = false;
         }
         if !resolved.offline {
-            manifest_errors = failed;
+            // 404 — не «дзеркала недоступні»: лише мережа, таймаути й 403/429/5xx.
+            manifest_errors = check.unreachable;
+        }
+        // Папку збірки видалено з репозиторію, а запис у списку (чи в кеші) лишився: картка зникає
+        // одразу, кеш списку виправляється, а встановлену копію прибирає очищення — але лише за
+        // повним свіжим списком (з кешу файли на диску не видаляються).
+        if !project::drop_missing(&mut resolved.index, &check.missing).is_empty() {
+            let _ = project::save_cache(paths, binding, &resolved.index).await;
+            if resolved.index.complete {
+                removed.absorb(prune_vanished_now(state, paths, binding, &resolved.index).await);
+            }
         }
     }
 
@@ -977,11 +1069,12 @@ async fn sync_project(
             .collect(),
         _ => Vec::new(),
     };
-    let view = assemble_view(app, state, config, paths, binding, resolved, &customs).await?;
+    let view = assemble_view(app, state, config, paths, binding, resolved, &customs, access).await?;
     Ok(ProjectSync {
         view,
         new_instances,
         manifest_errors,
+        removed,
     })
 }
 
@@ -1021,6 +1114,7 @@ pub async fn sync_all(app: AppHandle, state: State<'_, AppState>) -> Result<Sync
                 view,
                 new_instances: Vec::new(),
                 manifest_errors: 0,
+                removed: project::PruneReport::default(),
             })),
         }
     };
@@ -1033,6 +1127,7 @@ pub async fn sync_all(app: AppHandle, state: State<'_, AppState>) -> Result<Sync
         new_instances: Vec::new(),
         updates: Vec::new(),
         manifest_errors: 0,
+        removed: project::PruneReport::default(),
     };
     match project {
         Some(Ok(synced)) => {
@@ -1045,6 +1140,7 @@ pub async fn sync_all(app: AppHandle, state: State<'_, AppState>) -> Result<Sync
                 .collect();
             out.new_instances = synced.new_instances;
             out.manifest_errors = synced.manifest_errors;
+            out.removed = synced.removed;
             out.project = Some(synced.view);
         }
         Some(Err(error)) => out.project_error = Some(error.0),
@@ -1080,6 +1176,7 @@ pub async fn instance_details(
         return Ok(custom_view(&paths, &instance_id, &spec).await);
     }
     let binding = require_project(&config)?;
+    access::ensure_allowed(access::cached(&paths, &config, &binding).await.as_ref(), &instance_id)?;
     let index = match project::load_cache(&paths, &binding).await {
         Some(index) => Some(index),
         None => project::load_index(&state.client, &paths, &binding)
@@ -1755,6 +1852,8 @@ pub async fn play(
     }
 
     let binding = require_project(&config)?;
+    // Збірку, сховану адміном проєкту для цього гравця, не встановлюємо й не запускаємо.
+    launch::ensure_project_access(access::cached(&paths, &config, &binding).await.as_ref(), &instance_id)?;
     // Збірки проєкту мають бути завжди актуальними: офлайн їх не запускаємо й не встановлюємо.
     network::ensure_online(&app).await?;
     let mut st = instance::load_state(&paths, &instance_id).await;

@@ -13,6 +13,13 @@
 
 :root {
   --bg: #0d0f12;
+  /* Статусні крапки (онлайн / дзеркала / хмара / острів): фіксовані семантичні кольори.
+     Не залежать від акцентної палітри — у «Рубіновій», «Бурштиновій» чи монохромній темі
+     «працює» й «помилка» не мають зливатися. Змінюються лише разом зі світлою / темною схемою. */
+  --st-ok: #22c55e;
+  --st-warn: #f59e0b;
+  --st-bad: #ef4444;
+  --st-idle: #6b7280;
   /* кореневий фон сторінки: із Mica / Acrylic стає напівпрозорим, а --bg лишається суцільним */
   --canvas: var(--bg);
   --view-bg: var(--bg);
@@ -139,6 +146,10 @@
 /* ─── світла тема: графіт по алебастру ─── */
 
 :root[data-scheme="light"] {
+  --st-ok: #16a34a;
+  --st-warn: #d97706;
+  --st-bad: #dc2626;
+  --st-idle: #9ca3af;
   --bg: #f2f4f8;
   --side-bg: #e8ecf2;
   --side-ring: #e8ecf2;
@@ -968,7 +979,7 @@ input.invalid {
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--st-ok);
 }
 
 .top-profile {
@@ -1082,7 +1093,7 @@ input.invalid {
 }
 
 .island.is-ok .island-dot {
-  background: var(--accent);
+  background: var(--st-ok);
 }
 
 @keyframes pulse {
@@ -3871,11 +3882,11 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
   width: 0.4rem;
   height: 0.4rem;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--st-ok);
 }
 
 .mirror.down i {
-  background: var(--danger);
+  background: var(--st-bad);
 }
 
 .mirror.down {
@@ -3889,7 +3900,7 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 }
 
 .mirror.limited i {
-  background: var(--warn);
+  background: var(--st-warn);
 }
 
 #mirrorCustom {
@@ -4425,7 +4436,7 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
   height: 0.55rem;
   margin-right: 0.3rem;
   border-radius: 50%;
-  background: var(--warn);
+  background: var(--st-warn);
 }
 
 /* ─── діалог створення: компактна сітка без скролу ─── */
@@ -4997,16 +5008,16 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 }
 
 .cloud-dot[data-state="online"] {
-  background: var(--accent);
+  background: var(--st-ok);
 }
 
 .cloud-dot[data-state="offline"],
 .cloud-dot[data-state="pending"] {
-  background: var(--warn);
+  background: var(--st-warn);
 }
 
 .cloud-dot[data-state="conflict"] {
-  background: var(--danger);
+  background: var(--st-bad);
 }
 
 .cloud-chip {
@@ -5033,7 +5044,7 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
   width: 0.55rem;
   height: 0.55rem;
   border-radius: 50%;
-  background: var(--danger);
+  background: var(--st-bad);
 }
 
 .red-dot[hidden] {
@@ -5080,7 +5091,7 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 
 .top-presence[data-state="online"],
 .top-presence[data-state="playing"] {
-  background: var(--accent);
+  background: var(--st-ok);
 }
 
 @keyframes presence-pulse {
@@ -6198,7 +6209,7 @@ input[type="text"].ac-code.is-masked {
   width: 100%;
   height: 100%;
   border-radius: inherit;
-  background: var(--accent);
+  background: var(--st-ok);
   opacity: 0;
   transition: opacity var(--mid) var(--ease);
 }
@@ -6214,7 +6225,7 @@ input[type="text"].ac-code.is-masked {
 }
 
 .net-chip[data-state="offline"] .net-dot {
-  background: var(--warn);
+  background: var(--st-warn);
   animation: presence-pulse 1.8s ease-in-out infinite;
 }
 
@@ -8193,16 +8204,16 @@ input[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr
   width: 0.45rem;
   height: 0.45rem;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--st-ok);
 }
 
 .live-dot.off, .island.is-warn .island-dot, .island-log li.is-warn i, .island-note.is-warn i,
 .badge-health[data-state="warn"] i {
-  background: var(--warn);
+  background: var(--st-warn);
 }
 
 .badge-health[data-state="bad"] i {
-  background: var(--danger);
+  background: var(--st-bad);
 }
 
 .badge-health:hover {
@@ -8716,11 +8727,15 @@ input[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr
 
 .src-dot.ok, .mod-state.ok, .st-online .fr-dot, .st-playing .fr-dot, .vf-chip.on i,
 .srv-ping[data-state="on"] i {
-  background: var(--accent);
+  background: var(--st-ok);
 }
 
-.island.is-error .island-dot, .progress.failed .progress-fill, .mod-row.extra .mod-state, .island-log li.is-error i, .island-note.is-error i, .srv-ping[data-state="off"] i {
+.progress.failed .progress-fill {
   background: var(--danger);
+}
+
+.island.is-error .island-dot, .mod-row.extra .mod-state, .island-log li.is-error i, .island-note.is-error i, .srv-ping[data-state="off"] i {
+  background: var(--st-bad);
 }
 
 .muted, #cfState, .btn-plain, .menu .ap-add, .menu .ap-add svg, .fr-as, .srv-ping[data-state="off"] b {
@@ -8921,7 +8936,7 @@ input[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr
 }
 
 .con-state[data-state="on"] .con-dot {
-  background: var(--accent);
+  background: var(--st-ok);
   animation: pulse 1.6s var(--ease) infinite;
 }
 
@@ -10599,15 +10614,15 @@ input[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr
 
     /* Не акцент: у «Рубіновій» палітрі «встановлено» не відрізнялося б від «є проблеми». */
     &[data-state="ok"]::before {
-      background: var(--ok);
+      background: var(--st-ok);
     }
 
     &[data-state="upd"]::before {
-      background: var(--warn);
+      background: var(--st-warn);
     }
 
     &[data-state="bad"]::before {
-      background: var(--danger);
+      background: var(--st-bad);
     }
 
     &::after {
@@ -10742,5 +10757,232 @@ input[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr
   .lp-win .lw-list {
     --at: 78% 4% 5% 4%;
     flex-direction: row;
+  }
+}
+
+/* ─── адмін-панель проєкту (js/admin.js) ─── */
+
+.admin-content {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.admin-modes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 0.5rem;
+}
+
+.admin-mode {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+  padding: 0.75rem 0.9rem;
+  text-align: left;
+  border-radius: var(--r);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  transition: border-color var(--fast) var(--ease), background var(--fast) var(--ease);
+}
+
+.admin-mode:hover {
+  border-color: var(--line-2);
+}
+
+.admin-mode b {
+  font-size: 0.95rem;
+}
+
+.admin-mode small {
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+
+.admin-mode.on {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+}
+
+.admin-mode.on b {
+  color: var(--accent-text);
+}
+
+.pack-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.pack-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  height: 2rem;
+  padding: 0 0.7rem 0 0.45rem;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  transition: color var(--fast) var(--ease), background var(--fast) var(--ease), border-color var(--fast) var(--ease);
+}
+
+.pack-chip:hover:not(:disabled) {
+  color: var(--text);
+  border-color: var(--line-2);
+}
+
+.pack-chip:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.pack-chip:disabled {
+  cursor: default;
+}
+
+.pack-check {
+  display: grid;
+  place-items: center;
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: 50%;
+  border: 1px solid var(--line-3);
+}
+
+.pack-check svg {
+  width: 0.75rem;
+  height: 0.75rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+  transform: scale(0.6);
+  transition: opacity var(--fast) var(--ease), transform var(--fast) var(--ease);
+}
+
+.pack-chip.on {
+  color: var(--text);
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+}
+
+.pack-chip.on .pack-check {
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.pack-chip.on .pack-check svg {
+  opacity: 1;
+  transform: none;
+}
+
+/* «Усі збірки відкриті»: чіпи лише показують, що відкрито все. */
+.pack-chips.off .pack-chip {
+  opacity: 0.6;
+}
+
+.admin-save {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.warn-text {
+  color: var(--warn);
+}
+
+.admin-search {
+  flex: 0 0 auto;
+}
+
+.admin-members {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.member {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.8rem 0.9rem;
+  border-radius: var(--r);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  transition: opacity var(--fast) var(--ease);
+}
+
+.member.saving {
+  opacity: 0.7;
+}
+
+.member-top {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.member-top .head {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 8px;
+  image-rendering: pixelated;
+}
+
+.member-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.member-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.member-line b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.member-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.member-more {
+  width: 2.35rem;
+  padding: 0;
+  font-size: 1.1rem;
+  letter-spacing: 0.05em;
+}
+
+.member-menu {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.4rem;
+  animation: view-in var(--fast) var(--ease) both;
+}
+
+@media (max-width: 900px) {
+  .member-top {
+    flex-wrap: wrap;
+  }
+
+  .member-actions {
+    width: 100%;
+    justify-content: flex-start;
   }
 }

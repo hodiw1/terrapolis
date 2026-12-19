@@ -211,6 +211,11 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>
         <span data-i18n="nav.project">Проєкт</span>
       </button>
+      <!-- Лише для адміна активного проєкту (role === "admin"), інакше повністю прихований -->
+      <button class="nav-item nav-admin" id="navAdmin" type="button" data-tab="admin" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.4 7.5 9.5 4.3-1.1 7.5-4.9 7.5-9.5V6z"/><path d="m9 12 2 2 4-4"/></svg>
+        <span data-i18n="nav.admin">Адмін-панель</span>
+      </button>
       <button class="nav-item" type="button" data-tab="changelog">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l4 2"/></svg>
         <span data-i18n="nav.changelog">Зміни</span>
@@ -591,6 +596,48 @@
               <p class="muted" data-i18n="project.leaveSub">Лаунчер забуде код проєкту. Профілі та власні збірки залишаться — грати можна й без проєкту.</p>
             </div>
             <button class="btn btn-danger" id="leaveBtn" type="button" data-i18n="project.leave">Вийти з проєкту</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- АДМІН-ПАНЕЛЬ ПРОЄКТУ: видимість збірок для учасників (js/admin.js) -->
+      <section class="view view-admin" data-view="admin">
+        <div class="view-head view-head-row">
+          <div>
+            <h2 data-i18n="admin.title">Адмін-панель</h2>
+            <p data-i18n="admin.sub">Які збірки проєкту бачить кожен учасник. Адміни завжди бачать усі збірки.</p>
+          </div>
+          <button class="btn btn-ghost btn-sm" id="adminReload" type="button" data-i18n="admin.reload">Оновити</button>
+        </div>
+        <div class="cards admin-wrap" id="adminWrap">
+          <p class="hint" id="adminState" role="status"></p>
+          <div class="admin-content" id="adminContent" hidden>
+            <div class="card glass">
+              <h3 data-i18n="admin.defaultsTitle">Доступ за замовчуванням для новачків</h3>
+              <div class="admin-modes" id="adminModes" role="radiogroup" data-i18n-aria="admin.defaultsTitle" aria-label="Доступ за замовчуванням">
+                <button class="admin-mode" type="button" role="radio" data-mode="whitelist">
+                  <b data-i18n="admin.modeWhitelist">Тільки обрані стартові збірки</b>
+                  <small data-i18n="admin.modeWhitelistSub">Рекомендовано: новачки бачать лише відмічені нижче збірки, решту відкриває адмін</small>
+                </button>
+                <button class="admin-mode" type="button" role="radio" data-mode="blacklist">
+                  <b data-i18n="admin.modeBlacklist">Усі збірки відкриті за замовчуванням</b>
+                  <small data-i18n="admin.modeBlacklistSub">Новачки бачать усі збірки; окремим гравцям можна закрити потрібні</small>
+                </button>
+              </div>
+              <div class="pack-chips" id="adminDefaultPacks"></div>
+              <p class="hint" id="adminDefaultsHint"></p>
+              <div class="admin-save">
+                <button class="btn btn-primary" id="adminSaveDefaults" type="button">
+                  <span class="btn-spin" aria-hidden="true"></span>
+                  <span class="btn-text" data-i18n="admin.saveDefaults">Зберегти правила за замовчуванням</span>
+                </button>
+              </div>
+            </div>
+            <div class="card glass">
+              <h3><span data-i18n="admin.membersTitle">Учасники проєкту</span> <span class="count" id="adminCount">0</span></h3>
+              <div class="at-input admin-search"><span aria-hidden="true">@</span><input id="adminSearch" type="text" spellcheck="false" maxlength="20" autocomplete="off" data-i18n-ph="admin.searchPh" placeholder="пошук за username"></div>
+              <div class="admin-members" id="adminMembers"></div>
+            </div>
           </div>
         </div>
       </section>

@@ -1,4 +1,5 @@
 import { closeAccountPop } from "./account.js";
+import { renderAdmin } from "./admin.js";
 import { invoke } from "./api.js";
 import { syncSlideshow } from "./assets.js";
 import { $, el } from "./dom.js";
@@ -115,6 +116,7 @@ export function switchTab(name, smooth = true) {
   if (name === "settings") refreshSettings();
   if (name === "profiles") renderProfiles();
   if (name === "project") renderProject();
+  if (name === "admin") renderAdmin();
   if (name === "changelog") loadChangelog();
   if (name === "home") settled().then(() => S.tab === "home" && scheduleServerPing(true));
   else stopServerPing();
@@ -162,6 +164,7 @@ function renderAll() {
   if (S.tab === "settings") refreshSettings();
   if (S.tab === "profiles") renderProfiles();
   if (S.tab === "project") renderProject();
+  if (S.tab === "admin") renderAdmin();
   if (S.tab === "changelog") paintChangelog();
   if (S.tab === "friends") {
     resetFriendsSig();

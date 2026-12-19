@@ -5,6 +5,7 @@ import { locale, t } from "./i18n.js";
 import { ICONS } from "./icons.js";
 import { renderList } from "./instances.js";
 import { clearIslandHistory, setIsland } from "./island.js";
+import { closeMenu } from "./menu.js";
 import { conceal, reveal, swapPane } from "./motion.js";
 import { showOnboarding } from "./onboarding.js";
 import { renderPlay } from "./play.js";

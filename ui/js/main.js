@@ -1,3 +1,4 @@
+import { initAdmin } from "./admin.js";
 import { RC, applyNet, closeAccountPop, onAccSegKey, onAccountPopClick, onDeleteAccount, onLogout, onRename, openAccountPop, setAccountPane, paintRecoveryCode, refreshNet, renderAccountCard, renderNet, renderPresenceDot, resetRecoveryCode, setInvisible } from "./account.js";
 import { onDebug, onDelete, onForget, onImport, onPlay, onRepair } from "./actions.js";
 import { invoke, listen, once } from "./api.js";
@@ -273,6 +274,7 @@ function bindEvents() {
   el.coopBtn.addEventListener("click", () => openCoopWizard(S.activeId));
   initTools();
   initNickPicker();
+  initAdmin();
   $("manageBtn").addEventListener("click", () => openManageDialog(S.activeId, "servers"));
   $("consoleBtn").addEventListener("click", () => openManageDialog(S.activeId, "console"));
   el.folderBtn.addEventListener("click", () => openFolder());

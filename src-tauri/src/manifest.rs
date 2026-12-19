@@ -147,6 +147,36 @@ pub fn total_size(manifest: &Manifest) -> u64 {
 }
 
 /// manifest.json збірки: оригінальне посилання, а за потреби — дзеркала (без кешу CDN).
+/// Чому не вдалося отримати manifest.json збірки під час перевірки оновлень.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FetchFailure {
+    /// Джерело відповіло 404/410: файлу (папки збірки) у репозиторії більше немає.
+    /// Це НЕ недоступність дзеркал.
+    Missing,
+    /// Справжня недоступність: немає мережі, таймаут, HTTP 403/429/5xx, сторінка-заглушка.
+    Unreachable,
+    /// Файл прийшов, але це не коректний маніфест (помилка адміністратора).
+    Invalid,
+}
+
+impl FetchFailure {
+    pub fn classify(error: &mirrors::FetchError) -> Self {
+        match error {
+            mirrors::FetchError::NotFound => FetchFailure::Missing,
+            mirrors::FetchError::Offline | mirrors::FetchError::Other(_) => FetchFailure::Unreachable,
+        }
+    }
+}
+
+/// Як [`fetch`], але з причиною збою: 404 відрізняється від недоступності дзеркал.
+pub async fn fetch_checked(client: &Client, url: &str) -> std::result::Result<Manifest, FetchFailure> {
+    let manifest: Manifest = mirrors::get_json(client, url, true)
+        .await
+        .map_err(|error| FetchFailure::classify(&error))?;
+    validate(&manifest).map_err(|_| FetchFailure::Invalid)?;
+    Ok(manifest)
+}
+
 pub async fn fetch(client: &Client, url: &str) -> Result<Manifest> {
     let manifest: Manifest = mirrors::get_json(client, url, true)
         .await
@@ -186,6 +216,17 @@ pub async fn save_cache(path: &Path, manifest: &Manifest) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn not_found_is_not_an_unreachable_mirror() {
+        use crate::mirrors::FetchError;
+        assert_eq!(FetchFailure::classify(&FetchError::NotFound), FetchFailure::Missing);
+        assert_eq!(FetchFailure::classify(&FetchError::Offline), FetchFailure::Unreachable);
+        assert_eq!(
+            FetchFailure::classify(&FetchError::Other("HTTP 429 Too Many Requests".into())),
+            FetchFailure::Unreachable
+        );
+    }
 
     #[test]
     fn saves_are_allowed_but_traversal_is_not() {

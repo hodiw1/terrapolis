@@ -1,3 +1,4 @@
+import { renderAdmin, syncAdminNav } from "./admin.js";
 import { invoke } from "./api.js";
 import { initial, instanceIcons, paintArt, paintAvatar, prefetchAssets, projectIcons } from "./assets.js";
 import { $, el } from "./dom.js";
@@ -382,6 +383,9 @@ export function renderTop() {
   const icons = linked ? projectIcons() : [];
   paintAvatar(el.brand, initial(name), icons);
   paintAvatar(el.topAvatar, initial(name), icons);
+  // Роль у проєкті могла змінитися разом зі списком збірок: пункт «Адмін-панель» лише для адміна.
+  syncAdminNav();
+  if (S.tab === "admin") renderAdmin();
 }
 export async function openFolder(id) {
   try {
