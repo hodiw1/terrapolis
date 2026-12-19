@@ -12,8 +12,9 @@ use crate::events::{phase, status, step, Progress};
 use crate::i18n::tr;
 use crate::instance::{self, PROTECTED};
 use crate::manifest::{
-    is_config_like, is_world_junk, is_world_path, safe_relative, Manifest, ManifestFile,
+    is_config_like, is_mod_path, is_world_junk, is_world_path, safe_relative, Manifest, ManifestFile,
 };
+use crate::pack_debugger;
 use crate::paths::Paths;
 use crate::t;
 use crate::util::{download_file, verify_file_async, Checksum};
@@ -37,6 +38,8 @@ enum Decision {
     /// Конфіг, який гравець змінив сам, або вже наявний файл світу з `saves/` —
     /// не чіпаємо, лише запам'ятовуємо еталон.
     KeepUserCopy,
+    /// Мод збірки, який гравець вимкнув (`.jar.disabled`) у дозволеному режимі: не докачуємо.
+    Skip,
 }
 
 fn is_protected(root: &Path, path: &Path) -> bool {
@@ -83,9 +86,13 @@ fn remove_unlisted(root: &Path, keep: &HashSet<String>) -> Result<usize> {
     Ok(removed)
 }
 
-async fn decide(entry: &Entry, deep: bool) -> Decision {
+async fn decide(entry: &Entry, deep: bool, keep_disabled: bool) -> Decision {
     let expected = entry.file.sha256.to_lowercase();
     let exists = entry.dest.is_file();
+
+    if keep_disabled && is_mod_path(&entry.file.path) && pack_debugger::is_disabled_by_player(&entry.dest) {
+        return Decision::Skip;
+    }
 
     // Стартовий світ: докачуємо лише відсутні файли. Якщо файл уже є — це прогрес гравця,
     // його не перезаписуємо навіть у режимі «Ремонт» (і зайві файли світу ніколи не видаляються).
@@ -137,8 +144,11 @@ async fn decide(entry: &Entry, deep: bool) -> Decision {
 
 /// Синхронізує файли збірки строго в межах `instances/<id>/`.
 /// `deep = true` — режим "Ремонт": SHA-256 кожного файлу без швидких перевірок.
-/// `prune = true` — одразу видалити зайві .jar з mods/. Під час запуску гри цим займається
-/// дебагер збірки (з детальним звітом і карантином), тож там `prune = false`.
+/// `prune = true` — одразу видалити зайві .jar з mods/. Під час запуску гри й «Ремонту» цим
+/// займається дебагер збірки (з детальним звітом, карантином і вибором гравця), тож там `prune = false`.
+/// `keep_disabled = true` — збірка модифікована з дозволу гравця («Я знаю, що роблю»): моди
+/// збірки, які він вимкнув у `.jar.disabled`, не докачуються.
+#[allow(clippy::too_many_arguments)]
 pub async fn sync_instance(
     app: &AppHandle,
     client: &Client,
@@ -147,6 +157,7 @@ pub async fn sync_instance(
     manifest: &Manifest,
     deep: bool,
     prune: bool,
+    keep_disabled: bool,
 ) -> Result<SyncReport> {
     instance::ensure_dirs(paths, id).await?;
     let root = paths.instance_dir(id);
@@ -182,7 +193,7 @@ pub async fn sync_instance(
             let verify = verify.clone();
             async move {
                 verify.set_file(&entry.file.path);
-                let decision = decide(&entry, deep).await;
+                let decision = decide(&entry, deep, keep_disabled).await;
                 verify.add(1);
                 (entry, decision)
             }
@@ -208,6 +219,7 @@ pub async fn sync_instance(
                     .insert(entry.file.path.clone(), entry.file.sha256.to_lowercase());
             }
             Decision::Download => todo.push(entry),
+            Decision::Skip => {}
         }
     }
 
@@ -342,8 +354,8 @@ mod tests {
 
         // Файлу ще немає — стартовий світ докачується.
         let missing = entry(&root, "saves/HW25/level.dat", admin, None);
-        assert!(matches!(decide(&missing, false).await, Decision::Download));
-        assert!(matches!(decide(&missing, true).await, Decision::Download));
+        assert!(matches!(decide(&missing, false, false).await, Decision::Download));
+        assert!(matches!(decide(&missing, true, false).await, Decision::Download));
 
         // Гравець уже грав у світі: файл відрізняється від еталона, але його не чіпаємо —
         // ні під час звичайної перевірки, ні в режимі «Ремонт», ні після оновлення збірки.
@@ -352,20 +364,26 @@ mod tests {
         std::fs::write(&player, b"player progress").unwrap();
         let changed_by_admin = entry(&root, "saves/HW25/level.dat", admin, Some("0".repeat(64).as_str()));
         for deep in [false, true] {
-            assert!(matches!(decide(&changed_by_admin, deep).await, Decision::KeepUserCopy));
+            assert!(matches!(decide(&changed_by_admin, deep, false).await, Decision::KeepUserCopy));
         }
         assert_eq!(std::fs::read(&player).unwrap(), b"player progress");
 
         // Службові файли світу ніколи не завантажуються.
         let lock = entry(&root, "saves/HW25/session.lock", b"lock", None);
-        assert!(matches!(decide(&lock, true).await, Decision::KeepUserCopy));
+        assert!(matches!(decide(&lock, true, false).await, Decision::KeepUserCopy));
 
         // Звичайні файли збірки й далі оновлюються, якщо відрізняються.
         let jar = root.join("mods").join("a.jar");
         std::fs::create_dir_all(jar.parent().unwrap()).unwrap();
         std::fs::write(&jar, b"old jar").unwrap();
         let mod_entry = entry(&root, "mods/a.jar", b"new jar", None);
-        assert!(matches!(decide(&mod_entry, false).await, Decision::Download));
+        assert!(matches!(decide(&mod_entry, false, false).await, Decision::Download));
+
+        // Мод збірки, вимкнений гравцем: у дозволеному режимі не докачується, у звичайному — так.
+        std::fs::write(root.join("mods").join("b.jar.disabled"), b"jar").unwrap();
+        let disabled = entry(&root, "mods/b.jar", b"jar", None);
+        assert!(matches!(decide(&disabled, false, true).await, Decision::Skip));
+        assert!(matches!(decide(&disabled, true, false).await, Decision::Download));
 
         let _ = std::fs::remove_dir_all(&root);
     }

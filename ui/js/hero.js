@@ -39,6 +39,8 @@ export function renderHero() {
   nextId = "";
   syncCatalogTab(inst);
   el.badgeOffline.hidden = !(inst && S.view?.offline && !inst.custom);
+  // «Модифікована»: у збірку проєкту додано власні моди / ресурс-паки (власні збірки не мають еталону).
+  $("badgeModified").hidden = !(inst && !inst.custom && inst.installed && inst.modified);
   if (!inst) {
     el.instName.textContent = S.viewError ? t("list.error") : S.view ? t("home.empty") : "";
     el.instName.classList.toggle("small", Boolean(S.viewError));

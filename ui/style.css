@@ -4219,6 +4219,41 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
   background: var(--warn);
 }
 
+/* ─── бейдж «Модифікована»: у збірці проєкту дозволено власні моди / ресурс-паки ─── */
+
+.badge-modified {
+  cursor: pointer;
+  color: var(--warn);
+  border-color: var(--warn-line);
+  background-color: var(--warn-soft);
+  animation: rise var(--mid) var(--ease) backwards;
+  transition: border-color var(--t-ui) var(--ease), background-color var(--t-ui) var(--ease);
+}
+
+.badge-modified i {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: var(--warn);
+}
+
+.badge-modified:hover {
+  border-color: var(--warn);
+  background-color: var(--warn-soft-2);
+}
+
+.badge-modified:focus-visible {
+  outline: 1px solid var(--warn);
+  outline-offset: 2px;
+}
+
+/* Перелік сторонніх файлів у вікнах «Знайдено сторонні файли» / «Відновити стандартну збірку». */
+.extras-lists {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.7rem 0;
+}
+
 .inst-group-acts {
   display: inline-flex;
   gap: 0.3rem;

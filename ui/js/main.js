@@ -1,6 +1,6 @@
 import { initAdmin } from "./admin.js";
 import { RC, applyNet, closeAccountPop, onAccSegKey, onAccountPopClick, onDeleteAccount, onLogout, onRename, openAccountPop, setAccountPane, paintRecoveryCode, refreshNet, renderAccountCard, renderNet, renderPresenceDot, resetRecoveryCode, setInvisible } from "./account.js";
-import { onDebug, onDelete, onForget, onImport, onPlay, onRepair } from "./actions.js";
+import { onDebug, onDelete, onForget, onImport, onPlay, onRepair, onRestore } from "./actions.js";
 import { invoke, listen, once } from "./api.js";
 import { initAppearance, loadAppearance } from "./appearance.js";
 import { preloadSound, testSound } from "./audio.js";
@@ -251,6 +251,7 @@ function bindEvents() {
     else if (act === "mods") openContentDialog(id);
     else if (act === "repair") onRepair(id);
     else if (act === "debug") onDebug(id);
+    else if (act === "restore") onRestore(id);
     else if (act === "import") onImport(id);
     else if (act === "visibility") openVisibilityDialog(id);
     else if (act === "icon") openIconDialog(id);
@@ -270,6 +271,7 @@ function bindEvents() {
   el.play.addEventListener("click", () => S.running || onPlay());
   el.stopBtn.addEventListener("click", onStop);
   el.repairBtn.addEventListener("click", () => onRepair());
+  $("badgeModified").addEventListener("click", () => onRestore());
   el.modsBtn.addEventListener("click", () => openContentDialog());
   el.coopBtn.addEventListener("click", () => openCoopWizard(S.activeId));
   initTools();

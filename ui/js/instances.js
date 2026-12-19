@@ -428,6 +428,9 @@ export function openMenu(button, id, at = null) {
   item("repair").disabled = locked || !target?.installed;
   item("debug").hidden = Boolean(target?.custom);
   item("debug").disabled = Boolean(S.busy) || S.updating || S.running === id || !target?.installed;
+  // «Відновити стандартну збірку» — для модифікованої збірки проєкту (бейдж «Модифікована»).
+  item("restore").hidden = !(target && !target.custom && target.installed && target.modified);
+  item("restore").disabled = locked;
   item("import").disabled = Boolean(S.busy) || S.updating || S.running === id;
   // Видимість для друзів — лише для власних збірок.
   item("visibility").hidden = !target?.custom;

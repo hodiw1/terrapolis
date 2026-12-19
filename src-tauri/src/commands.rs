@@ -29,7 +29,7 @@ use crate::modpack::{self, ModpackReport};
 use crate::modrinth;
 use crate::mods::{self, Api, ContentKind, Source, Target};
 use crate::network;
-use crate::pack_debugger::{self, DebugReport};
+use crate::pack_debugger::{self, DebugReport, ExtrasChoice, ExtrasPolicy, ExtrasScan, Gate, RunOptions};
 use crate::paths::{Paths, DATA_CHILDREN};
 use crate::project::{self, AuthorBadge, InstanceEntry, ProjectIndex};
 use crate::server_status::{ping as ping_server, ServerStatus};
@@ -304,6 +304,11 @@ pub struct InstanceView {
     pub gpu_preference: String,
     /// Власний пресет графіки збірки (`""` — стандартний із налаштувань лаунчера).
     pub graphics_preset: String,
+    /// Збірка проєкту: гравець дозволив власні моди / ресурс-паки («Я знаю, що роблю»).
+    pub allow_extra_mods: bool,
+    /// Збірка проєкту відрізняється від еталону: дозволено власні файли або вони фактично є
+    /// в mods/ / resourcepacks/ — бейдж «Модифікована».
+    pub modified: bool,
 }
 
 #[derive(Serialize)]
@@ -336,6 +341,10 @@ pub struct PlayOutcome {
     pub updated: bool,
     /// Звіт pre-launch дебагера (лише для збірок проєкту).
     pub debug: Option<DebugReport>,
+    /// Запуск зупинено до старту JVM: у збірці проєкту знайдено сторонні моди / ресурс-паки,
+    /// а гравець ще не дозволив їх. Інтерфейс питає «Я знаю, що роблю» / «Виправити» і
+    /// повторює `play` з `extras: "allow" | "fix"`.
+    pub extras: Option<ExtrasScan>,
 }
 
 #[derive(Serialize, Default)]
@@ -435,6 +444,7 @@ async fn build_view(
     let size_bytes = entry.size_mb.map(|mb| mb * 1024 * 1024).or(manifest_size);
     let update_available =
         installed && !remote_version.is_empty() && remote_version != state.pack_version;
+    let modified = installed && (state.allow_extra_mods || scan_extras(paths, &entry.id, &state).await.has_user_extras());
 
     InstanceView {
         id: entry.id.clone(),
@@ -472,6 +482,8 @@ async fn build_view(
         hide_author: false,
         gpu_preference: String::new(),
         graphics_preset: state.graphics_preset.clone().unwrap_or_default(),
+        allow_extra_mods: state.allow_extra_mods,
+        modified,
     }
 }
 
@@ -509,7 +521,21 @@ pub(crate) async fn custom_view(paths: &Paths, id: &str, spec: &CustomSpec) -> I
         hide_author: spec.hide_author,
         gpu_preference: spec.gpu_preference.clone(),
         graphics_preset: state.graphics_preset.clone().unwrap_or_default(),
+        // Власні збірки не мають еталону проєкту — їх дебагер не чіпає.
+        allow_extra_mods: false,
+        modified: false,
     }
+}
+
+/// Зайві файли встановленої збірки проєкту відносно її manifest.json (копії встановленої версії).
+async fn scan_extras(paths: &Paths, id: &str, state: &instance::InstanceState) -> ExtrasScan {
+    let Some(manifest) = manifest::load_cached(&instance::manifest_cache(paths, id)).await else {
+        return ExtrasScan::default();
+    };
+    let (root, owned) = (paths.instance_dir(id), state.files.clone());
+    tokio::task::spawn_blocking(move || pack_debugger::scan_extras(&root, &manifest, &owned))
+        .await
+        .unwrap_or_default()
 }
 
 /// Список без проєкту: лише власні збірки гравця (лаунчер працює й без прив'язки до проєкту).
@@ -1778,6 +1804,7 @@ pub async fn play(
     state: State<'_, AppState>,
     instance_id: String,
     server: Option<String>,
+    extras: Option<String>,
 ) -> Result<PlayOutcome> {
     check_id(&instance_id)?;
     // «Зайти на сервер» з менеджера серверів: адреса перевіряється до будь-яких дій.
@@ -1829,6 +1856,7 @@ pub async fn play(
                 launched: false,
                 updated: true,
                 debug: None,
+                extras: None,
             });
         }
         let session = PlaySession::for_custom(&instance_id, &spec, &profile.nickname);
@@ -1848,6 +1876,7 @@ pub async fn play(
             launched: true,
             updated: first_install,
             debug: None,
+            extras: None,
         });
     }
 
@@ -1880,13 +1909,50 @@ pub async fn play(
     };
     // «Встановити» / «Оновити»: нова інсталяція або інша версія manifest.json.
     let updated = install_or_update(first_install, &st.pack_version, &manifest.version);
-    sync::sync_instance(&app, &state.client, &paths, &instance_id, &manifest, false, false).await?;
+
+    // Сторонні моди / ресурс-паки: до будь-яких завантажень і старту JVM. Мовчки файли гравця
+    // не прибираємо — спершу питаємо, якщо він ще не дозволив їх для цієї збірки.
+    // `owned` — що лаунчер записав сам до синхронізації (відрізняє залишки старої версії збірки).
+    let owned = st.files.clone();
+    let scan = {
+        let (root, scan_manifest, scan_owned) = (paths.instance_dir(&instance_id), manifest.clone(), owned.clone());
+        tokio::task::spawn_blocking(move || pack_debugger::scan_extras(&root, &scan_manifest, &scan_owned)).await?
+    };
+    let choice = ExtrasChoice::parse(extras.as_deref());
+    let policy = match pack_debugger::gate(st.allow_extra_mods, choice, &scan) {
+        Gate::Ask => {
+            status(
+                &app,
+                tr(
+                    "У збірці є сторонні моди або ресурс-паки — чекаю рішення гравця",
+                    "The modpack has extra mods or resource packs — waiting for your decision",
+                ),
+            );
+            return Ok(PlayOutcome {
+                offline: false,
+                first_install,
+                launched: false,
+                updated: false,
+                debug: None,
+                extras: Some(scan),
+            });
+        }
+        Gate::Proceed(policy) => policy,
+    };
+    if choice == Some(ExtrasChoice::Allow) && !st.allow_extra_mods {
+        // «Я знаю, що роблю»: запам'ятовуємо для цієї збірки — більше не питаємо.
+        st.allow_extra_mods = true;
+        instance::save_state(&paths, &instance_id, &st).await?;
+    }
+    let keep = policy == ExtrasPolicy::Keep;
+
+    sync::sync_instance(&app, &state.client, &paths, &instance_id, &manifest, false, false, keep).await?;
     manifest::save_cache(&installed_copy, &manifest).await?;
     let offline = false;
 
-    // Pre-launch дебагер: звіряє mods/ з manifest.json проєкту (лише для збірок проєкту).
-    let debug =
-        pack_debugger::run(&app, &state.client, &paths, &instance_id, &manifest, offline).await?;
+    // Pre-launch дебагер: звіряє mods/ і resourcepacks/ з manifest.json проєкту (лише для збірок проєкту).
+    let options = RunOptions { offline, policy, owned: &owned };
+    let debug = pack_debugger::run(&app, &state.client, &paths, &instance_id, &manifest, options).await?;
 
     if updated && !config.auto_launch_after_install {
         // Лише завантажити й перевірити: Minecraft, завантажувач і Java теж готуємо заздалегідь,
@@ -1900,6 +1966,7 @@ pub async fn play(
             launched: false,
             updated,
             debug: Some(debug),
+            extras: None,
         });
     }
 
@@ -1912,6 +1979,7 @@ pub async fn play(
         launched: true,
         updated,
         debug: Some(debug),
+        extras: None,
     })
 }
 
@@ -2033,7 +2101,9 @@ pub async fn stop_instance(state: State<'_, AppState>, instance_id: String) -> R
     ))
 }
 
-/// "Ремонт": повна перевірка SHA-256, докачування пошкодженого, видалення зайвих .jar.
+/// "Ремонт" / «Відновити стандартну збірку»: повна перевірка SHA-256, докачування пошкодженого,
+/// перенесення сторонніх модів і ресурс-паків у карантин і скидання `allow_extra_mods` —
+/// збірка проєкту знову еталонна (бейдж «Модифікована» зникає).
 /// Налаштування гравця, світи, скріншоти й мітки карт не чіпаються.
 #[tauri::command]
 pub async fn repair_instance(
@@ -2062,10 +2132,21 @@ pub async fn repair_instance(
         "Для перевірки файлів потрібен інтернет: усі джерела й дзеркала недоступні",
         "Checking files requires internet: all sources and mirrors are unreachable",
     ))?;
-    let report =
-        sync::sync_instance(&app, &state.client, &paths, &instance_id, &manifest, true, true)
+    let owned = instance::load_state(&paths, &instance_id).await.files;
+    let mut report =
+        sync::sync_instance(&app, &state.client, &paths, &instance_id, &manifest, true, false, false)
             .await?;
     manifest::save_cache(&instance::manifest_cache(&paths, &instance_id), &manifest).await?;
+    // Сторонні моди й ресурс-паки — у карантин (`.launcher/removed-mods/`, їх можна повернути).
+    let options = RunOptions { offline: false, policy: ExtrasPolicy::Remove, owned: &owned };
+    let debug = pack_debugger::run(&app, &state.client, &paths, &instance_id, &manifest, options).await?;
+    report.removed = debug.removed.len();
+    report.downloaded += debug.downloaded.len() + debug.replaced.len();
+    let mut st = instance::load_state(&paths, &instance_id).await;
+    if st.allow_extra_mods {
+        st.allow_extra_mods = false;
+        instance::save_state(&paths, &instance_id, &st).await?;
+    }
     let game_dir = paths.instance_dir(&instance_id);
     launch::prepare(&app, &state.client, &paths, &manifest, &game_dir, true).await?;
     status(&app, tr("Перевірку завершено", "Check complete"));
@@ -2103,7 +2184,37 @@ pub async fn debug_instance(
         "The modpack isn't installed yet — there's nothing to check against",
     ))?;
     phase(&app, "checking");
-    pack_debugger::run(&app, &state.client, &paths, &instance_id, &manifest, false).await
+    // Дозволена модифікація («Я знаю, що роблю») — дебагер лише звіряє, власне гравця не чіпає.
+    let policy = if st.allow_extra_mods { ExtrasPolicy::Keep } else { ExtrasPolicy::Remove };
+    let options = RunOptions { offline: false, policy, owned: &st.files };
+    pack_debugger::run(&app, &state.client, &paths, &instance_id, &manifest, options).await
+}
+
+/// Сторонні файли збірки проєкту — для бейджа «Модифікована» й підтвердження «Відновити стандартну збірку».
+#[derive(Serialize, Default)]
+pub struct ExtrasInfo {
+    /// Гравець дозволив власні моди / ресурс-паки («Я знаю, що роблю»).
+    pub allowed: bool,
+    /// Що прибере відновлення: моди (`mods/…`) і ресурс-паки (`resourcepacks/…`).
+    pub extra_mods: Vec<String>,
+    pub extra_resourcepacks: Vec<String>,
+}
+
+#[tauri::command]
+pub async fn instance_extras(app: AppHandle, instance_id: String) -> Result<ExtrasInfo> {
+    check_id(&instance_id)?;
+    let (_, paths) = load_ctx(&app).await?;
+    // Автономні власні збірки не мають маніфесту проєкту — нічого не звіряємо.
+    if custom::load(&paths, &instance_id).await.is_some() {
+        return Ok(ExtrasInfo::default());
+    }
+    let st = instance::load_state(&paths, &instance_id).await;
+    let (extra_mods, extra_resourcepacks) = scan_extras(&paths, &instance_id, &st).await.everything();
+    Ok(ExtrasInfo {
+        allowed: st.allow_extra_mods,
+        extra_mods,
+        extra_resourcepacks,
+    })
 }
 
 #[tauri::command]

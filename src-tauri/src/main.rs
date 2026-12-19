@@ -160,6 +160,7 @@ fn main() {
             commands::stop_instance,
             commands::repair_instance,
             commands::debug_instance,
+            commands::instance_extras,
             commands::pick_zip,
             commands::import_local_pack,
             commands::open_instance_folder,

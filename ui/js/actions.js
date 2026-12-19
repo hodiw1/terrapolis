@@ -15,9 +15,13 @@ import { toast } from "./toast.js";
 import { confirmDialog, copyText, errHuman, openModal, showError } from "./ui.js";
 import { esc, formatSize, isHorizon } from "./util.js";
 
-/** «Грати». `options.server` — «Зайти на сервер» з менеджера серверів (автопідключення після старту). */
+/**
+ * «Грати». `options.server` — «Зайти на сервер» з менеджера серверів (автопідключення після старту).
+ * `options.extras` — відповідь у вікні «Сторонні файли»: `"allow"` («Я знаю, що роблю») або `"fix"`.
+ */
 export async function onPlay(options = {}) {
   const server = typeof options?.server === "string" && options.server.trim() ? options.server.trim() : null;
+  const extras = options?.extras === "allow" || options?.extras === "fix" ? options.extras : null;
   if (S.viewError) {
     loadProject();
     return;
@@ -38,8 +42,15 @@ export async function onPlay(options = {}) {
   S.phase = "checking";
   startProgress(!inst.custom ? "play" : isHorizon(inst.loader) ? "native" : "custom");
   renderPlay();
+  /** Запуск зупинено до старту JVM: у збірці проєкту знайдено сторонні файли — спитаємо гравця. */
+  let paused = null;
   try {
-    const result = await invoke("play", { instanceId: inst.id, server });
+    const result = await invoke("play", { instanceId: inst.id, server, extras });
+    if (result.extras) {
+      paused = result.extras;
+      hideProgress();
+      return;
+    }
     // launched === false: «Встановити» / «Оновити» лише підготували збірку (автозапуск вимкнено).
     const launched = result.launched !== false;
     const readyText = result.first_install ? t("status.installedReady") : t("status.updatedReady");
@@ -53,6 +64,12 @@ export async function onPlay(options = {}) {
     const fresh = current();
     if (fresh) {
       fresh.installed = true;
+      // «Я знаю, що роблю» запам'ятовано — бейдж «Модифікована»; «Виправити» — збірка знову еталонна.
+      if (extras === "allow") {
+        fresh.allow_extra_mods = true;
+        fresh.modified = true;
+        if (launched && !result.first_install) setIsland("ok", t("extras.allowed", { name: fresh.name }));
+      } else if (extras === "fix") fresh.modified = false;
       if (!result.offline) {
         fresh.update_available = false;
         if (fresh.remote_version) fresh.local_version = fresh.remote_version;
@@ -70,12 +87,68 @@ export async function onPlay(options = {}) {
     S.phase = null;
     renderList();
     renderHero();
+    if (paused) askExtras(inst, paused, server);
   }
 }
-export async function onRepair(id) {
+/** Перелік сторонніх модів і ресурс-паків (шляхи `mods/…`, `resourcepacks/…`). */
+function extrasLists(mods, packs) {
+  const strip = (path, dir) => (path.startsWith(dir + "/") ? path.slice(dir.length + 1) : path);
+  const section = (title, list, dir) =>
+    list.length
+      ? `<section class="dbg-sec warn"><h5><span>${esc(title)}</span><span class="count">${list.length}</span></h5><ul class="dbg-list">${list.map((path) => `<li>${esc(strip(path, dir))}</li>`).join("")}</ul></section>`
+      : "";
+  return `<div class="extras-lists">${section(t("extras.mods"), mods, "mods")}${section(t("extras.packs"), packs, "resourcepacks")}</div>`;
+}
+/** Сторонні файли в збірці проєкту, а гравець їх ще не дозволяв: «Я знаю, що роблю» / «Виправити» / «Скасувати». */
+async function askExtras(inst, scan, server) {
+  const choice = await openModal({
+    icon: "alert",
+    tone: "warn",
+    title: t("extras.title", { name: inst.name }),
+    html: `<p>${esc(t("extras.lead"))}</p>${extrasLists(scan.extra_mods || [], scan.extra_resourcepacks || [])}<p class="hint">${esc(t("extras.hint"))}</p>`,
+    wide: true,
+    buttons: [
+      { id: "cancel", label: t("common.cancel"), kind: "ghost", left: true },
+      { id: "fix", label: t("extras.fix"), kind: "ghost" },
+      { id: "allow", label: t("extras.allow"), kind: "primary" }
+    ]
+  });
+  if (choice === "allow" || choice === "fix") setTimeout(() => onPlay({ server, extras: choice }), 220);
+  else idleIsland();
+}
+/** Бейдж «Модифікована» / «Відновити стандартну збірку» з меню збірки. */
+export function onRestore(id) {
+  return onRepair(id, { restore: true });
+}
+/**
+ * «Ремонт». Для модифікованої збірки проєкту (дозвіл «Я знаю, що роблю» або сторонні файли) —
+ * «Відновити стандартну збірку»: перелік того, що буде прибрано, і скидання дозволу.
+ */
+export async function onRepair(id, { restore = false } = {}) {
   const inst = S.view?.instances.find((i) => i.id === (id || S.activeId));
   if (!inst || S.busy || S.running) return;
-  const ok = await confirmDialog({ icon: "wrench", title: t("repair.title", { name: inst.name }), html: t("repair.text"), ok: t("repair.go") });
+  let info = null;
+  if (!inst.custom && inst.installed) {
+    try {
+      info = await invoke("instance_extras", { instanceId: inst.id });
+    } catch {
+      info = null;
+    }
+  }
+  const extraCount = info ? info.extra_mods.length + info.extra_resourcepacks.length : 0;
+  const restoring = Boolean(info && (restore || info.allowed || extraCount));
+  const ok = restoring
+    ? await confirmDialog({
+        icon: "refresh",
+        tone: "warn",
+        title: t("restore.title", { name: inst.name }),
+        html:
+          `<p>${esc(t("restore.lead"))}</p>` +
+          (extraCount ? extrasLists(info.extra_mods, info.extra_resourcepacks) + `<p class="hint">${esc(t("restore.quarantine"))}</p>` : `<p>${esc(t("restore.none"))}</p>`) +
+          `<p>${t("restore.safe")}</p>`,
+        ok: t("restore.go")
+      })
+    : await confirmDialog({ icon: "wrench", title: t("repair.title", { name: inst.name }), html: t("repair.text"), ok: t("repair.go") });
   if (!ok) return;
   if (inst.id !== S.activeId) await selectInstance(inst.id);
   // Поки гравець читав вікно (чи вантажилися деталі), могла початися інша дія.
@@ -88,8 +161,14 @@ export async function onRepair(id) {
     const report = await invoke("repair_instance", { instanceId: inst.id });
     finishProgress(true, t("progress.checked"));
     const nothing = report.downloaded === 0 && report.removed === 0;
-    setIsland("ok", nothing ? t("repair.ok") : t("repair.fixed", { d: report.downloaded, r: report.removed }));
+    if (restoring) setIsland("ok", t("restore.done", { name: inst.name, d: report.downloaded, r: report.removed }));
+    else setIsland("ok", nothing ? t("repair.ok") : t("repair.fixed", { d: report.downloaded, r: report.removed }));
     inst.installed = true;
+    if (!inst.custom) {
+      // Збірка проєкту знову еталонна: дозвіл скинуто, сторонніх файлів немає.
+      inst.allow_extra_mods = false;
+      inst.modified = false;
+    }
     inst.update_available = false;
     if (inst.remote_version) inst.local_version = inst.remote_version;
   } catch (error) {
@@ -330,12 +409,15 @@ function showDebugReport(inst, report) {
     list.length
       ? `<section class="dbg-sec ${tone}"><h5><span>${esc(title)}</span><span class="count">${list.length}</span></h5><ul class="dbg-list">${list.map((name) => `<li>${esc(name)}</li>`).join("")}</ul></section>`
       : "";
-  const body = debugClean(report)
-    ? `<p class="dbg-clean">${ICONS.check}<span>${esc(t("debug.clean"))}</span></p>`
+  // Дозволена модифікація: власні файли гравця залишено, вимкнені ним моди збірки не докачано.
+  const custom = section(t("debug.kept"), report.kept || [], "warn") + section(t("debug.disabled"), report.disabled || [], "");
+  const body = debugClean(report) && !(report.kept || []).length
+    ? `<p class="dbg-clean">${ICONS.check}<span>${esc(t("debug.clean"))}</span></p>` + custom
     : section(t("debug.removed", { dir: report.quarantine }), report.removed, "warn") +
       section(t("debug.downloaded"), report.downloaded, "ok") +
       section(t("debug.replaced"), report.replaced, "ok") +
       section(t("debug.failedList"), report.failed, "bad") +
+      custom +
       (report.offline ? `<p class="hint warn">${esc(t("debug.offline"))}</p>` : "");
   openModal({
     icon: "bug",
