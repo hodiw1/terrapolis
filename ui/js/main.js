@@ -18,7 +18,7 @@ import { closeMenu } from "./menu.js";
 import { initNickPicker } from "./quick.js";
 import { whenIdle } from "./motion.js";
 import { OB, markPicked, onMigrate, onObSkip, onObStep1, onObTheme, onOnboardingSubmit, onProjectPick, onRecoverClick, setObStep, showApp, showMigration, showOnboarding, userState } from "./onboarding.js";
-import { onStopCancel, onStopConfirm, onStopAsk, renderPlay } from "./play.js";
+import { onStop, renderPlay } from "./play.js";
 import { applyProfiles, nickState, onAddProfile, onProfileAction, pickSkin, renderProfiles } from "./profiles.js";
 import { onLauncherStatus, setProgress, setStep } from "./progress.js";
 import { onChangelogClick, onLeave, onSwitchProject, renderProject, setLoading } from "./project.js";
@@ -266,9 +266,8 @@ function bindEvents() {
     else if (act === "delete") onDelete(id);
   });
 
-  el.play.addEventListener("click", () => (S.running ? onStopAsk() : onPlay()));
-  el.stopYes.addEventListener("click", onStopConfirm);
-  el.stopNo.addEventListener("click", onStopCancel);
+  el.play.addEventListener("click", () => S.running || onPlay());
+  el.stopBtn.addEventListener("click", onStop);
   el.repairBtn.addEventListener("click", () => onRepair());
   el.modsBtn.addEventListener("click", () => openContentDialog());
   el.coopBtn.addEventListener("click", () => openCoopWizard(S.activeId));
@@ -568,7 +567,6 @@ function bindEvents() {
     if (Dropdown.current) Dropdown.closeAll();
     else if (!el.modal.hidden) closeModal(null);
     else if (closeIsland()) el.island.focus();
-    else if (S.stopConfirm) onStopCancel();
     else if (!el.accountPop.hidden) {
       closeAccountPop();
       el.topProfile.focus();

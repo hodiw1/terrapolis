@@ -62,15 +62,16 @@ export function schedulePlay() {
 }
 /* Головна кнопка під час гри:
  *   стан 1 — «Встановити / Оновити / Грати»;
- *   стан 2 — «Гра запущена», натискання відкриває стан 3;
- *   стан 3 — на тому ж місці «Закрити гру? ✓ ✕»: ✓ викликає stop_instance, ✕ повертає у стан 2.
- * Якщо гра закрилася сама (подія game-state: exited), кнопка повертається у стан 1. */
-const STOP_YES_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+ *   стан 2 — «Гра запущена»: лише індикатор (disabled), зупиняє гру окрема кнопка з бар'єром поруч.
+ * Якщо гра закрилася сама (подія game-state: exited), кнопка повертається у стан 1, а кнопка зупинки ховається. */
+const STOP_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m5.64 5.64 12.72 12.72"/></svg>';
 export function renderPlay() {
   const wrap = el.playWrap;
-  // Під час гри кнопка має іншу ширину — сусідів зсуваємо плавно.
-  if (Boolean(S.running) !== wrap.classList.contains("split")) flip(siblings(wrap), renderPlayNow);
-  else renderPlayNow();
+  // Під час гри кнопка має іншу ширину, а поруч з'являється кнопка зупинки — сусідів зсуваємо плавно.
+  if (Boolean(S.running) !== wrap.classList.contains("split")) {
+    flip(siblings(wrap).filter((node) => node !== el.stopBtn), renderPlayNow);
+    if (S.running) popIn(el.stopBtn);
+  } else renderPlayNow();
 }
 function renderPlayNow() {
   renderPlayButton();
@@ -78,48 +79,23 @@ function renderPlayNow() {
   renderNickNote();
 }
 function renderSplit() {
-  const wrap = el.playWrap;
   const split = Boolean(S.running);
-  if (!split) {
-    S.stopConfirm = false;
-    S.stopping = false;
+  if (!split) S.stopping = false;
+  el.playWrap.classList.toggle("split", split);
+  const stop = el.stopBtn;
+  stop.hidden = !split;
+  stop.disabled = S.stopping;
+  stop.setAttribute("aria-busy", String(S.stopping));
+  const mode = S.stopping ? "busy" : "idle";
+  if (stop.dataset.mode !== mode) {
+    stop.dataset.mode = mode;
+    stop.innerHTML = S.stopping ? '<span class="btn-spin" aria-hidden="true"></span>' : STOP_ICON;
   }
-  const confirm = split && S.stopConfirm;
-  wrap.classList.toggle("split", split);
-  wrap.classList.toggle("confirm", confirm);
-  el.playConfirm.inert = !confirm;
-  el.play.inert = confirm;
-  el.stopYes.setAttribute("aria-label", t("play.stopYes"));
-  el.stopNo.setAttribute("aria-label", t("play.stopNo"));
-  el.stopYes.disabled = S.stopping;
-  el.stopNo.disabled = S.stopping;
-  const yesMode = S.stopping ? "busy" : "idle";
-  if (el.stopYes.dataset.mode !== yesMode) {
-    el.stopYes.dataset.mode = yesMode;
-    el.stopYes.innerHTML = S.stopping ? '<span class="btn-spin" aria-hidden="true"></span>' : STOP_YES_ICON;
-  }
-  el.stopYes.setAttribute("aria-busy", String(S.stopping));
 }
-/** Натискання на «Гра запущена»: підтвердження «Закрити гру?». */
-export function onStopAsk() {
-  if (!S.running || S.stopping) return;
-  S.stopConfirm = true;
-  renderPlay();
-  el.stopNo.focus({ preventScroll: true });
-}
-export function onStopCancel() {
-  if (!S.stopConfirm || S.stopping) return;
-  const refocus = el.playConfirm.contains(document.activeElement);
-  S.stopConfirm = false;
-  renderPlay();
-  if (refocus) el.play.focus({ preventScroll: true });
-}
-/** ✓ — примусово закрити запущену гру (stop_instance завершує дерево процесів). */
-export async function onStopConfirm(event) {
-  // Другий клік подвійного натискання на «Гра запущена» міг влучити в ✓.
-  if (event.detail > 1) return;
+/** Кнопка з бар'єром — примусово закрити запущену гру (stop_instance завершує дерево процесів). */
+export async function onStop() {
   const id = S.running;
-  if (!id || !S.stopConfirm || S.stopping) return;
+  if (!id || S.stopping) return;
   S.stopping = true;
   renderPlay();
   try {
@@ -131,10 +107,8 @@ export async function onStopConfirm(event) {
       renderList();
       if (S.tab === "settings") renderDisk();
     }
-    S.stopConfirm = false;
   } catch (error) {
-    // Гра не закрилася — залишаємось у стані 2, щоб можна було спробувати ще раз.
-    S.stopConfirm = false;
+    // Гра не закрилася — кнопка зупинки лишається, щоб можна було спробувати ще раз.
     setIsland("error", errHuman(error));
   } finally {
     S.stopping = false;
@@ -163,6 +137,7 @@ function renderPlayButton() {
     label = S.running === inst?.id ? t("play.running") : t("play.otherRunning");
     sub = t("play.subRunning");
     mode = "running";
+    disabled = true;
   } else if (S.viewError) {
     label = t("common.retry");
     mode = "update";

@@ -25,7 +25,7 @@ pub fn is_theme(theme: &str, custom_accent: &str) -> bool {
 }
 /// Макети головного вікна: перший — стандартний.
 pub const LAYOUT_MODES: [&str; 2] = ["classic", "redesigned"];
-pub const UI_LANGS: [&str; 2] = ["uk", "en"];
+pub const UI_LANGS: [&str; 3] = ["uk", "en", "ru"];
 pub const GAME_LANGS: [&str; 10] = [
     "uk_ua", "en_us", "en_gb", "pl_pl", "de_de", "fr_fr", "es_es", "cs_cz", "ru_ru", "be_by",
 ];

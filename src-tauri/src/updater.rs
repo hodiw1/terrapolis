@@ -194,7 +194,17 @@ fn portable_rank(name: &str) -> Option<u8> {
     }
 }
 
-/// (url, size, sha256) файлу релізу з найкращим пріоритетом.
+/// Файл уже повністю прикріплено до релізу: є посилання, ненульовий розмір і (якщо GitHub
+/// вказав стан) завантаження завершено — поки CI ще вивантажує файл, його `state` = `open`.
+fn asset_ready(asset: &Value) -> bool {
+    let url = asset["browser_download_url"].as_str().unwrap_or("");
+    url.starts_with("https://")
+        && asset["size"].as_u64().unwrap_or(0) > 0
+        && asset.get("state").and_then(Value::as_str).map_or(true, |state| state == "uploaded")
+}
+
+/// (url, size, sha256) готового файлу релізу з найкращим пріоритетом; файли, які CI ще
+/// не дозавантажив, не враховуються.
 fn github_asset(value: &Value, rank: fn(&str) -> Option<u8>) -> (String, u64, String) {
     let asset = value
         .get("assets")
@@ -202,6 +212,7 @@ fn github_asset(value: &Value, rank: fn(&str) -> Option<u8>) -> (String, u64, St
         .and_then(|assets| {
             assets
                 .iter()
+                .filter(|asset| asset_ready(asset))
                 .filter_map(|asset| rank(asset["name"].as_str().unwrap_or("")).map(|r| (r, asset)))
                 .min_by_key(|(r, _)| *r)
                 .map(|(_, asset)| asset)
@@ -267,7 +278,7 @@ fn from_update_json(value: &Value) -> Option<ReleaseInfo> {
         name: text_of(value, &["name", "title"]),
         date: text_of(value, &["date", "published_at", "pub_date"]),
         notes: String::new(),
-        url: text_of(value, &["url", "download_url"]),
+        url: text_of(value, &["url", "portable_url", "download_url"]),
         size: value.get("size").and_then(Value::as_u64).unwrap_or(0),
         sha256: text_of(value, &["sha256"]).to_lowercase(),
         setup_url: text_of(value, &["setup_url", "installer_url"]),
@@ -424,11 +435,30 @@ async fn fetch_by_redirect(client: &Client) -> Option<ReleaseInfo> {
     })
 }
 
+/// Оновлення доступне: версія новіша за поточну **і** до релізу вже прикріплено файл для цього
+/// режиму лаунчера. Тег на GitHub з'являється раніше, ніж CI збере й вивантажить .exe, — доти
+/// оновлення не показуємо (ні банера, ні вікна, ні автооновлення).
 pub fn is_newer(info: &ReleaseInfo) -> bool {
-    match (parse_version(&info.version), parse_version(current_version())) {
+    let installed = std::env::current_exe().map(|exe| is_installed(&exe)).unwrap_or(false);
+    available_update(info, current_version(), installed).is_some()
+}
+
+/// Чиста перевірка для [`is_newer`]: `None` — оновлень поки немає (версія не новіша або
+/// потрібного файлу ще немає в релізі).
+fn available_update<'a>(info: &'a ReleaseInfo, current: &str, installed: bool) -> Option<&'a ReleaseInfo> {
+    let newer = match (parse_version(&info.version), parse_version(current)) {
         (Some(latest), Some(current)) => latest > current,
         _ => false,
-    }
+    };
+    (newer && has_mode_asset(info, installed)).then_some(info)
+}
+
+/// Є файл для поточного режиму: інсталятор для встановленої версії (поруч `uninstall.exe`),
+/// портативний .exe — для портативної. Для GitHub Releases незавершені файли відсіяно ще під час
+/// розбору ([`asset_ready`]); для `update.json` достатньо непорожнього посилання.
+fn has_mode_asset(info: &ReleaseInfo, installed: bool) -> bool {
+    let url = if installed { &info.setup_url } else { &info.url };
+    url.starts_with("https://")
 }
 
 fn is_pe_file(path: &Path) -> bool {
@@ -503,8 +533,8 @@ pub async fn install(app: &AppHandle, client: &Client, info: &ReleaseInfo) -> Re
     if is_installed(&exe) && !info.setup_url.is_empty() {
         return install_setup(app, client, info).await;
     }
-    // Портативний режим (або реліз без інсталятора — тоді встановлена копія в папці
-    // користувача оновлюється так само, заміною .exe).
+    // Портативний режим. Встановленій копії реліз без інсталятора не пропонується взагалі
+    // ([`is_newer`]), тож сюди вона потрапляє лише за явного виклику з таким релізом.
     if info.url.is_empty() {
         return fail(tr(
             "У релізі немає .exe файлу — завантаж оновлення вручну з GitHub",
@@ -688,6 +718,44 @@ mod tests {
         // Інсталятор ніколи не вважається портативною версією і навпаки.
         assert_eq!(portable_rank("terrapolis-installer.exe"), None);
         assert_eq!(installer_rank("terrapolis-portable.exe"), None);
+    }
+
+    #[test]
+    fn update_waits_until_ci_attaches_the_exe() {
+        let release = |assets: &str| parse_release(&format!(r#"{{"tag_name":"v0.7.0","assets":[{assets}]}}"#)).unwrap();
+        let sums = r#"{"name":"SHA256SUMS.txt","browser_download_url":"https://github.com/o/r/releases/download/v0.7.0/SHA256SUMS.txt","size":200,"state":"uploaded"}"#;
+        let portable = r#"{"name":"terrapolis-portable.exe","browser_download_url":"https://github.com/o/r/releases/download/v0.7.0/terrapolis-portable.exe","size":10,"state":"uploaded"}"#;
+        let setup = r#"{"name":"terrapolis-installer.exe","browser_download_url":"https://github.com/o/r/releases/download/v0.7.0/terrapolis-installer.exe","size":20,"state":"uploaded"}"#;
+        let uploading = r#"{"name":"terrapolis-installer.exe","browser_download_url":"https://github.com/o/r/releases/download/v0.7.0/terrapolis-installer.exe","size":20,"state":"open"}"#;
+        let empty = r#"{"name":"terrapolis-portable.exe","browser_download_url":"https://github.com/o/r/releases/download/v0.7.0/terrapolis-portable.exe","size":0}"#;
+
+        // Тег уже є, а збірка в CI триває: файлів немає, лише SHA256SUMS або файл ще вивантажується.
+        for assets in [String::new(), sums.to_string(), format!("{sums},{uploading},{empty}")] {
+            let info = release(&assets);
+            assert!(available_update(&info, "0.6.1", false).is_none(), "portable: {assets}");
+            assert!(available_update(&info, "0.6.1", true).is_none(), "installed: {assets}");
+        }
+
+        // Портативний файл з'явився: портативна версія бачить оновлення, встановлена — ще ні.
+        let info = release(&format!("{sums},{portable}"));
+        assert_eq!(available_update(&info, "0.6.1", false).map(|i| i.version.as_str()), Some("0.7.0"));
+        assert!(available_update(&info, "0.6.1", true).is_none());
+
+        // Обидва файли готові — оновлення бачать обидва режими, але не ті, хто вже на 0.7.0.
+        let info = release(&format!("{sums},{portable},{setup}"));
+        assert!(available_update(&info, "0.6.1", false).is_some());
+        assert!(available_update(&info, "0.6.1", true).is_some());
+        assert!(available_update(&info, "0.7.0", true).is_none());
+    }
+
+    #[test]
+    fn update_json_needs_a_download_url_for_the_mode() {
+        let info = parse_release(r#"{"version":"0.7.0","url":"https://mirror.example/terrapolis-portable.exe"}"#).unwrap();
+        assert!(available_update(&info, "0.6.1", false).is_some());
+        assert!(available_update(&info, "0.6.1", true).is_none());
+        let info = parse_release(r#"{"version":"0.7.0","installer_url":"https://mirror.example/terrapolis-installer.exe","url":""}"#).unwrap();
+        assert!(available_update(&info, "0.6.1", true).is_some());
+        assert!(available_update(&info, "0.6.1", false).is_none());
     }
 
     #[test]

@@ -1,7 +1,7 @@
 import { invoke } from "./api.js";
 import { initial, paintAvatar, projectIcons } from "./assets.js";
 import { el } from "./dom.js";
-import { lang, plural, t } from "./i18n.js";
+import { locale, plural, t } from "./i18n.js";
 import { loadProject, renderTop } from "./instances.js";
 import { setIsland } from "./island.js";
 import { renderMarkdown } from "./markdown.js";
@@ -47,7 +47,7 @@ let changelogToken = 0;
 export function changelogDate(iso) {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleDateString(lang === "en" ? "en-GB" : "uk-UA", { day: "2-digit", month: "short", year: "numeric" });
+  return date.toLocaleDateString(locale(), { day: "2-digit", month: "short", year: "numeric" });
 }
 const CL_ICONS = {
   github: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M19 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4"/></svg>',

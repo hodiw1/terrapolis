@@ -47,9 +47,7 @@ export const S = {
   phase: null,
   percent: 0,
   running: null,
-  /** Стан 3 розділеної кнопки: показано «Закрити гру? ✓ ✕». */
-  stopConfirm: false,
-  /** Гра закривається через «✓» (чекаємо stop_instance / подію game-state). */
+  /** Гра закривається кнопкою зупинки (чекаємо stop_instance / подію game-state). */
   stopping: false,
   updating: false,
   disk: [],

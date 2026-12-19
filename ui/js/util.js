@@ -10,13 +10,13 @@ export function errText(error) {
 export function formatSize(bytes) {
   if (!bytes && bytes !== 0) return "";
   const mb = bytes / MB;
-  if (mb >= 1024) return (mb / 1024).toFixed(mb >= 10240 ? 0 : 1).replace(".", lang === "uk" ? "," : ".") + " " + t("unit.gb");
+  if (mb >= 1024) return (mb / 1024).toFixed(mb >= 10240 ? 0 : 1).replace(".", lang === "en" ? "." : ",") + " " + t("unit.gb");
   return Math.max(1, Math.round(mb)) + " " + t("unit.mb");
 }
 export function formatRam(mb) {
   const gb = Math.round((mb / 1024) * 10) / 10;
   const text = String(gb);
-  return (lang === "uk" ? text.replace(".", ",") : text) + " " + t("unit.gb");
+  return (lang === "en" ? text : text.replace(".", ",")) + " " + t("unit.gb");
 }
 export function loaderName(loader) {
   const names = { vanilla: "Vanilla", fabric: "Fabric", forge: "Forge", neoforge: "NeoForge", quilt: "Quilt", horizon: "Horizon (Rust)" };
@@ -47,7 +47,7 @@ export function loaderIcon(loader, cls = "") {
   return `<span class="ldr${cls ? " " + cls : ""}" title="${esc(loaderName(key))}">${LOADER_ICONS[key] || LOADER_ICONS.vanilla}</span>`;
 }
 export function formatCount(n) {
-  if (n >= 1e6) return (Math.round(n / 1e5) / 10).toString().replace(".", lang === "uk" ? "," : ".") + "M";
+  if (n >= 1e6) return (Math.round(n / 1e5) / 10).toString().replace(".", lang === "en" ? "." : ",") + "M";
   if (n >= 1e3) return Math.round(n / 1e3) + "K";
   return String(n || 0);
 }

@@ -34,7 +34,7 @@ function stageText(stage) {
 }
 function decimal(value, digits = 1) {
   const text = value.toFixed(digits);
-  return lang === "uk" ? text.replace(".", ",") : text;
+  return lang === "en" ? text : text.replace(".", ",");
 }
 function formatDuration(ms) {
   const sec = ms / 1000;

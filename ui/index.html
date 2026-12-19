@@ -75,6 +75,7 @@
       <div class="seg seg-sm" id="obLang" role="radiogroup" aria-label="Language">
         <button type="button" data-lang="uk" role="radio">UKR</button>
         <button type="button" data-lang="en" role="radio">ENG</button>
+        <button type="button" data-lang="ru" role="radio" title="Русский">RUS</button>
       </div>
     </div>
 
@@ -308,26 +309,19 @@
             <p class="ram-note" id="ramNote" hidden></p>
 
             <div class="actions">
-              <!-- Головна кнопка. Коли гра запущена, натискання на неї питає: [Закрити гру? ✓ ✕] -->
+              <!-- Головна кнопка. Поки гра запущена, це лише індикатор стану: зупиняє гру окрема кнопка поруч. -->
               <div class="play-wrap" id="playWrap">
                 <button class="play" id="play" type="button" disabled>
                   <span class="play-ico" id="playIco" aria-hidden="true"></span>
                   <span class="play-text">
                     <span class="play-label" id="playLabel">…</span>
                     <span class="play-sub" id="playSub"></span>
-                    <span class="play-sub play-hint" data-i18n="play.stopHint">Натисніть, щоб зупинити</span>
                   </span>
                 </button>
-                <div class="play-confirm" id="playConfirm" role="group" aria-labelledby="playAsk" inert>
-                  <span class="play-ask" id="playAsk" data-i18n="play.stopAsk">Закрити гру?</span>
-                  <button class="play-sq play-yes" id="stopYes" type="button" data-i18n-title="play.stopYes" title="Так, закрити гру">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
-                  </button>
-                  <button class="play-sq play-no" id="stopNo" type="button" data-i18n-title="play.stopNo" title="Скасувати">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>
-                  </button>
-                </div>
               </div>
+              <button class="play-sq play-stop" id="stopBtn" type="button" hidden data-i18n-title="play.stop" data-i18n-aria="play.stop" title="Зупинити" aria-label="Зупинити">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m5.64 5.64 12.72 12.72"/></svg>
+              </button>
               <button class="icon-btn icon-btn-accent" id="modsBtn" type="button" hidden data-i18n-title="home.modsTitle" title="Моди, ресурс-паки й шейдери цієї збірки">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.7z"/><path d="M3.3 7 12 12l8.7-5M12 22V12"/></svg>
                 <span data-i18n="home.mods">Контент</span>
@@ -892,6 +886,7 @@
                 <div class="seg seg-sm" id="uiLangSeg" role="radiogroup">
                   <button type="button" data-lang="uk">UKR</button>
                   <button type="button" data-lang="en">ENG</button>
+                  <button type="button" data-lang="ru" title="Русский">RUS</button>
                 </div>
               </div>
               <div class="setting-row">

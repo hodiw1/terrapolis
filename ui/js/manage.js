@@ -1,7 +1,7 @@
 import { onPlay } from "./actions.js";
 import { invoke } from "./api.js";
 import { $, el } from "./dom.js";
-import { lang, t } from "./i18n.js";
+import { locale, t } from "./i18n.js";
 import { ICONS } from "./icons.js";
 import { selectInstance } from "./instances.js";
 import { setIsland } from "./island.js";
@@ -27,7 +27,7 @@ function dateText(ms) {
   if (!ms) return "—";
   const date = new Date(ms);
   if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleString(lang === "en" ? "en-GB" : "uk-UA", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  return date.toLocaleString(locale(), { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
 /** Рівень рядка журналу: log4j `[thread/LEVEL]`, `[LEVEL]`; стек-трейси успадковують рівень попереднього рядка. */

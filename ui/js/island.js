@@ -1,5 +1,5 @@
 import { el } from "./dom.js";
-import { DICT, lang, t } from "./i18n.js";
+import { DICT, lang, locale, t } from "./i18n.js";
 import { MOTION, SLIDE, SPRING, cascade, fadeIn, holdMotion, motion } from "./motion.js";
 import { S, current, motionMode } from "./state.js";
 import { loaderName } from "./util.js";
@@ -267,7 +267,7 @@ const clocks = new Map();
 function clock() {
   let format = clocks.get(lang);
   if (!format) {
-    format = new Intl.DateTimeFormat(lang === "en" ? "en-GB" : "uk-UA", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    format = new Intl.DateTimeFormat(locale(), { hour: "2-digit", minute: "2-digit", second: "2-digit" });
     clocks.set(lang, format);
   }
   return format;
@@ -332,8 +332,8 @@ let slide = null;
 let veil = null;
 
 // Зміна форми не чіпає макет: капсула одразу має новий розмір, а те, що видно, веде clip-path.
-// Поверхня (::before) і тінь (::after) на цей час більші за обидві форми — із запасом на відскок
-// пружини (--grow-x, --grow-y у style.css).
+// Поверхня (::before) на цей час більша за обидві форми — із запасом на відскок пружини
+// (--grow-x, --grow-y у style.css); тінь (::after) натомість щокадру має рівно видимий розмір.
 
 /** Відскок SPRING — до 5 % шляху. */
 const OVERSHOOT = 0.06;
@@ -393,7 +393,9 @@ function reshape(change) {
   const play = (node, look, pseudoElement) => parts.push(motion(node, [look(from), look(to)], MOTION.morph, { easing, pseudoElement }));
   const side = (width, box) => (width - box.w) / 2 + "px";
   play(wrap, (box) => ({ clipPath: `inset(0px ${side(full.w, box)} ${full.h - box.h}px round ${RADIUS})` }), "::before");
-  play(wrap, (box) => ({ transform: `scale(${box.w / full.w}, ${box.h / full.h})` }), "::after");
+  // Тінь clip-path не ріже, а scale сплющив би її заокруглення в прямокутник (артефакт у WebView2):
+  // шар тіні веде inset, тож box-shadow завжди йде за формою капсули. В кінці inset = -1px, як у style.css.
+  play(wrap, (box) => ({ inset: `-1px ${(to.w - box.w) / 2 - 1}px ${to.h - box.h - 1}px` }), "::after");
   // Напис ріжеться лише з боків: по висоті він уміщується завжди.
   play(head, (box) => ({ clipPath: `inset(0px ${side(headWidth, box)})` }));
   if (panelWidth) play(panel, (box) => ({ clipPath: `inset(0px ${side(panelWidth, box)} ${panelBottom - box.h}px round 0px 0px ${RADIUS} ${RADIUS})` }));

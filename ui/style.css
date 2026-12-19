@@ -283,7 +283,7 @@ svg {
 
 /* На суцільній заливці акцентне кільце зливалося б із нею: беремо колір напису й лишаємо
    смужку заливки зовні — інакше темне кільце зникало б на темному тлі. */
-:is(.play, .play-yes, .btn-primary, .btn-danger-solid):focus-visible {
+:is(.play, .btn-primary, .btn-danger-solid):focus-visible {
   outline-color: currentColor;
   outline-offset: -5px;
 }
@@ -308,7 +308,6 @@ svg {
 .top-project-name,
 .top-profile-text small,
 .island-text,
-.play-ask,
 .progress-file,
 .mod-info b,
 .inst-info b,
@@ -1564,13 +1563,6 @@ input.invalid {
   font-size: calc(10.5px * var(--ui-scale));
 }
 
-/* Під курсором статус «зараз граємо» змінюється на підказку «Натисніть, щоб зупинити». */
-.play:not(.running) .play-hint,
-.play.running:not(:hover, :focus-visible) .play-hint,
-.play.running:is(:hover, :focus-visible) #playSub {
-  display: none;
-}
-
 .play:disabled {
   opacity: 0.55;
 }
@@ -1579,11 +1571,16 @@ input.invalid {
   opacity: 1;
 }
 
-/* Поки гра запущена (.split), сама .play відкриває підтвердження (.confirm): «Закрити гру? ✓ ✕»
-   лягає точно на її місце, тож розмір кнопки не змінюється. */
+/* Поки гра запущена (.split), .play — лише індикатор стану (disabled, але не тьмяніє), а гру зупиняє
+   окрема квадратна кнопка з бар'єром одразу праворуч від неї. */
 .play-wrap {
   position: relative;
   display: inline-flex;
+}
+
+.play.running:disabled {
+  opacity: 1;
+  cursor: default;
 }
 
 .play-sq {
@@ -1605,100 +1602,38 @@ input.invalid {
   transition-duration: var(--t-press);
 }
 
-/* Кнопка тане, на її місці — питання і ✓ / ✕ */
-.play-wrap.confirm > .play {
-  opacity: 0;
-  transform: scale(0.96);
-  pointer-events: none;
-}
-
-.play-confirm {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  gap: calc(6px * var(--ui-scale));
-  padding: 0 calc(6px * var(--ui-scale)) 0 calc(12px * var(--ui-scale));
-  border-radius: var(--r);
-  color: var(--text);
+.play-stop {
+  width: var(--play-h);
+  height: var(--play-h);
+  color: var(--danger);
   background: var(--danger-soft);
   border: 1px solid var(--danger-line);
-  opacity: 0;
-  transform: translate3d(0.9rem, 0, 0);
-  pointer-events: none;
-  transition: opacity var(--mid) var(--ease), transform var(--mid) var(--ease-slide);
+  transition: transform var(--fast) var(--ease), background var(--fast) var(--ease), color var(--fast) var(--ease);
 }
 
-.play-wrap.confirm .play-confirm {
-  opacity: 1;
-  transform: none;
-  pointer-events: auto;
-}
-
-.play-ask {
-  flex: 1;
-  min-width: 0;
-  font-size: calc(13px * var(--ui-scale));
-  font-weight: 700;
-}
-
-/* ✓ і ✕ з'являються з легкою затримкою один за одним */
-.play-confirm .play-sq {
-  width: calc(34px * var(--ui-scale));
-  height: calc(34px * var(--ui-scale));
-  border-radius: var(--r-sm);
-  opacity: 0;
-  transform: scale(0.9);
-  transition: opacity var(--mid) var(--ease), transform var(--t-spring) var(--ease-spring);
-}
-
-.play-wrap.confirm .play-confirm .play-sq {
-  opacity: 1;
-  transform: none;
-  transition-delay: var(--stagger-step);
-}
-
-.play-wrap.confirm .play-confirm .play-no {
-  transition-delay: calc(2 * var(--stagger-step));
-}
-
-.play-wrap.confirm .play-confirm .play-sq:active {
-  transform: scale(0.95);
-  transition-duration: var(--t-press);
-  transition-delay: 0ms;
-}
-
-.btn-danger-solid, .play-yes {
+.play-stop:hover:not(:disabled) {
   color: #fff;
   background: var(--danger);
+  border-color: var(--danger);
 }
 
-.play-yes:hover:not(:disabled) {
-  background: var(--danger-hover);
-}
-
-.play-no {
-  color: var(--text);
-  background: var(--surface-3);
-  border: 1px solid var(--line-2);
-}
-
-.play-no:hover:not(:disabled) {
-  background: var(--surface-4);
+.btn-danger-solid {
+  color: #fff;
+  background: var(--danger);
 }
 
 .play-sq:disabled {
   opacity: 0.55;
 }
 
-/* Поки гра закривається — на ✓ крутиться індикатор */
-.play-yes .btn-spin {
+/* Поки гра закривається — на кнопці зупинки крутиться індикатор */
+.play-stop .btn-spin {
   display: block;
   width: 1.1rem;
   height: 1.1rem;
   border-width: 2px;
-  border-color: rgba(255, 255, 255, 0.35);
-  border-top-color: #fff;
+  border-color: var(--danger-line);
+  border-top-color: var(--danger);
 }
 
 .icon-btn {
@@ -6822,7 +6757,9 @@ input[type="text"].ac-code.is-masked {
 }
 
 /* Плаваюча капсула: темна поверхня в обох темах. Поверхня (::before) й тінь (::after) — окремі шари:
-   js/island.js веде форму через clip-path і scale, а макет змінюється один раз, на старті. */
+   js/island.js веде поверхню через clip-path, а тінь — через inset самого ::after: clip-path тінь
+   не ріже, а scale сплющив би її заокруглення в прямокутник. Не filter: drop-shadow на обгортці —
+   він зробив би її коренем фону, і backdrop-filter скла в «Прозорості» перестав би бачити тло. */
 .island-layer {
   .island-wrap {
     --text: #f3f5f8;
@@ -9175,10 +9112,11 @@ input[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr
 /* Сім кнопок і «Грати» не стають в один рядок — головна кнопка лишається компактною, але у власному:
    решту рядка займає її поле. Поки гра запущена, вона ширша, тож і межа вища. */
 @container (max-width: 44.7rem) {
+  /* кнопка зупинки лишається в рядку поруч, тож і її місце (з проміжком) не віддаємо */
   .actions > .play-wrap.split {
     --w: calc(240px * var(--ui-scale));
     flex: 0 0 var(--w);
-    margin-right: calc(100% - var(--w));
+    margin-right: calc(100% - var(--w) - var(--play-h) - 8px * var(--ui-scale) - 1px);
   }
 }
 
@@ -10407,7 +10345,7 @@ input[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr
       }
     }
 
-    > :is(.play-wrap, #modsBtn, #coopBtn, #manageBtn) {
+    > :is(.play-wrap, #stopBtn, #modsBtn, #coopBtn, #manageBtn) {
       order: -1;
     }
 

@@ -1,7 +1,7 @@
 import { invoke } from "./api.js";
 import { el } from "./dom.js";
 import { Dropdown } from "./dropdown.js";
-import { lang, t } from "./i18n.js";
+import { locale, t } from "./i18n.js";
 import { ICONS } from "./icons.js";
 import { renderList } from "./instances.js";
 import { clearIslandHistory, setIsland } from "./island.js";
@@ -105,7 +105,7 @@ export function onAccSegKey(event) {
 function formatDate(iso) {
   const date = iso ? new Date(iso) : null;
   if (!date || Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleDateString(lang === "en" ? "en-GB" : "uk-UA", { day: "numeric", month: "long", year: "numeric" });
+  return date.toLocaleDateString(locale(), { day: "numeric", month: "long", year: "numeric" });
 }
 function paintAccountFacts() {
   const d = ACC.details;
