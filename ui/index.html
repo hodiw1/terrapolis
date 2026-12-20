@@ -719,6 +719,17 @@
               </label>
             </div>
 
+            <div class="card glass" id="settings-lan">
+              <h3 data-i18n="set.lanTitle">Гра з друзями по мережі</h3>
+              <label class="toggle-row" for="offlineLan">
+                <span class="toggle-text">
+                  <b data-i18n="set.offlineLan">Гра по локальній мережі (LAN) без ліцензії</b>
+                  <small data-i18n="set.offlineLanHint">Дозволяє друзям підключатися до вашого світу через Radmin VPN або Porthole без помилки сесії, навіть на чистій Vanilla</small>
+                </span>
+                <span class="switch"><input type="checkbox" id="offlineLan" checked><span></span></span>
+              </label>
+            </div>
+
             <div class="card glass" id="settings-skins">
               <h3 data-i18n="set.skinsTitle">Скіни та консоль гри</h3>
               <label class="toggle-row" for="skinOpt">
@@ -1102,6 +1113,7 @@
                 <li><a href="#settings-graphics" data-target="settings-graphics" data-section="settings-game" data-i18n="settings.graphics">Пресет графіки</a></li>
                 <li><a href="#settings-gpu" data-target="settings-gpu" data-section="settings-game" data-i18n="gpu.nav">Відеокарта</a></li>
                 <li><a href="#settings-autolaunch" data-target="settings-autolaunch" data-section="settings-game" data-i18n="set.navAutoLaunch">Автозапуск гри</a></li>
+                <li><a href="#settings-lan" data-target="settings-lan" data-section="settings-game" data-i18n="set.navLan">LAN без ліцензії</a></li>
                 <li><a href="#settings-skins" data-target="settings-skins" data-section="settings-game" data-i18n="set.navSkins">Скіни та консоль</a></li>
               </ol>
             </li>

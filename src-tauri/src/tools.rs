@@ -338,7 +338,7 @@ pub async fn setup_coop(
     let mut groups = Vec::new();
     for (name, group) in features::coop_groups(internet, offline_friend, voice, &spec.minecraft_version, &spec.loader) {
         // Forge 1.12.2: перевірена локальна копія LAN-мода замість Modrinth.
-        if name == "offline" && custom::copy_local_lan_mod(&paths, &instance_id, &spec).await {
+        if name == "offline" && features::copy_local_lan_mod(&paths, &instance_id, &spec).await {
             report.installed.push("lanserverproperties".into());
             continue;
         }

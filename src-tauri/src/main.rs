@@ -22,6 +22,7 @@ mod import_pack;
 mod inspector;
 mod instance;
 mod java;
+mod lan_agent;
 mod launch;
 mod loaders;
 mod manage;

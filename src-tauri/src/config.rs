@@ -198,6 +198,10 @@ pub struct Config {
     /// Кнопка «Консоль гри» на головному екрані (журнал stdout/stderr у реальному часі).
     #[serde(default)]
     pub show_console: bool,
+    /// «Гра по локальній мережі (LAN) без ліцензії»: Java-збірки запускаються з вбудованим
+    /// `terrapolis-lan-agent.jar`, який вимикає online-mode LAN-світу (див. [`crate::lan_agent`]).
+    #[serde(default = "default_true")]
+    pub allow_offline_lan: bool,
 }
 
 /// Поточна версія правил вибору відеокарти (див. [`Config::gpu_schema`]).
@@ -255,6 +259,7 @@ impl Default for Config {
             gpu_schema: GPU_SCHEMA,
             skin_optimization: true,
             show_console: false,
+            allow_offline_lan: true,
         }
     }
 }

@@ -1,0 +1,7 @@
+Manifest-Version: 1.0
+Premain-Class: dev.terrapolis.lan.LanOfflineAgent
+Agent-Class: dev.terrapolis.lan.LanOfflineAgent
+Can-Redefine-Classes: true
+Can-Retransform-Classes: true
+Implementation-Title: Terrapolis LAN agent
+Implementation-Version: 1.0

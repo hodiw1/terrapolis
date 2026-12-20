@@ -13,9 +13,11 @@ use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+use crate::custom::CustomSpec;
 use crate::error::Result;
 use crate::mods::{ContentKind, Target};
-use crate::util::Checksum;
+use crate::paths::Paths;
+use crate::util::{verify_file, Checksum};
 
 /// Група альтернатив: тип контенту й slug-и Modrinth у порядку спроб.
 #[derive(Clone, Debug, PartialEq)]
@@ -52,7 +54,73 @@ pub fn module_groups(module: &str, minecraft_version: &str, loader: &str) -> Opt
 }
 
 fn lan_group(minecraft_version: &str, loader: &str) -> Group {
-    Group { kind: ContentKind::Mod, projects: crate::custom::lan_mod_projects(minecraft_version, loader) }
+    Group { kind: ContentKind::Mod, projects: lan_mod_projects(minecraft_version, loader) }
+}
+
+// ───────────────────────────── LAN-моди (модуль «Гра з друзями», майстер «Гра з другом») ─────────────────────────────
+//
+// У вікні створення збірки LAN-мода більше немає: online-mode «Відкрити для мережі» вимикає
+// вбудований `crate::lan_agent` на будь-якій збірці. Моди лишаються як явний вибір у цих інструментах.
+
+/// Моди для спільної гри по LAN з вимкненням online-mode (slug на Modrinth), у порядку спроб:
+/// жоден не покриває все, тож ставиться перший, що має файл під версію гри й завантажувач.
+/// `lan-server-properties` — Forge/NeoForge; `lan-properties` — Forge/NeoForge без бібліотек і Fabric
+/// з Fabric API; `custom-lan` і `offlinelan` — Fabric/Quilt.
+pub const LAN_MOD_PROJECTS: [&str; 4] = ["lan-server-properties", "lan-properties", "custom-lan", "offlinelan"];
+
+/// Каскад для конкретної збірки. `lan-properties` пропускаємо там, де Modrinth пропонує файл,
+/// який не запуститься: Forge 1.12 (потрібен Mixin, а в jar і залежностях його немає) та NeoForge
+/// до 1.21.1 (jar вимагає NeoForge 21.1.200+).
+pub fn lan_mod_projects(minecraft_version: &str, loader: &str) -> Vec<&'static str> {
+    let mc = minecraft_version;
+    let broken = match loader {
+        "forge" => mc == "1.12" || mc.starts_with("1.12."),
+        "neoforge" => mc == "1.21" || mc.starts_with("1.20."),
+        _ => false,
+    };
+    LAN_MOD_PROJECTS
+        .into_iter()
+        .filter(|project| !(broken && *project == "lan-properties"))
+        .collect()
+}
+
+/// Локальний LAN-мод для Minecraft 1.12.2 (Forge), якого немає на Modrinth.
+const LAN_MOD_FILE: &str = "lanserverproperties-1.0.jar";
+/// Копіюємо лише відомий файл: сусідня збірка могла прийти від друга чи з чужого архіву.
+const LAN_MOD_SHA1: &str = "2afe8181d301fefffad17b06ef54b79ad8158a40";
+
+/// `lanserverproperties-1.0.jar` — це Forge-мод для 1.12.2; в інших збірках він не запрацює.
+fn lan_fallback_fits(minecraft_version: &str, loader: &str) -> bool {
+    minecraft_version == "1.12.2" && loader == "forge"
+}
+
+/// Копія LAN-мода з `mods/` інших збірок (у debug-збірці — ще й з `manifest-builder/assets`).
+async fn find_local_lan_mod(paths: &Paths) -> Option<std::path::PathBuf> {
+    let mut candidates = Vec::new();
+    if cfg!(debug_assertions) {
+        let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../manifest-builder/assets");
+        candidates.push(assets.join(LAN_MOD_FILE));
+    }
+    if let Ok(mut entries) = tokio::fs::read_dir(&paths.instances).await {
+        while let Ok(Some(entry)) = entries.next_entry().await {
+            candidates.push(entry.path().join("mods").join(LAN_MOD_FILE));
+        }
+    }
+    let checksum = Checksum::Sha1(LAN_MOD_SHA1.to_string());
+    candidates.into_iter().find(|path| verify_file(path, &checksum))
+}
+
+/// Шлях без Modrinth: копіює локальний LAN-мод у збірку, якщо він їй підходить.
+pub async fn copy_local_lan_mod(paths: &Paths, id: &str, spec: &CustomSpec) -> bool {
+    if !lan_fallback_fits(&spec.minecraft_version, &spec.loader) {
+        return false;
+    }
+    let Some(source) = find_local_lan_mod(paths).await else {
+        return false;
+    };
+    let mods = paths.instance_dir(id).join("mods");
+    tokio::fs::create_dir_all(&mods).await.is_ok()
+        && tokio::fs::copy(source, mods.join(LAN_MOD_FILE)).await.is_ok()
 }
 
 /// «Гра з другом»: що поставити для обраних галочок.
@@ -286,8 +354,42 @@ mod tests {
         assert_eq!(names, ["internet", "offline", "voice"]);
         assert_eq!(all[0].1.projects, ["e4mc"]);
         assert_eq!(all[2].1.projects, ["simple-voice-chat"]);
-        assert_eq!(all[1].1.projects, crate::custom::lan_mod_projects("1.20.1", "forge"));
+        assert_eq!(all[1].1.projects, lan_mod_projects("1.20.1", "forge"));
         assert!(coop_groups(false, false, false, "1.20.1", "forge").is_empty());
+    }
+
+    #[test]
+    fn lan_properties_is_skipped_where_its_jar_cannot_load() {
+        for project in LAN_MOD_PROJECTS {
+            assert!(crate::mods::check_api_id(project).is_ok(), "{project}");
+        }
+        for (mc, loader) in [("1.12.2", "forge"), ("1.20.1", "neoforge"), ("1.20.4", "neoforge"), ("1.21", "neoforge")] {
+            let projects = lan_mod_projects(mc, loader);
+            assert_eq!(projects, ["lan-server-properties", "custom-lan", "offlinelan"], "{loader} {mc}");
+        }
+        for (mc, loader) in [("1.20.1", "forge"), ("1.21.8", "forge"), ("1.21.1", "neoforge"), ("1.21.4", "neoforge"), ("1.20.1", "fabric")] {
+            assert_eq!(lan_mod_projects(mc, loader), LAN_MOD_PROJECTS, "{loader} {mc}");
+        }
+    }
+
+    #[test]
+    fn lan_fallback_is_only_for_forge_1_12_2() {
+        assert!(lan_fallback_fits("1.12.2", "forge"));
+        assert!(!lan_fallback_fits("1.12.2", "vanilla"));
+        assert!(!lan_fallback_fits("1.20.1", "forge"));
+        assert!(!lan_fallback_fits("1.21.1", "fabric"));
+    }
+
+    #[tokio::test]
+    async fn lan_fallback_ignores_a_file_with_a_foreign_hash() {
+        let root = std::env::temp_dir().join(format!("tp-lan-{}", crate::config::new_id()));
+        let paths = Paths::build(root.clone(), root.clone());
+        let mods = paths.instance_dir("other").join("mods");
+        std::fs::create_dir_all(&mods).unwrap();
+        std::fs::write(mods.join(LAN_MOD_FILE), b"not the real mod").unwrap();
+        let found = find_local_lan_mod(&paths).await;
+        let _ = std::fs::remove_dir_all(&root);
+        assert!(found.is_none_or(|path| !path.starts_with(&root)));
     }
 
     #[test]

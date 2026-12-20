@@ -104,6 +104,9 @@ pub struct LaunchRequest<'a> {
     pub presence: Option<PlaySession>,
     /// «Зайти на сервер»: одразу підключитися до (host, port) після запуску.
     pub server: Option<(String, u16)>,
+    /// Розпакований `terrapolis-lan-agent.jar` («Гра по LAN без ліцензії» увімкнено, див.
+    /// [`crate::lan_agent`]). `None` — вимкнено або jar записати не вдалося.
+    pub lan_agent: Option<PathBuf>,
 }
 
 /// Аргументи автопідключення до сервера. Minecraft 1.20+ має Quick Play
@@ -178,9 +181,11 @@ fn expand(argument: &Argument, vars: &HashMap<&'static str, String>) -> Vec<Stri
 ///
 /// Minecraft Usage Guidelines: лаунчер не модифікує оригінальні бібліотеки Mojang —
 /// `authlib` та решта завантажуються з libraries.minecraft.net з перевіркою SHA-1 і
-/// потрапляють у classpath як є; жодних `-javaagent`, authlib-injector чи патчів класів.
+/// потрапляють у classpath як є; жодного authlib-injector чи патчів файлів.
 /// Офлайн-вхід працює виключно через стандартні аргументи запуску клієнта:
 /// `--username`, `--uuid` (офлайн-UUID з ніка), `--accessToken 0`, `--userType legacy`.
+/// Єдиний `-javaagent` — власний [`crate::lan_agent`] (якщо гравець не вимкнув його в
+/// налаштуваннях): лише в пам'яті вимикає online-mode LAN-світу, нічого не змінюючи на диску.
 fn java_command(paths: &Paths, game_dir: &Path, a: &JavaGame, request: &LaunchRequest) -> Result<Command> {
     let mut entries: Vec<String> = a.classpath.iter().map(|p| path_str(p)).collect();
     entries.push(path_str(&a.client_jar));
@@ -233,6 +238,11 @@ fn java_command(paths: &Paths, game_dir: &Path, a: &JavaGame, request: &LaunchRe
     if !jvm.iter().any(|x| x == "-cp" || x == "-classpath") {
         jvm.push("-cp".to_string());
         jvm.push(classpath_str.clone());
+    }
+    // Останнім із JVM-аргументів, тобто перед головним класом — однаково для Vanilla і всіх
+    // завантажувачів (агент сам знаходить клас сервера за вмістом, а не за назвою).
+    if let Some(agent) = &request.lan_agent {
+        jvm.push(crate::lan_agent::jvm_arg(agent));
     }
 
     let mut game: Vec<String> = Vec::new();
@@ -608,5 +618,75 @@ mod tests {
         assert_eq!(server_args(&modern, "::1", 25570), ["--quickPlayMultiplayer", "[::1]:25570"]);
         let legacy = version(r#"{"id":"1.12.2","minecraftArguments":"--username ${auth_player_name}"}"#);
         assert_eq!(server_args(&legacy, "play.ua", 25570), ["--server", "play.ua", "--port", "25570"]);
+    }
+
+    fn game(json: &str) -> JavaGame {
+        JavaGame {
+            version: version(json),
+            java: PathBuf::from("javaw.exe"),
+            classpath: vec![PathBuf::from("lib.jar")],
+            client_jar: PathBuf::from("client.jar"),
+            natives_dir: PathBuf::from("natives"),
+            assets: AssetsInfo { index_id: "17".into(), game_assets: PathBuf::from("assets") },
+            mc: "1.20.1".into(),
+            java_major: 17,
+        }
+    }
+
+    fn args(paths: &Paths, game: &JavaGame, agent: Option<PathBuf>) -> Vec<String> {
+        let request = LaunchRequest {
+            instance_id: "pack",
+            nickname: "Steve",
+            ram_mb: 4096,
+            gpu_preference: "auto",
+            recommended_ram_mb: None,
+            presence: None,
+            server: None,
+            lan_agent: agent,
+        };
+        let command = java_command(paths, Path::new("game"), game, &request).unwrap();
+        command.as_std().get_args().map(|arg| arg.to_string_lossy().to_string()).collect()
+    }
+
+    /// Vanilla, Fabric і Forge (1.17+ з module path): `-javaagent` — серед JVM-аргументів, перед
+    /// головним класом; без агента (налаштування вимкнено) — його немає зовсім.
+    #[tokio::test]
+    async fn lan_agent_goes_before_the_main_class_for_every_loader() {
+        let root = std::env::temp_dir().join(format!("tp-launch-{}", crate::config::new_id()));
+        let paths = Paths::build(root.clone(), root.clone());
+        let agent = crate::lan_agent::ensure(&paths).await.expect("agent unpacked");
+        let unpacked = std::fs::read(&agent).unwrap();
+
+        let packs = [
+            ("vanilla", r#"{"id":"1.20.1","mainClass":"net.minecraft.client.main.Main",
+                "arguments":{"game":["--username","${auth_player_name}"],"jvm":["-cp","${classpath}"]}}"#),
+            ("fabric", r#"{"id":"fabric-loader-0.16.10-1.20.1","mainClass":"net.fabricmc.loader.impl.launch.knot.KnotClient",
+                "arguments":{"game":["--username","${auth_player_name}"],"jvm":["-DFabricMcEmu= net.minecraft.client.main.Main ","-cp","${classpath}"]}}"#),
+            ("forge", r#"{"id":"1.20.1-forge-47.4.28","mainClass":"cpw.mods.bootstraplauncher.BootstrapLauncher",
+                "arguments":{"game":["--launchTarget","forgeclient"],"jvm":["-p","${library_directory}/a.jar","--add-modules","ALL-MODULE-PATH",
+                "--add-opens","java.base/java.util.jar=cpw.mods.securejarhandler","-cp","${classpath}"]}}"#),
+            ("forge-1.12.2", r#"{"id":"1.12.2-forge-14.23.5.2860","mainClass":"net.minecraft.launchwrapper.Launch",
+                "minecraftArguments":"--username ${auth_player_name} --tweakClass net.minecraftforge.fml.common.launcher.FMLTweaker"}"#),
+        ];
+        let mut checked = Vec::new();
+        for (loader, json) in packs {
+            let game = game(json);
+            let main = game.version.main_class.clone().unwrap();
+            let with = args(&paths, &game, Some(agent.clone()));
+            let flag = crate::lan_agent::jvm_arg(&agent);
+            let at = with.iter().position(|arg| *arg == flag);
+            let main_at = with.iter().position(|arg| *arg == main);
+            checked.push((loader, at.is_some() && at < main_at, with.iter().filter(|a| a.starts_with("-javaagent:")).count()));
+
+            let without = args(&paths, &game, None);
+            assert!(!without.iter().any(|arg| arg.starts_with("-javaagent:")), "{loader}: {without:?}");
+            assert_eq!(without.len() + 1, with.len(), "{loader}");
+        }
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(unpacked, crate::lan_agent::AGENT_JAR);
+        for (loader, before_main, count) in checked {
+            assert!(before_main, "{loader}: -javaagent must precede the main class");
+            assert_eq!(count, 1, "{loader}");
+        }
     }
 }

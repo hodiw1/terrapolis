@@ -480,10 +480,12 @@ function bindEvents() {
       setIsland("error", errText(error));
     }
   });
-  // Оптимізація скінів (конфіг CustomSkinLoader) і кнопка «Консоль гри» на головному екрані.
+  // Оптимізація скінів (конфіг CustomSkinLoader), кнопка «Консоль гри» на головному екрані
+  // і LAN без ліцензії (вбудований Java-агент для «Відкрити для мережі»).
   for (const [inputId, key, on, off] of [
     ["skinOpt", "skin_optimization", "set.skinOptOn", "set.skinOptOff"],
-    ["showConsole", "show_console", "set.consoleOn", "set.consoleOff"]
+    ["showConsole", "show_console", "set.consoleOn", "set.consoleOff"],
+    ["offlineLan", "allow_offline_lan", "set.offlineLanOn", "set.offlineLanOff"]
   ]) {
     $(inputId).addEventListener("change", async (event) => {
       const value = event.target.checked;
@@ -500,6 +502,7 @@ function bindEvents() {
   document.addEventListener("settings:refresh", () => {
     $("skinOpt").checked = S.settings?.skin_optimization !== false;
     $("showConsole").checked = Boolean(S.settings?.show_console);
+    $("offlineLan").checked = S.settings?.allow_offline_lan !== false;
   });
   el.autoLaunch.addEventListener("change", async () => {
     const on = el.autoLaunch.checked;

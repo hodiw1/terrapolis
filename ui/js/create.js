@@ -12,27 +12,15 @@ import { isShown, settled } from "./motion.js";
 import { S } from "./state.js";
 import { toast } from "./toast.js";
 import { closeModal, errHuman, openModal } from "./ui.js";
-import { HORIZON_MC, esc, isHorizon, loaderIcon, loaderName, runsJavaMods } from "./util.js";
+import { HORIZON_MC, esc, isHorizon, loaderIcon, loaderName } from "./util.js";
 import { FILTER_KEYS, getVersionFilter, setVersionFilter } from "./vfilter.js";
 import { applyVisibility, bindPackIconPicker, bindVisibilitySeg, packIconPicker, setPackIconLetter, visibilitySeg } from "./visibility.js";
 
 /* власна збірка: будь-яка версія Minecraft + завантажувач */
 
+/* Перемикачів модів немає: CustomSkinLoader бекенд ставить сам у кожну збірку із завантажувачем,
+   а LAN без ліцензії забезпечує вбудований Java-агент під час запуску (Налаштування → Гра). */
 const CUSTOM_LOADERS = ["vanilla", "fabric", "forge", "neoforge", "quilt", "horizon"];
-/** Перемикачі модів: ключ стану у формі та id чекбокса. Порядок CUSTOM_LOADERS — пріоритет автовибору. */
-const MOD_TOGGLES = [
-  { key: "skinMod", id: "cSkinMod" },
-  { key: "lanMod", id: "cLanMod" }
-];
-/** Компактна картка мода: назва й перемикач в одному рядку, під ними короткий опис. */
-function modCard(id, key) {
-  return `<section class="create-step mod-card" title="${esc(t(key + "Tip"))}">
-          <label class="mod-toggle" for="${id}">
-            <span class="mod-head"><span class="mod-title">${esc(t(key))}</span><span class="switch"><input type="checkbox" id="${id}"><span></span></span></span>
-            <span class="hint mod-hint">${esc(t(key + "Hint"))}</span>
-          </label>
-        </section>`;
-}
 /** Тип версії Mojang → перемикач фільтра над списком. */
 const CHIP_OF_KIND = { release: "releases", snapshot: "snapshots", old_beta: "old", old_alpha: "old" };
 const chipOf = (version) => CHIP_OF_KIND[version.kind] || "releases";
@@ -85,11 +73,8 @@ function loaderItems(allowed) {
 export async function openCreateDialog() {
   if (!S.view || S.busy) return;
   // Vanilla за замовчуванням: найпростіший старт, завантажувач — лише якщо гравець його обрав.
-  // skinMod / lanMod — стан перемикачів; optOut — моди, які гравець сам вимкнув у цьому вікні;
-  // autoLoader — завантажувач обрано не вручну, а перемикачем мода.
   let vf = getVersionFilter();
-  const form = { loader: "vanilla", visibility: "private", icon: null, skinMod: false, lanMod: false, autoLoader: false };
-  const optOut = new Set();
+  const form = { loader: "vanilla", visibility: "private", icon: null };
   let created = null;
   let loaderSeq = 0;
   // Усі версії Mojang (null — ще вантажаться) і підтримка: завантажувач → Set версій гри (null — ще невідомо).
@@ -133,10 +118,6 @@ export async function openCreateDialog() {
             <div class="swap-hints"><span class="hint" data-when="on">${esc(t("create.loaderHint"))}</span><span class="hint" data-when="off">${esc(t("create.loaderVanilla"))}</span></div>
           </div>
         </section>
-        <div class="mod-toggles">
-        ${modCard("cSkinMod", "create.skinMod")}
-        ${modCard("cLanMod", "create.lanMod")}
-        </div>
         <section class="create-zip" id="cZip">
           <span class="create-zip-ico" aria-hidden="true">${ICONS.archive}</span>
           <span class="create-zip-text"><b>${esc(t("create.zipTitle"))}</b><small>${esc(t("create.zipText"))}</small></span>
@@ -177,20 +158,6 @@ export async function openCreateDialog() {
     const hint = field.querySelector('[data-when="on"]');
     if (hint) hint.textContent = t(isHorizon(form.loader) ? "create.horizonHint" : "create.loaderHint");
   };
-  /** Horizon (Rust) не запускає .jar-модів — картки модів лишаються на місці, але заблоковані з поясненням. */
-  const syncModToggles = () => {
-    const locked = isHorizon(form.loader);
-    for (const { key, id } of MOD_TOGGLES) {
-      const input = $(id);
-      if (!input) continue;
-      input.checked = form[key];
-      input.disabled = locked;
-      const card = input.closest(".mod-card");
-      card.classList.toggle("is-locked", locked);
-      card.title = t(locked ? "create.horizonNoMods" : "create." + key + "Tip");
-      card.querySelector(".mod-hint").textContent = t(locked ? "create.horizonNoMods" : "create." + key + "Hint");
-    }
-  };
   const fetchLoaderVersions = (loader, mc) => invoke("loader_versions", { loader, minecraftVersion: mc });
   const showLoaderVersions = (list) => {
     const preferred = list.find((v) => v.recommended) || list[0];
@@ -208,12 +175,8 @@ export async function openCreateDialog() {
     if (rejected.has(pair(loader, mc))) return false;
     return support?.[loader]?.has(mc) ?? (!isHorizon(loader) || mc === HORIZON_MC);
   };
-  const modsWanted = () => MOD_TOGGLES.some(({ key }) => form[key]);
   const resetToVanilla = () => {
     form.loader = "vanilla";
-    form.autoLoader = false;
-    for (const { key } of MOD_TOGGLES) form[key] = false;
-    syncModToggles();
   };
   /** «1. Версія гри»: лише версії, які підтримує завантажувач; перемикачі без жодної версії сховано. */
   const syncGame = () => {
@@ -249,51 +212,6 @@ export async function openCreateDialog() {
     if (!support) loaderDd.setPending(true);
     updateNamePlaceholder();
   };
-  /** Мод увімкнено без придатного завантажувача: перший, що підтримує цю версію гри (Fabric → Forge → NeoForge → Quilt). */
-  const autoPickLoader = async () => {
-    const mc = mcDd.value;
-    const my = ++loaderSeq;
-    const candidates = CUSTOM_LOADERS.filter((loader) => runsJavaMods(loader) && supports(loader, mc));
-    const select = (loader) => {
-      form.loader = loader;
-      sync();
-    };
-    form.autoLoader = true;
-    showError("");
-    let failure = null;
-    let answered = !candidates.length;
-    if (candidates.length) {
-      // Одразу прибираємо Vanilla, щоб «Створити» під час пошуку не зібрала збірку без модів.
-      select(candidates[0]);
-      setLoaderVersionActive(true);
-      startLoaderLoading();
-      // Список версій гри ще вантажиться — loadMc потім сам викличе loadLoaderVersions.
-      if (!mc) return;
-    }
-    for (const loader of candidates) {
-      let list = [];
-      try {
-        list = await fetchLoaderVersions(loader, mc);
-        answered = true;
-      } catch (error) {
-        // Meta-сервери Fabric і Quilt на непідтримувану версію відповідають помилкою — пробуємо далі.
-        failure = error;
-      }
-      if (my !== loaderSeq) return;
-      if (!list.length) continue;
-      await settled();
-      if (my !== loaderSeq) return;
-      select(loader);
-      loadedPair = pair();
-      showLoaderVersions(list);
-      return;
-    }
-    // Жоден не підійшов — назад на Vanilla.
-    resetToVanilla();
-    sync();
-    setLoaderVersionActive(false);
-    showError(answered || !failure ? t("create.noModLoader", { version: mc }) : errHuman(failure));
-  };
   const loadLoaderVersions = async () => {
     if (!$("cLvField")) return;
     const vanilla = form.loader === "vanilla";
@@ -312,7 +230,7 @@ export async function openCreateDialog() {
       failure = error;
     }
     if (my !== loaderSeq) return;
-    if (!list.length && (form.autoLoader || !failure)) {
+    if (!list.length && !failure) {
       // Завантажувач не має збірок для цієї версії гри: не лишаємо його обраним.
       if (!failure) rejected.add(pair());
       return leaveLoader();
@@ -322,9 +240,8 @@ export async function openCreateDialog() {
     showLoaderVersions(list);
     if (failure) showError(errHuman(failure));
   };
-  /** Обраний завантажувач не підтримує версію гри: найближчий сумісний, якщо потрібен мод, інакше Vanilla. */
+  /** Обраний завантажувач не підтримує версію гри: назад на Vanilla. */
   const leaveLoader = () => {
-    if (modsWanted()) return autoPickLoader();
     resetToVanilla();
     sync();
     return loadLoaderVersions();
@@ -352,8 +269,6 @@ export async function openCreateDialog() {
     await settled();
     if (!mcDd.root.isConnected) return;
     support = Object.fromEntries(Object.entries(games).map(([loader, versions]) => [loader, new Set(versions)]));
-    // Мод увімкнули раніше, ніж стало відомо, хто підтримує цю версію гри, — підбираємо ще раз.
-    if (form.autoLoader && !supports(form.loader, mcDd.value)) return autoPickLoader();
     sync();
     if (pair() !== loadedPair) loadLoaderVersions();
   };
@@ -365,10 +280,6 @@ export async function openCreateDialog() {
   };
   loaderDd.opts.onChange = (value) => {
     form.loader = value;
-    form.autoLoader = false;
-    // Ручний вибір: Vanilla вимикає обидва моди, завантажувач вмикає ті, що гравець сам не вимикав.
-    for (const { key } of MOD_TOGGLES) form[key] = runsJavaMods(value) && !optOut.has(key);
-    syncModToggles();
     showError("");
     sync();
     loadLoaderVersions();
@@ -399,9 +310,7 @@ export async function openCreateDialog() {
           try {
             created = await invoke("create_custom_instance", {
               spec: { name, minecraft_version: mc, loader: form.loader, loader_version: loaderVersion, visibility: form.visibility },
-              icon: form.icon ? Array.from(form.icon.bytes) : null,
-              includeSkinMod: runsJavaMods(form.loader) && form.skinMod,
-              includeLanMod: runsJavaMods(form.loader) && form.lanMod
+              icon: form.icon ? Array.from(form.icon.bytes) : null
             });
           } catch (error) {
             showError(errHuman(error));
@@ -430,16 +339,6 @@ export async function openCreateDialog() {
     onError: showError
   });
   $("cName")?.addEventListener("input", updateNamePlaceholder);
-  for (const { key, id } of MOD_TOGGLES) {
-    $(id)?.addEventListener("change", (event) => {
-      form[key] = event.target.checked;
-      if (form[key]) optOut.delete(key);
-      else optOut.add(key);
-      // Мод потребує завантажувача — фільтр «Модифіковані» вмикається сам.
-      if (form[key] && !vf.modified) applyFilter(setVersionFilter({ modified: true }));
-      if (form[key] && form.loader === "vanilla") autoPickLoader();
-    });
-  }
   /** Застосовує фільтр: типи версій гри й (для «Модифіковані») список завантажувачів. */
   const applyFilter = (next) => {
     vf = next;
@@ -465,9 +364,8 @@ export async function openCreateDialog() {
   if ((await choice) !== "ok" || !created || !S.view) return;
   addCustomInstance(created);
   setIsland("ok", t("create.done", { name: created.name }));
-  // Мод не знайшовся (немає версії на Modrinth або інтернету) — збірка все одно створена.
+  // CustomSkinLoader ставиться сам; не знайшовся (немає версії на Modrinth або інтернету) — збірка все одно створена.
   if (created.skin_mod === "unavailable") toast({ icon: "alert", tone: "warn", title: t("create.skinModMissing", { name: created.name }), timeout: 9000 });
-  if (created.lan_mod === "unavailable") toast({ icon: "alert", tone: "warn", title: t("create.lanModMissing", { name: created.name }), timeout: 9000 });
   selectInstance(created.id, { save: false });
   // Публічна / за проханням: одразу публікуємо легку копію для друзів (у фоні, гра не блокується).
   if (form.visibility !== "private") applyVisibility(created.id, form.visibility);

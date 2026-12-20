@@ -186,6 +186,8 @@ pub struct SettingsView {
     pub gpu_user_set: bool,
     pub skin_optimization: bool,
     pub show_console: bool,
+    /// «Гра по LAN без ліцензії» (вбудований Java-агент).
+    pub allow_offline_lan: bool,
 }
 
 fn mask_key(key: &str) -> String {
@@ -225,6 +227,7 @@ fn settings_view(config: &Config, paths: &Paths, max: u32) -> SettingsView {
         gpu_user_set: config.gpu_user_set,
         skin_optimization: config.skin_optimization,
         show_console: config.show_console,
+        allow_offline_lan: config.allow_offline_lan,
     }
 }
 
@@ -399,6 +402,8 @@ pub struct SettingsPatch {
     pub skin_optimization: Option<bool>,
     #[serde(default)]
     pub show_console: Option<bool>,
+    #[serde(default)]
+    pub allow_offline_lan: Option<bool>,
 }
 
 async fn build_view(
@@ -1318,6 +1323,9 @@ pub async fn save_settings(
         if let Some(on) = patch.show_console {
             config.show_console = on;
         }
+        if let Some(on) = patch.allow_offline_lan {
+            config.allow_offline_lan = on;
+        }
         if let Some(gpu) = patch.gpu_preference.clone() {
             config.gpu_preference = gpu;
             config.gpu_user_set = true;
@@ -2043,6 +2051,11 @@ async fn start_game(
         .filter(|gpu| hardware::GPU_PREFERENCES.contains(&gpu.as_str()))
         .unwrap_or(global_gpu);
     let gpu_preference = hardware::effective_preference(&chosen, &specs.gpus).to_string();
+    // LAN без ліцензії: агент для будь-якої Java-збірки (власної чи проєкту); Horizon — не JVM.
+    let lan_agent = match &prepared {
+        Prepared::Java(_) if config.allow_offline_lan => crate::lan_agent::ensure(paths).await,
+        _ => None,
+    };
     launch::spawn(
         app,
         paths,
@@ -2057,6 +2070,7 @@ async fn start_game(
             recommended_ram_mb: manifest.recommended_ram_mb,
             presence: Some(session),
             server,
+            lan_agent,
         },
     )
 }
@@ -3198,16 +3212,16 @@ pub async fn uninstall_launcher(app: AppHandle, state: State<'_, AppState>) -> R
     Ok(())
 }
 
-/// Нова власна збірка + стан модів на скіни й LAN (`installed` | `unavailable` | `null` — не просили).
+/// Нова власна збірка + стан CustomSkinLoader, що ставиться за замовчуванням
+/// (`installed` | `unavailable`; `null` — Vanilla / Horizon, де Java-модів немає).
 #[derive(Serialize)]
 pub struct CreatedCustom {
     #[serde(flatten)]
     pub instance: InstanceView,
     pub skin_mod: Option<&'static str>,
-    pub lan_mod: Option<&'static str>,
 }
 
-/// Скільки чекати Modrinth на один перемикач, з усіма запасними проєктами
+/// Скільки чекати Modrinth на один мод за замовчуванням, з усіма запасними проєктами
 /// (далі — м'яке «недоступно»).
 const OPTIONAL_MOD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
 
@@ -3254,14 +3268,16 @@ pub(crate) async fn install_first<'a>(
     .await
 }
 
+/// Нова власна збірка. Перемикачів модів у вікні створення немає: на Fabric / Forge / NeoForge /
+/// Quilt CustomSkinLoader ставиться сам (див. [`custom::default_mods`]), Vanilla лишається чистою.
+/// LAN без ліцензії забезпечує `lan_agent` під час запуску, а не мод. Аргументи старого
+/// інтерфейсу (`includeSkinMod`, `includeLanMod`) Tauri просто ігнорує.
 #[tauri::command]
 pub async fn create_custom_instance(
     app: AppHandle,
     state: State<'_, AppState>,
     spec: CustomSpec,
     icon: Option<Vec<u8>>,
-    include_skin_mod: bool,
-    include_lan_mod: bool,
 ) -> Result<CreatedCustom> {
     let (_, paths) = load_ctx(&app).await?;
     // Іконку перевіряємо до створення: погана картинка не лишає напівстворену збірку.
@@ -3280,29 +3296,15 @@ pub async fn create_custom_instance(
     })
     .await?;
     let spec = custom::load(&paths, &id).await.ctx("custom.json")?;
-    // Додаткові моди — лише для завантажувачів; для Vanilla прапорці ігноруються.
-    let modded = custom::supports_mods(&spec.loader);
-    let outcome = |installed: bool| if installed { "installed" } else { "unavailable" };
-    let skin_mod = if include_skin_mod && modded {
-        Some(outcome(install_optional_mod(&state, &paths, &id, &spec, &[custom::SKIN_MOD_PROJECT]).await))
-    } else {
-        None
-    };
-    let lan_mod = if include_lan_mod && modded {
-        // Forge 1.12.2 — спершу локальна копія; для решти версій — каскад проєктів Modrinth.
-        let installed = custom::copy_local_lan_mod(&paths, &id, &spec).await
-            || {
-                let projects = custom::lan_mod_projects(&spec.minecraft_version, &spec.loader);
-                install_optional_mod(&state, &paths, &id, &spec, &projects).await
-            };
-        Some(outcome(installed))
-    } else {
-        None
-    };
+    // Моди за замовчуванням — лише для завантажувачів; Vanilla й Horizon тихо пропускаються.
+    let skin_mod = custom::install_default_mods(&spec, |projects| {
+        install_optional_mod(&state, &paths, &id, &spec, projects)
+    })
+    .await
+    .map(|installed| if installed { "installed" } else { "unavailable" });
     Ok(CreatedCustom {
         instance: custom_view(&paths, &id, &spec).await,
         skin_mod,
-        lan_mod,
     })
 }
 
