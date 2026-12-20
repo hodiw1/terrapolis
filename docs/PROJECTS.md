@@ -60,7 +60,11 @@
       "name": "New Horizon",
       "description": "Технічна збірка з Create",
       "manifest": "new-horizon/manifest.json",
-      "server": "nh.example.com:25570"
+      "server": "26.123.45.67:25570",
+      "vpn_required": true,
+      "vpn_network_name": "NewHorizon-MC",
+      "vpn_password": "secret123",
+      "vpn_host_ip": "26.123.45.67"
     }
   ]
 }
@@ -77,6 +81,12 @@
 | `recommended_ram_mb` | ні | Підказка в налаштуваннях ОЗУ. Можна вказати й у `manifest.json`. |
 | `size_mb` | ні | Розмір для кнопки «Встановити ~650 МБ». Якщо не вказано — рахується з `manifest.json`. |
 | `minecraft_version`, `loader` | ні | Бейджі до завантаження маніфесту. Зазвичай не потрібні. |
+| `vpn_required` | ні | `true` — сервер доступний лише в мережі **Radmin VPN**: «Грати» спершу перевіряє, що `vpn_host_ip` відповідає, інакше відкриває вікно Radmin VPN і запускає гру, щойно гравець приєднається до мережі. |
+| `vpn_network_name` | ні | Назва мережі Radmin VPN (гравець копіює її у вікні лаунчера). |
+| `vpn_password` | ні | Пароль мережі Radmin VPN. Його бачить кожен гравець збірки. |
+| `vpn_host_ip` | ні | IP хоста в Radmin VPN (`26.x.x.x`) для перевірки підключення (ICMP + TCP на порт із `server`, якщо там той самий IP, інакше 25565, таймаут 1 с). Без нього лаунчер перевіряє лише, що Radmin VPN працює. |
+
+Поля `vpn_*` можна задати й у `manifest.json` збірки (так їх пише **manifest-builder** — картка «Radmin VPN» у вкладці метаданих). Значення з `manifest.json` мають пріоритет; кожне поле, якого там немає, береться з `instances.json` / `projects.json`. Приймаються й camelCase-назви (`vpnRequired`, `vpnNetworkName`, `vpnPassword`, `vpnHostIp`), але не обидва варіанти одного поля разом.
 
 ### Сумісність зі старим форматом
 

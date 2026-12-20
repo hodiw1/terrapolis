@@ -1,5 +1,5 @@
 import { setAccountPane } from "./account.js";
-import { invoke } from "./api.js";
+import { invoke, once } from "./api.js";
 import { $, el } from "./dom.js";
 import { renderHero } from "./hero.js";
 import { t } from "./i18n.js";
@@ -14,6 +14,7 @@ import { MB, S, activeProfile, current } from "./state.js";
 import { toast } from "./toast.js";
 import { confirmDialog, copyText, errHuman, openModal, showError } from "./ui.js";
 import { esc, formatSize, isHorizon } from "./util.js";
+import { vpnGate } from "./vpn.js";
 
 /**
  * «Грати». `options.server` — «Зайти на сервер» з менеджера серверів (автопідключення після старту).
@@ -37,6 +38,12 @@ export async function onPlay(options = {}) {
     setAccountPane("skins");
     el.newNick.focus();
     return;
+  }
+  // Сервер збірки — у мережі Radmin VPN: без підключення гра не запускається, а відкривається
+  // вікно Radmin VPN; щойно мережа з'явиться, запуск продовжиться сам.
+  if (inst.vpn?.required && !options?.vpnChecked) {
+    const ready = await once("vpn-gate", () => vpnGate(inst, () => onPlay({ server, extras, vpnChecked: true })));
+    if (!ready || current()?.id !== inst.id || S.busy || S.running || S.updating) return;
   }
   S.busy = "play";
   S.phase = "checking";

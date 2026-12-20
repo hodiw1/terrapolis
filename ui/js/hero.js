@@ -52,6 +52,7 @@ export function renderHero() {
     renderRamNote();
     el.modsBtn.hidden = true;
     el.coopBtn.hidden = true;
+    $("vpnBtn").hidden = true;
     $("manageBtn").hidden = true;
     $("consoleBtn").hidden = true;
     el.healthBadge.hidden = true;
@@ -80,6 +81,8 @@ export function renderHero() {
   // «Гра з другом» і бейдж Інспектора — для власних збірок із модами.
   const tools = inst.custom && !plain;
   el.coopBtn.hidden = !tools;
+  // Radmin VPN — лише для збірок, сервер яких у віртуальній мережі (`vpn` в instances.json).
+  $("vpnBtn").hidden = !inst.vpn;
   // Керування збіркою (сервери, світи, скріншоти, папки) і консоль гри (за налаштуванням).
   $("manageBtn").hidden = !(inst.installed || inst.custom);
   $("consoleBtn").hidden = !S.settings?.show_console;

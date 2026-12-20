@@ -160,6 +160,8 @@ label.field > span { font-size: 0.82rem; color: var(--muted); }
 .span-3 { grid-column: 1 / -1; }
 .hint { font-size: 0.82rem; color: var(--faint); }
 .hint.warn { color: var(--warn); }
+.vpn-check { display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 600; cursor: pointer; }
+.vpn-check input { width: 1.05rem; height: 1.05rem; accent-color: var(--accent); }
 
 /* ── зображення збірки ── */
 .media { display: grid; grid-template-columns: 9rem 9rem minmax(0, 1fr); gap: 1rem; }
@@ -361,6 +363,17 @@ dialog p { color: var(--muted); font-size: 0.9rem; }
             <label class="field span-3"><span data-i18n="meta.description">Опис збірки</span><textarea id="metaDescription" rows="3" maxlength="500"></textarea></label>
           </div>
           <p class="hint" style="margin-top:0.7rem" data-i18n="meta.saveHint">Метадані зберігаються в manifest.json під час публікації.</p>
+        </div>
+        <div class="card">
+          <h3 data-i18n="vpn.title">Radmin VPN</h3>
+          <label class="vpn-check"><input type="checkbox" id="metaVpnRequired"><span data-i18n="vpn.required">Потрібен Radmin VPN</span></label>
+          <p class="hint" style="margin:0.35rem 0 0.8rem" data-i18n="vpn.requiredHint">Лаунчер не запустить гру, доки гравець не підключиться до мережі (перевіряється IP хоста), і допоможе встановити Radmin VPN.</p>
+          <div class="grid-3">
+            <label class="field"><span data-i18n="vpn.network">Назва мережі</span><input type="text" id="metaVpnNetwork" maxlength="64" autocomplete="off" spellcheck="false"></label>
+            <label class="field"><span data-i18n="vpn.password">Пароль мережі</span><input type="text" id="metaVpnPassword" maxlength="64" autocomplete="off" spellcheck="false"></label>
+            <label class="field"><span data-i18n="vpn.host">IP хоста 26.x.x.x</span><input type="text" id="metaVpnHost" maxlength="15" autocomplete="off" spellcheck="false" placeholder="26.123.45.67"></label>
+          </div>
+          <p class="hint warn" style="margin-top:0.7rem" data-i18n="vpn.publicHint">Пароль потрапить у публічний manifest.json — його побачить кожен, хто має доступ до репозиторію.</p>
         </div>
         <div class="card">
           <h3 data-i18n="media.title">Зображення збірки</h3>
@@ -595,6 +608,13 @@ const I18N = {
     "meta.notSet": "не вказано",
     "meta.auto": "авто",
     "meta.saveHint": "Метадані зберігаються в manifest.json під час публікації. Синхронізація з GitHub не стирає незбережені поля.",
+    "vpn.title": "Radmin VPN",
+    "vpn.required": "Потрібен Radmin VPN",
+    "vpn.requiredHint": "Лаунчер не запустить гру, доки гравець не підключиться до мережі (перевіряється IP хоста), і допоможе встановити Radmin VPN.",
+    "vpn.network": "Назва мережі",
+    "vpn.password": "Пароль мережі",
+    "vpn.host": "IP хоста 26.x.x.x",
+    "vpn.publicHint": "Пароль потрапить у публічний manifest.json — його побачить кожен, хто має доступ до репозиторію.",
     "media.title": "Зображення збірки",
     "media.icon": "Іконка (icon.png)",
     "media.author": "Аватар автора (autor.png)",
@@ -743,6 +763,13 @@ const I18N = {
     "meta.notSet": "not set",
     "meta.auto": "auto",
     "meta.saveHint": "Metadata is saved to manifest.json when you publish. Syncing with GitHub never wipes unsaved fields.",
+    "vpn.title": "Radmin VPN",
+    "vpn.required": "Radmin VPN required",
+    "vpn.requiredHint": "The launcher won't start the game until the player joins the network (the host IP is checked) and helps install Radmin VPN.",
+    "vpn.network": "Network name",
+    "vpn.password": "Network password",
+    "vpn.host": "Host IP 26.x.x.x",
+    "vpn.publicHint": "The password goes into the public manifest.json — anyone with access to the repository will see it.",
     "media.title": "Modpack images",
     "media.icon": "Icon (icon.png)",
     "media.author": "Author avatar (autor.png)",
@@ -1100,6 +1127,9 @@ const META_FIELDS = {
   loader_version: "metaLoaderVersion",
   author: "metaAuthor",
   server_address: "metaServer",
+  vpn_network_name: "metaVpnNetwork",
+  vpn_password: "metaVpnPassword",
+  vpn_host_ip: "metaVpnHost",
   description: "metaDescription"
 };
 function nextVersion(current) {
@@ -1126,6 +1156,10 @@ function fillMeta(meta, keepDirty = false) {
   set("metaJava", meta.java_major ?? "");
   set("metaRam", meta.recommended_ram_mb ?? "");
   set("metaTags", (meta.tags || []).join(", "));
+  if (!(keepDirty && state.dirty.has("metaVpnRequired"))) {
+    $("metaVpnRequired").checked = Boolean(meta.vpn_required);
+    state.dirty.delete("metaVpnRequired");
+  }
   state.metaDirty = state.dirty.size > 0;
   state.media = { icon: meta.has_icon, author: meta.has_author_icon, background: meta.background, frames: meta.frames || 0, images: meta.images || {} };
   renderVersion();
@@ -1140,6 +1174,7 @@ function readMeta() {
   for (const [key, id] of Object.entries(META_FIELDS)) meta[key] = $(id).value.trim();
   meta.java_major = number("metaJava");
   meta.recommended_ram_mb = number("metaRam");
+  meta.vpn_required = $("metaVpnRequired").checked;
   meta.tags = $("metaTags").value.split(",").map((tag) => tag.trim()).filter(Boolean);
   return meta;
 }
@@ -1745,6 +1780,10 @@ function bind() {
       state.metaDirty = true;
     });
   }
+  $("metaVpnRequired").addEventListener("change", () => {
+    state.dirty.add("metaVpnRequired");
+    state.metaDirty = true;
+  });
   $("mediaInput").addEventListener("change", onMediaChosen);
   $("fileInput").addEventListener("change", () => uploadFiles(uploadTarget, [...$("fileInput").files]));
   document.querySelectorAll("[data-upload]").forEach(bindDrop);

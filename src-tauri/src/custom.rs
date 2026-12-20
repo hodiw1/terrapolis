@@ -152,6 +152,7 @@ impl CustomSpec {
             recommended_ram_mb: None,
             author: String::new(),
             files: Vec::new(),
+            ..Manifest::default()
         }
     }
 }

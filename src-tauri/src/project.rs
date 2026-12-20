@@ -73,6 +73,52 @@ pub struct InstanceEntry {
     /// `None` — список невідомий, інтерфейс перевіряє `1.png`, `2.png`, … сам (до першого 404).
     #[serde(default)]
     pub backgrounds: Option<Vec<String>>,
+    /// Сервер збірки доступний лише у віртуальній мережі Radmin VPN: «Грати» спершу перевіряє,
+    /// що гравець у мережі (див. `radmin.rs`). Поля необов'язкові; приймається й camelCase.
+    #[serde(default, alias = "vpnRequired")]
+    pub vpn_required: bool,
+    /// Назва мережі Radmin VPN, до якої треба приєднатися.
+    #[serde(default, alias = "vpnNetworkName")]
+    pub vpn_network_name: String,
+    /// Пароль мережі Radmin VPN.
+    #[serde(default, alias = "vpnPassword")]
+    pub vpn_password: String,
+    /// IP хоста в мережі Radmin (`26.x.x.x`): його доступність = «гравець у мережі сервера».
+    #[serde(default, alias = "vpnHostIp")]
+    pub vpn_host_ip: String,
+}
+
+/// Найдовша назва / пароль мережі Radmin VPN, яку приймаємо з індексу.
+const MAX_VPN_FIELD: usize = 64;
+
+impl InstanceEntry {
+    /// Поля Radmin VPN з індексу: без керівних символів, обмежена довжина, IP — лише коректний IPv4
+    /// (інакше перевірку мережі неможливо виконати, і поле очищується).
+    pub fn sanitize_vpn(&mut self) {
+        let clean = |value: &str| -> String {
+            value
+                .trim()
+                .chars()
+                .filter(|c| !c.is_control())
+                .take(MAX_VPN_FIELD)
+                .collect()
+        };
+        self.vpn_network_name = clean(&self.vpn_network_name);
+        self.vpn_password = clean(&self.vpn_password);
+        self.vpn_host_ip = self
+            .vpn_host_ip
+            .trim()
+            .parse::<std::net::Ipv4Addr>()
+            .ok()
+            .filter(|ip| !ip.is_unspecified() && !ip.is_broadcast() && !ip.is_multicast())
+            .map(|ip| ip.to_string())
+            .unwrap_or_default();
+    }
+
+    /// Чи стосується збірки Radmin VPN узагалі (обов'язково або хоча б указано мережу / хост).
+    pub fn has_vpn(&self) -> bool {
+        self.vpn_required || !self.vpn_network_name.is_empty() || !self.vpn_host_ip.is_empty()
+    }
 }
 
 /// Одиночні фони збірки в порядку пріоритету — після нумерованої серії `1.png..N.png`.
@@ -736,7 +782,7 @@ fn legacy_index(binding: &ProjectBinding, url: &str, manifest: &Manifest) -> Pro
             recommended_ram_mb: manifest.recommended_ram_mb,
             minecraft_version: manifest.minecraft_version.clone(),
             loader: manifest.loader.kind.clone(),
-            backgrounds: None,
+            ..InstanceEntry::default()
         }],
         complete: false,
     }
@@ -790,6 +836,7 @@ fn normalize(
         if let Some(list) = entry.backgrounds.as_mut() {
             *list = sanitize_backgrounds(list);
         }
+        entry.sanitize_vpn();
         instances.push(entry);
     }
     if instances.is_empty() {
@@ -977,6 +1024,14 @@ struct RegistryInstance {
     server: String,
     #[serde(default)]
     image: String,
+    #[serde(default, alias = "vpnRequired")]
+    vpn_required: bool,
+    #[serde(default, alias = "vpnNetworkName")]
+    vpn_network_name: String,
+    #[serde(default, alias = "vpnPassword")]
+    vpn_password: String,
+    #[serde(default, alias = "vpnHostIp")]
+    vpn_host_ip: String,
 }
 
 impl RegistryInstance {
@@ -1005,6 +1060,10 @@ impl RegistryInstance {
             minecraft_version: self.minecraft_version.trim().to_string(),
             loader,
             backgrounds: None,
+            vpn_required: self.vpn_required,
+            vpn_network_name: self.vpn_network_name,
+            vpn_password: self.vpn_password,
+            vpn_host_ip: self.vpn_host_ip,
         }
     }
 }

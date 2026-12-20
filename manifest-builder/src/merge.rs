@@ -14,7 +14,7 @@ use serde_json::{json, Map, Value};
 const TECHNICAL: [&str; 2] = ["files", "version"];
 
 /// Порядок ключів у `manifest.json` (решта — після них, `files` — завжди в кінці).
-const MANIFEST_ORDER: [&str; 11] = [
+const MANIFEST_ORDER: [&str; 15] = [
     "name",
     "version",
     "minecraft_version",
@@ -24,6 +24,10 @@ const MANIFEST_ORDER: [&str; 11] = [
     "author",
     "description",
     "server_address",
+    "vpn_required",
+    "vpn_network_name",
+    "vpn_password",
+    "vpn_host_ip",
     "tags",
     "images",
 ];
@@ -145,6 +149,19 @@ pub struct RegistryEntry {
     pub author_icon: String,
     pub server: String,
     pub tags: Vec<String>,
+    /// Поля Radmin VPN (`vpn_required`, `vpn_network_name`, …): порожні прибираються з запису.
+    pub vpn: Vec<(&'static str, Value)>,
+}
+
+/// camelCase-синонім поля Radmin VPN (лаунчер приймає обидва; двічі одне поле — помилка розбору).
+fn vpn_alias(key: &str) -> Option<&'static str> {
+    match key {
+        "vpn_required" => Some("vpnRequired"),
+        "vpn_network_name" => Some("vpnNetworkName"),
+        "vpn_password" => Some("vpnPassword"),
+        "vpn_host_ip" => Some("vpnHostIp"),
+        _ => None,
+    }
 }
 
 /// Ключ для порівняння назв: лише літери й цифри в нижньому регістрі.
@@ -194,6 +211,17 @@ fn fill_entry(item: &mut Map<String, Value>, entry: &RegistryEntry) {
     set_aliased(item, &["author_icon", "authorIcon"], json!(entry.author_icon));
     set_aliased(item, &["server"], json!(entry.server));
     set_aliased(item, &["tags"], json!(entry.tags));
+    // Radmin VPN: на відміну від інших полів, порожнє значення прибирає поле (адмін вимкнув VPN).
+    for (key, value) in &entry.vpn {
+        if let Some(alias) = vpn_alias(key) {
+            item.shift_remove(alias);
+        }
+        if is_blank(value) {
+            item.shift_remove(*key);
+        } else {
+            item.insert(key.to_string(), value.clone());
+        }
+    }
 }
 
 fn upsert_in(list: &mut Vec<Value>, entry: &RegistryEntry) {
@@ -349,6 +377,30 @@ mod tests {
         assert_eq!(faz["extra"], "keep");
         assert_eq!(list[1]["name"], "DebtHunt");
         assert_eq!(out["projects"]["Other"], json!({"instances": []}));
+    }
+
+    #[test]
+    fn projects_json_vpn_fields_are_set_and_cleared() {
+        let existing = json!({"instances": [{"id": "fazcraft", "vpnNetworkName": "Old", "vpn_password": "old"}]});
+        let mut with_vpn = entry();
+        with_vpn.vpn = vec![
+            ("vpn_required", json!(true)),
+            ("vpn_network_name", json!("Net")),
+            ("vpn_password", json!("")),
+            ("vpn_host_ip", json!("26.1.1.1")),
+        ];
+        let out = upsert_project(Some(&existing), "terrapolis-x", &with_vpn);
+        let item = &out["instances"][0];
+        assert_eq!(item["vpn_required"], true);
+        assert_eq!(item["vpn_network_name"], "Net");
+        // camelCase-синонім прибрано (інакше поле двічі), порожній пароль — видалено.
+        assert!(item.get("vpnNetworkName").is_none());
+        assert!(item.get("vpn_password").is_none());
+        // VPN вимкнено зовсім — усі поля прибираються.
+        let mut off = entry();
+        off.vpn = ["vpn_required", "vpn_network_name", "vpn_password", "vpn_host_ip"].map(|k| (k, Value::Null)).to_vec();
+        let cleared = upsert_project(Some(&out), "terrapolis-x", &off);
+        assert!(cleared["instances"][0].as_object().unwrap().keys().all(|k| !k.starts_with("vpn")));
     }
 
     #[test]

@@ -36,6 +36,7 @@ import { initTools, onExportChoose, openCoopWizard, openCreateChooser, openGpuDi
 import { checkUpdate, checkWebview, onSync, onUpdateProgress, startUpdateInstall } from "./updates.js";
 import { errText, esc, formatRam } from "./util.js";
 import { openIconDialog, openVisibilityDialog } from "./visibility.js";
+import { openVpnWindow } from "./vpn.js";
 
 /* ═══════════════════════════ ПОВЕДІНКА ВІКНА ═══════════════════════════ */
 
@@ -274,6 +275,7 @@ function bindEvents() {
   $("badgeModified").addEventListener("click", () => onRestore());
   el.modsBtn.addEventListener("click", () => openContentDialog());
   el.coopBtn.addEventListener("click", () => openCoopWizard(S.activeId));
+  $("vpnBtn").addEventListener("click", () => openVpnWindow(current(), { onPlay: () => onPlay({ vpnChecked: true }) }));
   initTools();
   initNickPicker();
   initAdmin();

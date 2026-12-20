@@ -31,7 +31,7 @@ pub struct ManifestFile {
     pub url: String,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct Manifest {
     #[serde(default)]
     pub name: String,
@@ -47,6 +47,16 @@ pub struct Manifest {
     /// Автор збірки для бейджа «Автор» (необов'язково; іконка — `autor.png` поруч із manifest.json).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub author: String,
+    /// Radmin VPN (необов'язково; заповнює manifest-builder). Мають пріоритет над тими самими
+    /// полями запису збірки в instances.json / projects.json — див. `radmin::VpnView::resolve`.
+    #[serde(default, alias = "vpnRequired", skip_serializing_if = "Option::is_none")]
+    pub vpn_required: Option<bool>,
+    #[serde(default, alias = "vpnNetworkName", skip_serializing_if = "String::is_empty")]
+    pub vpn_network_name: String,
+    #[serde(default, alias = "vpnPassword", skip_serializing_if = "String::is_empty")]
+    pub vpn_password: String,
+    #[serde(default, alias = "vpnHostIp", skip_serializing_if = "String::is_empty")]
+    pub vpn_host_ip: String,
     #[serde(default)]
     pub files: Vec<ManifestFile>,
 }

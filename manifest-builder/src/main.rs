@@ -164,6 +164,45 @@ struct Meta {
     /// Теги збірки для каталогу (необов'язково).
     #[serde(default)]
     tags: Vec<String>,
+    /// Radmin VPN: сервер збірки доступний лише у віртуальній мережі (лаунчер перевіряє її перед «Грати»).
+    #[serde(default)]
+    vpn_required: bool,
+    /// Назва мережі Radmin VPN (необов'язково).
+    #[serde(default)]
+    vpn_network_name: String,
+    /// Пароль мережі Radmin VPN (необов'язково; потрапляє в публічний manifest.json).
+    #[serde(default)]
+    vpn_password: String,
+    /// IP хоста в Radmin VPN, `26.x.x.x` (необов'язково).
+    #[serde(default)]
+    vpn_host_ip: String,
+}
+
+/// Найдовша назва / пароль мережі Radmin VPN.
+const MAX_VPN_FIELD: usize = 64;
+
+impl Meta {
+    fn has_vpn(&self) -> bool {
+        self.vpn_required || !self.vpn_network_name.trim().is_empty() || !self.vpn_password.trim().is_empty() || !self.vpn_host_ip.trim().is_empty()
+    }
+
+    /// Поля Radmin VPN для manifest.json / projects.json. `vpn_required: false` пишеться лише разом
+    /// з іншими полями VPN (щоб перекрити `true` з instances.json); без VPN ключі прибираються.
+    fn vpn_fields(&self) -> Vec<(&'static str, Value)> {
+        let required = if self.vpn_required {
+            json!(true)
+        } else if self.has_vpn() {
+            json!(false)
+        } else {
+            Value::Null
+        };
+        vec![
+            ("vpn_required", required),
+            ("vpn_network_name", json!(self.vpn_network_name.trim())),
+            ("vpn_password", json!(self.vpn_password.trim())),
+            ("vpn_host_ip", json!(self.vpn_host_ip.trim())),
+        ]
+    }
 }
 
 /// Іконка автора — поруч із manifest.json (як icon.png і bg.png).
@@ -1052,6 +1091,18 @@ fn validate_meta(meta: &Meta) -> Result<(), String> {
     if !valid_server_address(meta.server_address.trim()) {
         return Err("адреса сервера: host або host:port (латиниця, цифри, . і -)".to_string());
     }
+    for (label, value) in [("назва мережі Radmin VPN", &meta.vpn_network_name), ("пароль мережі Radmin VPN", &meta.vpn_password)] {
+        if value.trim().chars().count() > MAX_VPN_FIELD || value.chars().any(char::is_control) {
+            return Err(format!("{label}: до {MAX_VPN_FIELD} символів, без переносів рядка"));
+        }
+    }
+    let host = meta.vpn_host_ip.trim();
+    if !host.is_empty() && !host.parse::<std::net::Ipv4Addr>().is_ok_and(|ip| !ip.is_unspecified() && !ip.is_broadcast() && !ip.is_multicast()) {
+        return Err("IP хоста Radmin VPN: IPv4-адреса, наприклад 26.123.45.67".to_string());
+    }
+    if meta.vpn_required && meta.vpn_network_name.trim().is_empty() {
+        return Err("Radmin VPN: вкажи назву мережі, до якої мають приєднатися гравці".to_string());
+    }
     if meta.tags.len() > 10 {
         return Err("теги: не більше 10".to_string());
     }
@@ -1143,7 +1194,16 @@ async fn read_meta(base: &FsPath) -> Meta {
             .and_then(Value::as_array)
             .map(|items| items.iter().filter_map(Value::as_str).map(str::to_string).collect())
             .unwrap_or_default(),
+        vpn_required: ["/vpn_required", "/vpnRequired"].iter().find_map(|p| value.pointer(p).and_then(Value::as_bool)).unwrap_or(false),
+        vpn_network_name: either(&text("/vpn_network_name", ""), &text("/vpnNetworkName", "")),
+        vpn_password: either(&text("/vpn_password", ""), &text("/vpnPassword", "")),
+        vpn_host_ip: either(&text("/vpn_host_ip", ""), &text("/vpnHostIp", "")),
     }
+}
+
+/// Перше непорожнє значення (snake_case має перевагу над camelCase).
+fn either(first: &str, second: &str) -> String {
+    if first.trim().is_empty() { second } else { first }.to_string()
 }
 
 async fn read_manifest_value(base: &FsPath) -> Option<Value> {
@@ -2236,22 +2296,24 @@ async fn publish(State(state): State<Shared>, Json(body): Json<PublishBody>) -> 
     let images = images_on_disk(&t.base, &dir_url);
     let tags = clean_tags(&meta.tags);
     let existing = read_manifest_value(&t.base).await;
-    let manifest = merge::apply_fields(
-        existing.as_ref(),
-        vec![
-            ("name", json!(meta.name.trim())),
-            ("version", json!(version)),
-            ("minecraft_version", json!(meta.minecraft_version.trim())),
-            ("loader", json!({ "type": meta.loader_type, "version": meta.loader_version.trim() })),
-            ("java_major", json!(meta.java_major)),
-            ("recommended_ram_mb", json!(meta.recommended_ram_mb)),
-            ("author", json!(meta.author.trim())),
-            ("description", json!(meta.description.trim())),
-            ("server_address", json!(meta.server_address.trim())),
-            ("tags", json!(tags)),
-            ("images", Value::Object(images.clone())),
-        ],
-    );
+    let mut fields = vec![
+        ("name", json!(meta.name.trim())),
+        ("version", json!(version)),
+        ("minecraft_version", json!(meta.minecraft_version.trim())),
+        ("loader", json!({ "type": meta.loader_type, "version": meta.loader_version.trim() })),
+        ("java_major", json!(meta.java_major)),
+        ("recommended_ram_mb", json!(meta.recommended_ram_mb)),
+        ("author", json!(meta.author.trim())),
+        ("description", json!(meta.description.trim())),
+        ("server_address", json!(meta.server_address.trim())),
+        ("tags", json!(tags)),
+        ("images", Value::Object(images.clone())),
+    ];
+    // Radmin VPN: snake_case-поля; camelCase-синоніми (ручне редагування) прибираються, інакше
+    // лаунчер отримав би одне поле двічі й не прочитав би маніфест.
+    fields.extend(meta.vpn_fields());
+    fields.extend(["vpnRequired", "vpnNetworkName", "vpnPassword", "vpnHostIp"].map(|key| (key, Value::Null)));
+    let manifest = merge::apply_fields(existing.as_ref(), fields);
     let manifest = merge::with_files(&manifest, serde_json::to_value(&files).map_err(fail)?);
 
     // Реєстр збірок проєкту (кореневий projects.json): upsert запису цієї збірки за id.
@@ -2273,6 +2335,7 @@ async fn publish(State(state): State<Shared>, Json(body): Json<PublishBody>) -> 
         author_icon: image_url(&images, "author_icon"),
         server: meta.server_address.trim().to_string(),
         tags,
+        vpn: meta.vpn_fields(),
     };
     let (registry, registry_action) = build_registry(&t, &entry).await.map_err(fail)?;
 
@@ -2819,6 +2882,34 @@ mod tests {
         assert_eq!(body.meta.description, "Опис збірки");
         assert_eq!(body.commit_message, "Оновлено Create");
         assert!(validate_meta(&body.meta).is_ok());
+        // Без VPN — жодних ключів VPN у маніфесті.
+        assert!(body.meta.vpn_fields().iter().all(|(_, value)| merge::is_blank(value)));
+    }
+
+    #[test]
+    fn radmin_vpn_fields_are_validated_and_written() {
+        let meta = |extra: Value| -> Meta {
+            let mut base = json!({
+                "name": "Demo", "version": "1.0.0", "minecraft_version": "1.20.1",
+                "loader_type": "forge", "loader_version": "47.4.0", "java_major": null, "recommended_ram_mb": null
+            });
+            base.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            serde_json::from_value(base).unwrap()
+        };
+        let good = meta(json!({"vpn_required": true, "vpn_network_name": " MyNet ", "vpn_password": "p@ss", "vpn_host_ip": "26.1.2.3"}));
+        assert!(validate_meta(&good).is_ok());
+        let fields: serde_json::Map<String, Value> = good.vpn_fields().into_iter().map(|(k, v)| (k.to_string(), v)).collect();
+        assert_eq!(fields["vpn_required"], json!(true));
+        assert_eq!(fields["vpn_network_name"], json!("MyNet"));
+        // Вимкнений VPN, але з даними мережі: false пишеться явно, щоб перекрити instances.json.
+        let off = meta(json!({"vpn_network_name": "MyNet"}));
+        assert_eq!(off.vpn_fields()[0].1, json!(false));
+        // Помилки: потрібна назва мережі, IP — лише IPv4, без переносів рядка.
+        assert!(validate_meta(&meta(json!({"vpn_required": true}))).is_err());
+        assert!(validate_meta(&meta(json!({"vpn_host_ip": "26.1.2"}))).is_err());
+        assert!(validate_meta(&meta(json!({"vpn_host_ip": "0.0.0.0"}))).is_err());
+        assert!(validate_meta(&meta(json!({"vpn_password": "a\nb"}))).is_err());
+        assert!(validate_meta(&meta(json!({"vpn_network_name": "x".repeat(65)}))).is_err());
     }
 
     #[test]

@@ -38,6 +38,7 @@ mod network;
 mod pack_debugger;
 mod paths;
 mod project;
+mod radmin;
 mod server_status;
 mod servers;
 mod share;
@@ -141,6 +142,10 @@ fn main() {
             commands::load_project_cached,
             commands::instance_details,
             commands::server_status,
+            radmin::radmin_status,
+            radmin::radmin_install,
+            radmin::radmin_open,
+            radmin::radmin_open_site,
             commands::save_settings,
             appearance::apply_window_appearance,
             appearance::get_supported_window_materials,

@@ -312,6 +312,8 @@ pub struct InstanceView {
     /// Збірка проєкту відрізняється від еталону: дозволено власні файли або вони фактично є
     /// в mods/ / resourcepacks/ — бейдж «Модифікована».
     pub modified: bool,
+    /// Сервер збірки в мережі Radmin VPN (`None` — VPN не потрібен / не вказано).
+    pub vpn: Option<crate::radmin::VpnView>,
 }
 
 #[derive(Serialize)]
@@ -489,6 +491,7 @@ async fn build_view(
         graphics_preset: state.graphics_preset.clone().unwrap_or_default(),
         allow_extra_mods: state.allow_extra_mods,
         modified,
+        vpn: crate::radmin::VpnView::resolve(entry, remote.as_ref()),
     }
 }
 
@@ -529,6 +532,7 @@ pub(crate) async fn custom_view(paths: &Paths, id: &str, spec: &CustomSpec) -> I
         // Власні збірки не мають еталону проєкту — їх дебагер не чіпає.
         allow_extra_mods: false,
         modified: false,
+        vpn: None,
     }
 }
 

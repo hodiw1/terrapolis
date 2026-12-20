@@ -10967,3 +10967,276 @@ input[type="text"]::placeholder, input[type="password"]::placeholder, .toast-arr
     justify-content: flex-start;
   }
 }
+
+/* ─── Radmin VPN: мережа сервера збірки ─── */
+
+.modal[data-kind="vpn"] .modal-card {
+  width: min(34rem, 100%);
+}
+
+.vpn {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+
+.vpn-lead.warn {
+  padding: 0.65rem 0.85rem;
+  border-radius: var(--r);
+  color: var(--warn-ink);
+  background: var(--warn-soft);
+  border: 1px solid var(--warn-line);
+}
+
+.vpn-status {
+  display: grid;
+  gap: 1px;
+  list-style: none;
+  padding: 0;
+  border-radius: var(--r);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--line);
+}
+
+.vpn-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.6rem 0.85rem;
+  background: var(--bg);
+  font-size: 0.9rem;
+}
+
+.vpn-row i {
+  flex: none;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--st-idle);
+  transition: background-color var(--t-ui) var(--ease), box-shadow var(--t-ui) var(--ease);
+}
+
+.vpn-row[data-state="ok"] i {
+  background: var(--st-ok);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.vpn-row[data-state="warn"] i {
+  background: var(--st-warn);
+}
+
+.vpn-row[data-state="bad"] i {
+  background: var(--st-bad);
+}
+
+.vpn-row-label {
+  color: var(--muted);
+}
+
+.vpn-row-val {
+  margin-left: auto;
+  color: var(--text);
+  font-weight: 600;
+  text-align: right;
+}
+
+.vpn-ip {
+  margin-top: -0.4rem;
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  color: var(--faint);
+}
+
+.vpn-ready {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: var(--r);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+  animation: pop-in var(--t-ui) var(--ease);
+}
+
+.vpn-ready > div {
+  display: flex;
+  flex-direction: column;
+  margin-right: auto;
+}
+
+.vpn-ready b {
+  color: var(--accent-text);
+}
+
+.vpn-ready small {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.vpn-ready-ico svg {
+  width: 1.5rem;
+  height: 1.5rem;
+  stroke: var(--accent-text);
+}
+
+.vpn-body:empty {
+  display: none;
+}
+
+.vpn-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+
+.vpn-fields {
+  display: grid;
+  gap: 0.7rem;
+}
+
+.vpn-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.vpn-field-row {
+  display: flex;
+  gap: 0.45rem;
+}
+
+.vpn-field-row input {
+  flex: 1;
+  min-width: 0;
+  height: 2.35rem;
+  font-family: var(--mono);
+  font-size: 0.93rem;
+}
+
+.vpn-field-row input.vpn-empty {
+  font-family: inherit;
+  color: var(--faint);
+}
+
+.vpn-copy svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.vpn-copy.done {
+  color: var(--accent-text);
+  border-color: var(--accent-line);
+}
+
+.vpn-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.vpn-actions .btn {
+  flex: 1;
+}
+
+.vpn-actions .btn svg,
+.vpn-install-btn svg,
+.vpn-quick .btn svg,
+.vpn-quick-done svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.vpn-quick {
+  padding: 0.8rem 1rem;
+  border-radius: var(--r);
+  border: 1px solid var(--accent-line);
+  background: var(--bg);
+}
+
+.vpn-quick-done {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.45rem;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--accent-text);
+}
+
+.vpn-quick-done svg {
+  stroke: currentColor;
+}
+
+.vpn-quick-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-top: 0.65rem;
+}
+
+.vpn-quick-foot .hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.85rem;
+}
+
+.vpn-quick-foot .btn-spin {
+  width: 0.9rem;
+  height: 0.9rem;
+  border-width: 2px;
+}
+
+.vpn-install {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.vpn-install-btn {
+  width: 100%;
+}
+
+.vpn-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.vpn-progress small {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.vpn-link {
+  align-self: flex-start;
+  padding: 0;
+  font-size: 0.85rem;
+  color: var(--accent-text);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.vpn-link:hover {
+  text-decoration: underline;
+}
+
+.vpn-name-hint {
+  margin-top: -0.35rem;
+  font-size: 0.8rem;
+  color: var(--faint);
+}
+
+/* «Запустити гру без перевірки мережі» — тихе посилання внизу вікна */
+.vpn-bypass {
+  align-self: center;
+  margin-top: 0.1rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.vpn-bypass:hover {
+  color: var(--text);
+}

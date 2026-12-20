@@ -811,6 +811,7 @@ mod tests {
             recommended_ram_mb: None,
             author: String::new(),
             files: paths.iter().map(|p| file(p)).collect(),
+            ..Manifest::default()
         }
     }
 
